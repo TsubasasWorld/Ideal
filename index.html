@@ -5,7 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Ideal</title>
   <meta name="description" content="Persönlicher Ernährungs- und Trainingstracker">
-  <meta name="theme-color" content="#0f1115">
+  <meta name="theme-color" content="#f4f5f7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0f1115" media="(prefers-color-scheme: dark)">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -26,11 +27,11 @@
   </div>
 
   <nav id="nav">
-    <button type="button" data-nav="today"><span class="ic">◎</span>Heute</button>
-    <button type="button" data-nav="food"><span class="ic">🍽</span>Essen</button>
-    <button type="button" data-nav="training"><span class="ic">🏋</span>Training</button>
-    <button type="button" data-nav="progress"><span class="ic">📈</span>Verlauf</button>
-    <button type="button" data-nav="settings"><span class="ic">⚙︎</span>Profil</button>
+    <button type="button" data-nav="today"><span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="0.8" class="f"/></svg></span>Heute</button>
+    <button type="button" data-nav="food"><span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M17 21V3c-2.2 1.2-3.5 3.8-3.5 7v3H17"/></svg></span>Essen</button>
+    <button type="button" data-nav="training"><span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6.5 7v10M17.5 7v10M3.5 9.5v5M20.5 9.5v5M6.5 12h11"/></svg></span>Training</button>
+    <button type="button" data-nav="progress"><span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 20h18M4 16l5-5 4 3 7-7M15 7h5v5"/></svg></span>Verlauf</button>
+    <button type="button" data-nav="settings"><span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg></span>Profil</button>
   </nav>
 
   <div id="sheet-backdrop" hidden>

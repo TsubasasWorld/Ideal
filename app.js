@@ -784,7 +784,8 @@ function toast(msg) {
 let sheetClose = null;
 function openSheet(html, onClose) {
   if (sheetClose) { const f = sheetClose; sheetClose = null; f(); }
-  $('#sheet').innerHTML = `<div class="handle"></div>${html}`;
+  $('#sheet').innerHTML = `<div class="sheet-top"><div class="handle"></div><button type="button" class="close" data-action="close-sheet" aria-label="Schließen">✕</button></div>${html}`;
+  $('#sheet').style.transform = '';
   $('#sheet-backdrop').hidden = false;
   $('#sheet').scrollTop = 0;
   sheetClose = onClose || null;
@@ -994,6 +995,7 @@ function showWorkout(id) {
 
 // ---------------------------------------------------------------- Aktionen
 const actions = {
+  'close-sheet': () => closeSheet(),
   'add-food': (el) => openAddFood(el.dataset.meal),
   'day': (el) => { const n = addDays(foodDate, Number(el.dataset.d)); if (n <= dayKey()) { foodDate = n; render(); } },
   'pick-food': (el) => { const f = searchResults[Number(el.dataset.i)]; if (f) openAmount(f); },
@@ -1236,6 +1238,30 @@ document.addEventListener('change', (e) => {
   }
 });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { tickTimer(); nextQuote(); if (view === 'today') render(); } });
+
+// Sheet nach unten wischen zum Schließen (wie bei iOS)
+(() => {
+  let y0 = null; let dy = 0;
+  const sheet = () => $('#sheet');
+  document.addEventListener('touchstart', (e) => {
+    const s = sheet(); if ($('#sheet-backdrop').hidden || !s.contains(e.target)) return;
+    if (s.scrollTop > 0 && !e.target.closest('.sheet-top')) return;
+    if (e.target.closest('input, select, textarea, video')) return;
+    y0 = e.touches[0].clientY; dy = 0; s.style.transition = 'none';
+  }, { passive: true });
+  document.addEventListener('touchmove', (e) => {
+    if (y0 === null) return;
+    dy = Math.max(0, e.touches[0].clientY - y0);
+    if (dy > 0) sheet().style.transform = `translateY(${dy}px)`;
+  }, { passive: true });
+  document.addEventListener('touchend', () => {
+    if (y0 === null) return;
+    const s = sheet(); s.style.transition = 'transform .2s ease-out';
+    if (dy > 110) { s.style.transform = 'translateY(100%)'; setTimeout(() => { s.style.transform = ''; s.style.transition = ''; closeSheet(); }, 180); }
+    else s.style.transform = '';
+    y0 = null;
+  });
+})();
 
 // ---------------------------------------------------------------- Start
 render();
