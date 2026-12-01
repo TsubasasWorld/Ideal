@@ -30,7 +30,7 @@ Die App muss unter einer `https://`-Adresse erreichbar sein. Gratis-Optionen:
 - **Netlify / Cloudflare Pages / Vercel**: funktionieren auch mit privatem Repo (Konto anlegen, Repo verbinden, kein Build-Befehl, Ausgabeordner = Hauptordner).
 
 ### 2. Installieren
-1. Adresse in **Safari** öffnen
+1. **https://tsubasasworld.github.io/Ideal/** in **Safari** öffnen (großes I – die Adresse unterscheidet Groß-/Kleinschreibung)
 2. **Teilen → Zum Home-Bildschirm**
 3. Ab jetzt vom Home-Bildschirm starten (Vollbild, offline-fähig)
 
