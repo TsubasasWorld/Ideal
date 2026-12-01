@@ -39,49 +39,8 @@ const RATES = [
   [1.0, '1 % pro Woche – zügig, nur bei viel Übergewicht'],
 ];
 
-// Richtwerte pro 100 g: [Name, kcal, Eiweiß, KH, Fett, Portion g, Portionsname]
-const BASIC_FOODS = [
-  ['Hühnerbrust (roh)', 110, 23, 0, 1.5],
-  ['Putenbrust (roh)', 105, 24, 0, 1],
-  ['Rinderfaschiertes 5 % (roh)', 125, 21, 0, 5],
-  ['Lachs (roh)', 200, 20, 0, 13],
-  ['Thunfisch im eigenen Saft', 110, 25, 0, 1],
-  ['Ei (Größe M)', 145, 12.5, 0.7, 10, 60, '1 Ei'],
-  ['Eiklar', 48, 11, 0.7, 0.2],
-  ['Magerquark', 67, 12, 4, 0.3, 250, '1 Becher'],
-  ['Skyr natur', 63, 11, 4, 0.2, 150, '1 Becher'],
-  ['Hüttenkäse', 98, 12, 2, 4.5, 200, '1 Becher'],
-  ['Naturjoghurt 3,6 %', 64, 3.5, 4.7, 3.6],
-  ['Milch 3,5 %', 64, 3.3, 4.8, 3.5, 250, '1 Glas'],
-  ['Haferflocken', 370, 13.5, 59, 7, 50, '1 Portion'],
-  ['Reis (roh)', 350, 7, 77, 0.6, 75, '1 Portion'],
-  ['Reis (gekocht)', 130, 2.7, 28, 0.3],
-  ['Nudeln (roh)', 355, 12, 71, 1.5, 100, '1 Portion'],
-  ['Erdäpfel (roh)', 75, 2, 15.5, 0.1],
-  ['Vollkornbrot', 215, 7, 39, 2, 50, '1 Scheibe'],
-  ['Semmel', 270, 9, 55, 1.5, 50, '1 Semmel'],
-  ['Banane', 93, 1.1, 20, 0.2, 120, '1 Banane'],
-  ['Apfel', 54, 0.3, 12, 0.2, 150, '1 Apfel'],
-  ['Beeren (TK)', 45, 1, 8, 0.5],
-  ['Brokkoli', 35, 2.8, 4, 0.4],
-  ['Paprika', 30, 1, 5, 0.3],
-  ['Gurke', 12, 0.6, 2, 0.1],
-  ['Paradeiser', 18, 0.9, 3, 0.2],
-  ['Blattsalat', 15, 1.3, 1.5, 0.2],
-  ['Olivenöl', 884, 0, 0, 100, 10, '1 EL'],
-  ['Butter', 740, 0.7, 0.6, 82, 10, '1 Portion'],
-  ['Erdnussmus', 600, 25, 13, 50, 15, '1 EL'],
-  ['Mandeln', 600, 21, 6, 53, 25, '1 Handvoll'],
-  ['Gouda', 360, 25, 0, 28, 20, '1 Scheibe'],
-  ['Schinken', 110, 19, 1, 3.5, 20, '1 Scheibe'],
-  ['Whey Protein', 380, 78, 6, 5, 30, '1 Shake (30 g)'],
-  ['Tofu natur', 125, 13, 1.5, 7.5],
-  ['Linsen (gekocht)', 115, 9, 16, 0.4],
-  ['Kidneybohnen (Dose)', 90, 7, 12, 0.5],
-  ['Bier', 43, 0.5, 3, 0, 500, '1 Krügerl'],
-  ['Wein', 83, 0, 2.6, 0, 125, '1/8 l'],
-  ['Cola Zero', 0.3, 0, 0, 0, 330, '1 Dose'],
-];
+// Eingebaute Lebensmittel stehen in foods.js
+const BASIC_FOODS = window.BASIC_FOODS || [];
 
 function defaultPlans() {
   const ex = (name, sets, reps) => ({ name, sets, reps });
@@ -97,12 +56,43 @@ function defaultPlans() {
   ];
 }
 
+// Gewohnheiten. type: check = abhaken, count = Zähler (+1), number = Zahl eingeben, auto = wird automatisch erkannt
+const HABIT_CATS = ['Supplemente', 'Ernährung', 'Lebensstil', 'Automatisch'];
+const HABIT_PRESETS = [
+  { id: 'creatine', icon: '💊', name: 'Kreatin', type: 'check', cat: 'Supplemente', active: true },
+  { id: 'vitd', icon: '☀️', name: 'Vitamin D3', type: 'check', cat: 'Supplemente', active: true },
+  { id: 'omega3', icon: '🐟', name: 'Omega-3', type: 'check', cat: 'Supplemente', active: true },
+  { id: 'magnesium', icon: '🌙', name: 'Magnesium', type: 'check', cat: 'Supplemente', active: false },
+  { id: 'zinc', icon: '🛡️', name: 'Zink', type: 'check', cat: 'Supplemente', active: false },
+  { id: 'multi', icon: '💊', name: 'Multivitamin', type: 'check', cat: 'Supplemente', active: false },
+  { id: 'shake', icon: '🥤', name: 'Proteinshake', type: 'check', cat: 'Supplemente', active: false },
+  { id: 'nosweets', icon: '🍫', name: 'Kein Naschen', type: 'check', cat: 'Ernährung', active: true },
+  { id: 'noalcohol', icon: '🍺', name: 'Kein Alkohol', type: 'check', cat: 'Ernährung', active: true },
+  { id: 'veggies', icon: '🥦', name: '3× Gemüse / Obst', type: 'check', cat: 'Ernährung', active: true },
+  { id: 'water', icon: '💧', name: 'Wasser', type: 'count', goal: 8, unit: 'Gläser', cat: 'Ernährung', active: true },
+  { id: 'nosugardrink', icon: '🧃', name: 'Keine süßen Getränke', type: 'check', cat: 'Ernährung', active: false },
+  { id: 'nofastfood', icon: '🍔', name: 'Kein Fast Food', type: 'check', cat: 'Ernährung', active: false },
+  { id: 'nolatesnack', icon: '🌜', name: 'Nichts nach 20 Uhr', type: 'check', cat: 'Ernährung', active: false },
+  { id: 'steps', icon: '👟', name: 'Schritte', type: 'number', goal: 8000, unit: 'Schritte', cat: 'Lebensstil', active: true },
+  { id: 'sleep', icon: '😴', name: '7+ h Schlaf', type: 'check', cat: 'Lebensstil', active: true },
+  { id: 'stretch', icon: '🧘', name: 'Mobility / Dehnen', type: 'check', cat: 'Lebensstil', active: false },
+  { id: 'noscreen', icon: '📵', name: 'Kein Handy vorm Schlafen', type: 'check', cat: 'Lebensstil', active: false },
+  { id: 'nocaffeine', icon: '☕', name: 'Kein Koffein nach 14 Uhr', type: 'check', cat: 'Lebensstil', active: false },
+  { id: 'protein', icon: '🥩', name: 'Eiweißziel', type: 'auto', auto: 'protein', cat: 'Automatisch', active: true },
+  { id: 'kcal', icon: '🎯', name: 'Im Kalorienziel', type: 'auto', auto: 'kcal', cat: 'Automatisch', active: true },
+  { id: 'weighed', icon: '⚖️', name: 'Gewogen', type: 'auto', auto: 'weight', cat: 'Automatisch', active: true },
+  { id: 'logged', icon: '📝', name: 'Essen eingetragen', type: 'auto', auto: 'logged', cat: 'Automatisch', active: false },
+];
+
 const defaultState = () => ({
+  habits: HABIT_PRESETS.map((h) => ({ ...h })), habitLog: {},
   version: 1, profile: null, settings: { restSec: 90 },
   foods: {}, recent: [], diary: {}, weights: [], plans: defaultPlans(), workouts: [], active: null,
 });
 
 let S = load();
+// Neue Gewohnheits-Vorlagen bei bestehenden Daten ergänzen (inaktiv)
+HABIT_PRESETS.forEach((p) => { if (!S.habits.some((h) => h.id === p.id)) S.habits.push({ ...p, active: false }); });
 function load() {
   try {
     const raw = localStorage.getItem(STORE_KEY);
@@ -175,14 +165,16 @@ function dayTotals(k) {
   return t;
 }
 function allFoods() {
-  const basics = BASIC_FOODS.map(([name, kcal, p, c, f, portion, portionName], i) => ({
-    id: 'b' + i, name, brand: 'Richtwert', n: { kcal, p, c, f }, portion, portionName,
-  }));
-  return [...Object.values(S.foods), ...basics];
+  if (!allFoods.basics) {
+    allFoods.basics = BASIC_FOODS.map(([name, kcal, p, c, f, portion, portionName]) => ({
+      id: 'b:' + name, name, brand: 'Richtwert', n: { kcal, p, c, f }, portion, portionName,
+    }));
+  }
+  return [...Object.values(S.foods), ...allFoods.basics];
 }
-function getFood(id) { return S.foods[id] || allFoods().find((f) => f.id === id); }
+function getFood(id) { return id && (S.foods[id] || allFoods().find((f) => f.id === id)); }
 function rememberFood(food) {
-  if (!food.id.startsWith('b')) S.foods[food.id] = food;
+  if (!food.id.startsWith('b:')) S.foods[food.id] = food;
   S.recent = [food.id, ...S.recent.filter((x) => x !== food.id)].slice(0, 40);
 }
 function macrosFor(n, g) { const k = g / 100; return { kcal: n.kcal * k, p: n.p * k, c: n.c * k, f: n.f * k }; }
@@ -315,6 +307,118 @@ setInterval(() => {
 }, 250);
 function fmtDuration(ms) { const m = Math.floor(ms / 60000); return m >= 60 ? `${Math.floor(m / 60)} h ${pad(m % 60)} min` : `${m} min`; }
 
+// ---------------------------------------------------------------- Gewohnheiten
+const activeHabits = () => HABIT_CATS.flatMap((c) => S.habits.filter((h) => h.active && h.cat === c));
+function habitRaw(h, k) { return (S.habitLog[k] || {})[h.id]; }
+function habitValue(h, k) {
+  if (h.type === 'auto') {
+    const d = dayTotals(k);
+    if (h.auto === 'protein') return d.p;
+    if (h.auto === 'kcal') return d.kcal;
+    if (h.auto === 'weight') return S.weights.some((w) => w.date === k);
+    if (h.auto === 'logged') return dayEntries(k).length;
+  }
+  const v = habitRaw(h, k);
+  return h.type === 'check' ? !!v : num(v);
+}
+function habitDone(h, k) {
+  const v = habitValue(h, k);
+  if (h.type === 'check') return v;
+  if (h.type === 'auto') {
+    if (!S.profile) return false;
+    const T = targets();
+    if (h.auto === 'protein') return v >= T.protein * 0.95;
+    if (h.auto === 'kcal') return dayEntries(k).length > 0 && v >= T.kcal * 0.75 && v <= T.kcal * 1.05;
+    return !!v;
+  }
+  return v >= (h.goal || 1);
+}
+function habitStreak(h) {
+  let k = dayKey(); let n = 0;
+  if (!habitDone(h, k)) k = addDays(k, -1);
+  while (n < 3650 && habitDone(h, k)) { n++; k = addDays(k, -1); }
+  return n;
+}
+function setHabit(h, k, v) {
+  if (!S.habitLog[k]) S.habitLog[k] = {};
+  if (v === false || v === 0 || v === '' || v == null) delete S.habitLog[k][h.id]; else S.habitLog[k][h.id] = v;
+  save();
+}
+function habitStatus(h, k) {
+  const v = habitValue(h, k);
+  if (h.type === 'check') return v ? 'erledigt' : 'offen';
+  if (h.type === 'count' || h.type === 'number') return `${fmt(v)} / ${fmt(h.goal)} ${esc(h.unit || '')}`;
+  if (!S.profile) return '';
+  const T = targets();
+  if (h.auto === 'protein') return `${fmt(v)} / ${T.protein} g`;
+  if (h.auto === 'kcal') return dayEntries(k).length ? `${fmt(v)} / ${fmt(T.kcal)} kcal` : 'noch nichts eingetragen';
+  if (h.auto === 'weight') return v ? 'erledigt' : 'noch nicht gewogen';
+  return v ? `${v} Einträge` : 'offen';
+}
+function habitTiles(k) {
+  const list = activeHabits();
+  if (!list.length) return '<div class="empty small">Keine Gewohnheiten aktiv.</div>';
+  return `<div class="habits">${list.map((h) => {
+    const done = habitDone(h, k); const st = habitStreak(h);
+    return `<div class="habit ${done ? 'done' : ''}" data-action="habit" data-id="${h.id}" role="button" tabindex="0">
+      <span class="hi">${esc(h.icon)}</span>
+      <div class="grow"><div class="hn">${esc(h.name)}</div><div class="hs">${habitStatus(h, k)}</div></div>
+      ${h.type === 'count' && habitValue(h, k) > 0 ? `<button class="minus" data-action="habit-minus" data-id="${h.id}" aria-label="minus eins">−</button>` : ''}
+      ${st >= 2 ? `<span class="streak">🔥${st}</span>` : ''}
+    </div>`;
+  }).join('')}</div>`;
+}
+function habitHistory() {
+  const days = Array.from({ length: 28 }, (_, i) => addDays(dayKey(), i - 27));
+  const list = activeHabits();
+  if (!list.length) return '<div class="empty small">Keine Gewohnheiten aktiv.</div>';
+  return list.map((h) => {
+    const done = days.filter((k) => habitDone(h, k)).length;
+    const st = habitStreak(h);
+    return `<div class="hrow"><div class="row between"><span>${esc(h.icon)} ${esc(h.name)}</span>
+      <span class="muted small num">${st >= 1 ? `🔥 ${st} ${st === 1 ? 'Tag' : 'Tage'} · ` : ''}${Math.round((done / 28) * 100)} %</span></div>
+      <div class="hgrid">${days.map((k) => {
+        const d = habitDone(h, k);
+        const part = !d && (h.type === 'count' || h.type === 'number') && habitValue(h, k) > 0;
+        return `<span class="hc ${d ? 'on' : part ? 'part' : ''} ${k === dayKey() ? 'today' : ''}" ${h.type === 'auto' ? '' : `data-action="habit-cell" data-id="${h.id}" data-k="${k}"`} title="${fmtDay(k)}"></span>`;
+      }).join('')}</div></div>`;
+  }).join('');
+}
+function openHabitNumber(h, k) {
+  openSheet(`<h2>${esc(h.icon)} ${esc(h.name)}</h2><p class="muted small">${fmtDay(k)} · Ziel: ${fmt(h.goal)} ${esc(h.unit || '')}</p>
+    <form data-form="habit-number" data-id="${h.id}" data-k="${k}">
+      <input name="v" inputmode="numeric" value="${habitValue(h, k) || ''}" placeholder="${esc(h.unit || 'Wert')}" autofocus>
+      ${h.id === 'steps' ? '<p class="muted small" style="margin-top:6px">Steht in der Health-App unter Aktivität → Schritte.</p>' : ''}
+      <button class="primary block" style="margin-top:12px">Speichern</button></form>`);
+}
+function openHabitManager() {
+  const typeLabel = { check: 'abhaken', count: 'zählen', number: 'Zahl', auto: 'automatisch' };
+  openSheet(`<h2>Gewohnheiten</h2>
+    <p class="muted small">Aktiviere, was du täglich tracken willst. Eigene Supplemente o. Ä. kannst du unten hinzufügen.</p>
+    ${HABIT_CATS.map((c) => {
+      const hs = S.habits.filter((h) => h.cat === c);
+      if (!hs.length) return '';
+      return `<h3 style="margin:16px 0 4px">${c}</h3><ul class="list">${hs.map((h) => `<li>
+        <label class="switch"><input type="checkbox" data-bind="habit-active" data-id="${h.id}" ${h.active ? 'checked' : ''}><span></span></label>
+        <div class="grow"><div class="title">${esc(h.icon)} ${esc(h.name)}</div><div class="sub">${typeLabel[h.type]}${h.goal ? ` · Ziel ${fmt(h.goal)} ${esc(h.unit || '')}` : ''}</div></div>
+        ${h.type === 'count' || h.type === 'number' ? `<input class="goal" inputmode="numeric" value="${h.goal}" data-bind="habit-goal" data-id="${h.id}" aria-label="Ziel">` : ''}
+        ${h.custom ? `<button class="ghost" data-action="habit-delete" data-id="${h.id}" aria-label="Löschen">✕</button>` : ''}
+      </li>`).join('')}</ul>`;
+    }).join('')}
+    <div class="card flat small" style="margin-top:14px">💡 <b>Kreatin</b> (3–5 g täglich, Zeitpunkt egal) ist das am besten untersuchte Supplement für Kraft- und Muskelerhalt.
+      <b>Vitamin D</b> ist in Österreich v. a. von Oktober bis März ein Thema. Keine medizinische Beratung – bei Unsicherheit ärztlich abklären.</div>
+    <h3 style="margin:16px 0 4px">Eigene hinzufügen</h3>
+    <form data-form="habit-new">
+      <div class="grid2" style="grid-template-columns:70px 1fr"><div><label>Icon</label><input name="icon" value="✅" maxlength="4"></div>
+        <div><label>Name</label><input name="name" required placeholder="z. B. Ashwagandha"></div></div>
+      <div class="grid2"><div><label>Kategorie</label><select name="cat">${HABIT_CATS.slice(0, 3).map((c) => `<option>${c}</option>`).join('')}</select></div>
+        <div><label>Art</label><select name="type"><option value="check">Abhaken</option><option value="count">Zähler (+1)</option><option value="number">Zahl eingeben</option></select></div></div>
+      <div class="grid2"><div><label>Tagesziel</label><input name="goal" inputmode="numeric" placeholder="nur bei Zähler/Zahl"></div>
+        <div><label>Einheit</label><input name="unit" placeholder="z. B. Minuten"></div></div>
+      <button class="primary block" style="margin-top:12px">Hinzufügen</button>
+    </form>`);
+}
+
 // ---------------------------------------------------------------- UI-Bausteine
 function ring(value, goal) {
   const ratio = goal ? value / goal : 0;
@@ -407,6 +511,12 @@ const views = {
         </div>
         ${proteinHint(d, T)}
         <div class="btns" style="margin-top:12px"><button class="primary" data-action="add-food" data-meal="${mealNow()}">+ Essen eintragen</button></div>
+      </div>
+      <div class="card">
+        <div class="row between"><h2>Gewohnheiten</h2>
+          <div class="row"><span class="muted small">${activeHabits().filter((h) => habitDone(h, k)).length} / ${activeHabits().length}</span>
+          <button class="ghost sm" data-action="habits-manage">Bearbeiten</button></div></div>
+        ${habitTiles(k)}
       </div>
       <div class="card">
         <div class="row between"><h2>Training</h2><span class="muted small">${workoutsThisWeek()} / ${S.profile.trainDays || 3} diese Woche</span></div>
@@ -508,6 +618,11 @@ const views = {
           ${stat(logged.length ? fmt(avgP) + ' g' : '–', `Ø Eiweiß (Ziel ${T.protein} g)`)}${stat(logged.length + '/7', 'Tage erfasst')}</div>
       </div>
       <div class="card">
+        <div class="row between"><h2>Gewohnheiten · 4 Wochen</h2><button class="ghost sm" data-action="habits-manage">Bearbeiten</button></div>
+        <p class="muted small" style="margin-top:-4px">Tippe auf ein Kästchen, um einen vergessenen Tag nachzutragen.</p>
+        ${habitHistory()}
+      </div>
+      <div class="card">
         <h2>Kraft</h2>
         ${names.length ? `<select data-bind="progress-ex">${names.map((n) => `<option ${n === progressExercise ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
           <div style="margin-top:10px">${lineChart([{ pts: exPts, color: 'var(--protein)', line: true, dots: true, labels: exLabels }])}</div>
@@ -544,6 +659,8 @@ const views = {
         <input type="file" id="import-file" accept="application/json,.json" hidden>
         <button class="danger block" style="margin-top:8px" data-action="reset">Alle Daten löschen</button>
       </div>
+      <div class="card"><h2>Gewohnheiten</h2><p class="small muted">${activeHabits().length} aktiv – Supplemente, kein Naschen, Wasser, Schritte …</p>
+        <button class="block" data-action="habits-manage">Gewohnheiten verwalten</button></div>
       <div class="card"><h2>Motivations-Widget</h2><p class="small muted">Sprüche als Widget am Home- und Sperrbildschirm (mit der Gratis-App Scriptable).</p>
         <a href="widget.html"><button class="block">Widget einrichten</button></a></div>
       <p class="muted small" style="text-align:center">Lebensmitteldaten: Open Food Facts (ODbL). Richtwerte ohne Gewähr.</p>`;
@@ -700,10 +817,12 @@ function localMatches(q) {
   const ql = q.trim().toLowerCase();
   if (!ql) {
     const rec = S.recent.map(getFood).filter(Boolean);
-    return rec.length ? rec : allFoods().filter((f) => f.id.startsWith('b')).slice(0, 15);
+    return rec.length ? rec : allFoods().filter((f) => f.id.startsWith('b:')).slice(0, 20);
   }
   const words = ql.split(/\s+/);
-  return allFoods().filter((f) => words.every((w) => (f.name + ' ' + (f.brand || '')).toLowerCase().includes(w))).slice(0, 30);
+  const score = (f) => { const n = f.name.toLowerCase(); return (n.startsWith(ql) ? 0 : n.split(/[\s/(]+/).some((x) => x.startsWith(words[0])) ? 1 : 2) + (S.recent.includes(f.id) ? -0.5 : 0); };
+  return allFoods().filter((f) => words.every((w) => (f.name + ' ' + (f.brand || '')).toLowerCase().includes(w)))
+    .sort((x, y) => score(x) - score(y)).slice(0, 40);
 }
 
 function foodList(list, title) {
@@ -948,6 +1067,26 @@ const actions = {
   },
   'delete-weight': (el) => { S.weights = S.weights.filter((w) => w.date !== el.dataset.d); save(); render(); actions['weight-list'](); },
 
+  'habit': (el) => {
+    const h = S.habits.find((x) => x.id === el.dataset.id); if (!h) return;
+    const k = dayKey();
+    if (h.type === 'check') setHabit(h, k, !habitValue(h, k));
+    else if (h.type === 'count') setHabit(h, k, habitValue(h, k) + 1);
+    else if (h.type === 'number') return openHabitNumber(h, k);
+    else return toast(h.auto === 'weight' ? 'Wird erledigt, sobald du dein Gewicht einträgst' : 'Wird automatisch aus deinem Essen berechnet');
+    if (habitDone(h, k) && navigator.vibrate) navigator.vibrate(15);
+    render();
+  },
+  'habit-minus': (el) => { const h = S.habits.find((x) => x.id === el.dataset.id); setHabit(h, dayKey(), Math.max(0, habitValue(h, dayKey()) - 1)); render(); },
+  'habit-cell': (el) => {
+    const h = S.habits.find((x) => x.id === el.dataset.id); const k = el.dataset.k; if (!h) return;
+    if (h.type === 'check') { setHabit(h, k, !habitValue(h, k)); render(); } else openHabitNumber(h, k);
+  },
+  'habits-manage': () => openHabitManager(),
+  'habit-delete': (el) => {
+    if (!confirm('Gewohnheit löschen? Der Verlauf dazu geht verloren.')) return;
+    S.habits = S.habits.filter((h) => h.id !== el.dataset.id); save(); openHabitManager(); render();
+  },
   'timer-add': () => { if (timerEnd) { timerEnd = Math.max(timerEnd, Date.now()) + 15000; timerDone = false; tickTimer(); } },
   'timer-stop': () => stopTimer(),
 
@@ -1043,6 +1182,16 @@ const forms = {
     S.plans = id ? S.plans.map((p) => (p.id === id ? plan : p)) : [...S.plans, plan];
     save(); closeSheet(); render(); toast('Plan gespeichert');
   },
+  'habit-number'(fd, form) {
+    const h = S.habits.find((x) => x.id === form.dataset.id);
+    setHabit(h, form.dataset.k, num(fd.get('v'))); closeSheet(); render();
+  },
+  'habit-new'(fd) {
+    const type = fd.get('type');
+    S.habits.push({ id: 'h-' + uid(), icon: (fd.get('icon') || '✅').trim(), name: fd.get('name').trim(), type, cat: fd.get('cat'),
+      goal: type === 'check' ? undefined : Math.max(1, num(fd.get('goal')) || 1), unit: fd.get('unit') || '', active: true, custom: true });
+    save(); openHabitManager(); render(); toast('Hinzugefügt');
+  },
   'add-ex'(fd) {
     S.active.exercises.push(newExercise(fd.get('name').trim(), Math.max(1, num(fd.get('sets')) || 3), fd.get('reps')));
     save(); closeSheet(); render();
@@ -1073,6 +1222,8 @@ document.addEventListener('input', (e) => {
 document.addEventListener('change', (e) => {
   const t = e.target;
   if (t.dataset.bind === 'rest') { S.settings.restSec = Number(t.value); save(); toast('Gespeichert'); }
+  if (t.dataset.bind === 'habit-active') { const h = S.habits.find((x) => x.id === t.dataset.id); h.active = t.checked; save(); render(); }
+  if (t.dataset.bind === 'habit-goal') { const h = S.habits.find((x) => x.id === t.dataset.id); h.goal = Math.max(1, num(t.value) || 1); save(); render(); }
   if (t.dataset.bind === 'progress-ex') { progressExercise = t.value; render(); }
   if (t.id === 'import-file' && t.files[0]) {
     t.files[0].text().then((txt) => {
