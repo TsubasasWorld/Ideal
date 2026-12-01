@@ -94,10 +94,6 @@ function defaultPlans() {
       ex('Rumänisches Kreuzheben', 3, '6–8'), ex('Latziehen', 3, '8–10'), ex('Schrägbankdrücken (KH)', 3, '8–10'),
       ex('Beinpresse', 3, '10–12'), ex('Seitheben', 2, '12–15'), ex('Bizepscurls', 2, '10–12'),
     ] },
-    { id: 'p-h', name: 'Ganzkörper Zuhause', exercises: [
-      ex('Bulgarische Split Squats', 3, '8–12'), ex('Liegestütze', 3, 'max − 2'), ex('Rudern (Rucksack/Tisch)', 3, '10–15'),
-      ex('Pike Push-ups', 2, '6–10'), ex('Hip Thrust', 3, '12–15'), ex('Plank', 2, '45 s'),
-    ] },
   ];
 }
 
@@ -371,7 +367,8 @@ function lineChart(series, { h = 170, yUnit = '' } = {}) {
 function quoteOfDay() {
   const start = new Date(new Date().getFullYear(), 0, 0);
   const doy = Math.floor((new Date() - start) / 864e5);
-  return QUOTES[doy % QUOTES.length];
+  // gut gemischt, damit Deutsch/Englisch abwechseln
+  return QUOTES[((doy + 365 * new Date().getFullYear()) * 2654435761 % 4294967296) % QUOTES.length];
 }
 
 // ---------------------------------------------------------------- Ansichten

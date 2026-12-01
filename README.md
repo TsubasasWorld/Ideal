@@ -15,7 +15,7 @@ Persönliche iPhone-App ohne App Store und ohne Entwickler-Lizenz:
 
 **Essen** – Suche in Open Food Facts (viele österreichische Produkte), Barcode-Scanner, ~40 Grundnahrungsmittel offline, eigene Lebensmittel, „Nur kcal“-Schnelleintrag, Vortag übernehmen.
 
-**Training** – Vorlagen *Ganzkörper A/B (Studio)* und *Zuhause*, eigene Pläne, Satz-Logging mit Werten vom letzten Mal, Pausen-Timer mit Ton, Verlauf.
+**Training** – Ganzkörper A/B fürs Fitnessstudio (abwechselnd, 3× pro Woche), eigene Pläne, Satz-Logging mit Werten vom letzten Mal, Pausen-Timer mit Ton, Verlauf.
 
 **Verlauf** – geglätteter Gewichtstrend, Tempo-Check („zu schnell → mehr essen“), Kalorien der letzten 7 Tage, Kraftkurve pro Übung (Muskelerhalt im Blick).
 
@@ -42,7 +42,7 @@ Updates: Nach Änderungen in `sw.js` die `VERSION` erhöhen, App zweimal öffnen
 3. Optional `APP_URL` auf deine App-Adresse setzen → Sprüche kommen dann aus `quotes.json`, Tippen öffnet die App
 4. Home-Bildschirm lange drücken → **+** → Scriptable → Größe wählen → Widget antippen → Script „Motivation“
 
-Sprüche anpassen: `quotes.json` bearbeiten (gilt für App und Widget).
+Sprüche anpassen: `quotes.json` bearbeiten (gilt für App und Widget). Ohne `APP_URL` nutzt das Widget die im Script eingebettete Sammlung (124 Sprüche, Deutsch & Englisch).
 
 ## Lokal testen
 ```bash
