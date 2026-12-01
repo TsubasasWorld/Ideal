@@ -44,9 +44,9 @@
 
   // Mögliche Lesarten einer Zahl mit Straf-Punkten.
   // Typischer OCR-Fehler: "g" wird als "9" gelesen (12,5 g → 12,59 · 58 g → 589), Kommas gehen verloren (3,6 g → 36g).
-  function candidates(tok) {
+  function candidates(tok, maxV = 100) {
     const out = new Map();
-    const add = (v, pen) => { v = Math.round(v * 10) / 10; if (v >= 0 && v <= 100 && (!out.has(v) || out.get(v) > pen)) out.set(v, pen); };
+    const add = (v, pen) => { v = Math.round(v * 10) / 10; if (v >= 0 && v <= maxV && (!out.has(v) || out.get(v) > pen)) out.set(v, pen); };
     const s = tok.num; const v = parseFloat(s);
     const [, dec = ''] = s.split('.');
     const ends9 = s.length > 1 && s.endsWith('9');
@@ -80,13 +80,38 @@
   function parseNutrition(raw) {
     const text = cleanText(raw);
     const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
+    // Gelten die Werte für eine Portion (z. B. App-Screenshot "240 Gramm") statt für 100 g?
+    const per100 = /(^|[^\d.])100\s*(g|ml|gramm)\b/.test(text);
+    const am = text.match(/(\d+(?:\.\d+)?)\s*(gramm|grams?|milliliter)\b/);
+    const amount = !per100 && am && +am[1] > 0 && +am[1] <= 3000 && +am[1] !== 100 ? +am[1] : null;
+    const maxV = amount ? amount : 100;
     let kcal = findEnergy(lines, text);
-    if (kcal !== null && (kcal < 0 || kcal > 950)) kcal = null;
+    if (kcal !== null && (kcal < 0 || kcal > 9.5 * maxV)) kcal = null;
     const toks = {
       f: findMacroToken(lines, /\b(fett|fat|lipide)\b/, /säur|saur|sauren|davon|gesätt|gesatt|gesitt|saturat|of which/),
       c: findMacroToken(lines, /(kohlenhydrat|kohlehydrat|carbohydrat|glucides)\w*/, /davon|zucker|sugar|of which/),
       p: findMacroToken(lines, /(eiwei\S*|protein\w*)/, /^$/),
     };
+    // Zahlen-Zeile über/unter einer Zeile mit Bezeichnungen (z. B. "288 kcal 2,4 g 43,2 g" / "Kalorien Kohlenhydrate Eiweiß")
+    if (!toks.f || !toks.c || !toks.p) {
+      const KEYS = [['kcal', /kalorien|brennwert|energie|energy|calories/], ['c', /kohlenhydrat|kohlehydrat|carbohydrat|carbs/], ['p', /eiwei|protein/], ['f', /(^|\s)(fett|fat)(\s|$)/]];
+      for (let i = 0; i < lines.length; i++) {
+        const l = lines[i];
+        if (/\d/.test(l)) continue;
+        const hits = KEYS.map(([k, re]) => { const m = l.match(re); return m ? { k, idx: m.index } : null; }).filter(Boolean).sort((a, b) => a.idx - b.idx);
+        if (hits.length < 3) continue;
+        for (const j of [i - 1, i + 1]) {
+          if (!lines[j]) continue;
+          const nums = [...lines[j].matchAll(/(\d+(?:\.\d+)?)\s*([gq]?)/g)].map((m) => ({ num: m[1], unit: m[2] }));
+          if (nums.length !== hits.length) continue;
+          hits.forEach((h, n) => {
+            if (h.k === 'kcal') { if (kcal === null) kcal = Math.round(parseFloat(nums[n].num)); }
+            else if (!toks[h.k]) toks[h.k] = nums[n];
+          });
+          break;
+        }
+      }
+    }
     // Spaltenweise gelesener Text (erst alle Bezeichnungen, dann alle Werte): der Reihe nach zuordnen
     if (!toks.f && !toks.c && !toks.p) {
       const isVal = (l) => /^<?\s*\d/.test(l) && !/[a-zäöü]{5,}/.test(l.replace(/kcal|kj/g, ''));
@@ -100,7 +125,7 @@
       }
     }
     const cand = {};
-    for (const k of ['f', 'c', 'p']) cand[k] = toks[k] ? candidates(toks[k]) : [];
+    for (const k of ['f', 'c', 'p']) cand[k] = toks[k] ? candidates(toks[k], maxV) : [];
     const pick = (list) => (list.length ? list.reduce((a, b) => (b.pen < a.pen ? b : a)).value : null);
     const res = { kcal, f: pick(cand.f), c: pick(cand.c), p: pick(cand.p) };
 
@@ -115,11 +140,18 @@
       Object.assign(res, { f: best.f, c: best.c, p: best.p });
     }
     res.found = ['kcal', 'f', 'c', 'p'].filter((k) => res[k] !== null).length;
-    if (res.found === 4) {
+    const plaus = res.found === 4 && (() => {
       const calc = res.p * 4 + res.c * 4 + res.f * 9;
-      // Ballaststoffe liefern zusätzlich ~2 kcal/g → berechnete Energie darf eher etwas darunter liegen
-      res.plausible = calc - res.kcal <= Math.max(15, res.kcal * 0.1) && res.kcal - calc <= Math.max(25, res.kcal * 0.2);
-    } else res.plausible = null;
+      return calc - res.kcal <= Math.max(15, res.kcal * 0.1) && res.kcal - calc <= Math.max(25, res.kcal * 0.2);
+    })();
+    // auf 100 g umrechnen
+    if (amount) {
+      const k = 100 / amount;
+      if (res.kcal !== null) res.kcal = Math.round(res.kcal * k);
+      for (const key of ['f', 'c', 'p']) if (res[key] !== null) res[key] = Math.round(res[key] * k * 10) / 10;
+      res.amount = amount;
+    }
+    if (res.found === 4) { res.plausible = plaus; } else res.plausible = null;
     return res;
   }
 
@@ -231,8 +263,11 @@
     let g = new Float32Array(w * h);
     for (let i = 0, j = 0; j < w * h; i += 4, j++) g[j] = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
     g = median3(g, w, h);
+    // Dunkler Hintergrund? (z. B. App-Screenshot im Dark Mode)
+    const smp = []; for (let j = 0; j < g.length; j += 97) smp.push(g[j]); smp.sort((a, b) => a - b);
+    const dark = smp[smp.length >> 1] < 110;
     const angle = estimateSkew(inkMap(g, w, h, 10), w, h);
-    if (!angle) return { g, w, h, angle };
+    if (!angle) return { g, w, h, angle, dark };
     // drehen
     const src = toCanvas(g, w, h, false);
     const sorted = Float32Array.from(g).sort(); const bg = sorted[sorted.length >> 1];
@@ -242,7 +277,7 @@
     rc.translate(w / 2, h / 2); rc.rotate((angle * Math.PI) / 180); rc.drawImage(src, -w / 2, -h / 2);
     const rp = rc.getImageData(0, 0, w, h).data; const g2 = new Float32Array(w * h);
     for (let i = 0, j = 0; j < w * h; i += 4, j++) g2[j] = rp[i];
-    return { g: g2, w, h, angle };
+    return { g: g2, w, h, angle, dark };
   }
 
   let workerP = null; let progressCb = null;
@@ -258,30 +293,34 @@
   async function readLabel(file, onProgress) {
     await loadOcr();
     const worker = await getWorker();
-    const { g, w, h } = await prepImage(file);
-    const report = (pass) => (p) => onProgress && onProgress((pass + p) / 2);
-    // Durchgang 1: strenge Kontrastschwelle
-    progressCb = report(0);
-    const t1 = (await worker.recognize(toCanvas(inkMap(g, w, h, 15), w, h, true))).data.text;
-    let res = parseNutrition(t1); let text = t1;
-    // Durchgang 2 nur wenn nötig: lockerere Schwelle, Ergebnisse zusammenführen
-    if (res.found < 4 || !res.plausible) {
-      progressCb = report(1);
-      const t2 = (await worker.recognize(toCanvas(inkMap(g, w, h, 8), w, h, true))).data.text;
-      const r2 = parseNutrition(t2);
-      if (r2.found === 4 && r2.plausible && !(res.found === 4 && res.plausible)) res = r2;
-      else {
-        const merged = {};
-        for (const k of ['kcal', 'f', 'c', 'p']) merged[k] = res[k] ?? r2[k];
-        // Kombination neu prüfen
-        const combo = parseNutrition(`energie ${merged.kcal ?? ''} kcal\nfett ${merged.f ?? ''} g\nkohlenhydrate ${merged.c ?? ''} g\neiweiß ${merged.p ?? ''} g`);
-        res = combo;
-      }
-      text = t1 + '\n---\n' + t2;
+    const { g, w, h, dark } = await prepImage(file);
+    const inv = () => { const x = new Float32Array(g.length); for (let j = 0; j < g.length; j++) x[j] = 255 - g[j]; return x; };
+    // Durchgänge: Screenshots im Dark Mode zuerst invertiert, Fotos normal (invertiert nur als letzte Möglichkeit)
+    const screenshot = /png/i.test(file.type || '') ;
+    const passes = [[false, 15], [false, 8]];
+    if (dark && screenshot) passes.unshift([true, 15]); else if (dark) passes.push([true, 15]);
+    const results = []; const texts = [];
+    for (let i = 0; i < passes.length; i++) {
+      const [invert, minStd] = passes[i];
+      progressCb = (p) => onProgress && onProgress((i + p) / passes.length);
+      const src = invert ? inv() : g;
+      const t = (await worker.recognize(toCanvas(inkMap(src, w, h, minStd), w, h, true))).data.text;
+      texts.push(t);
+      const r = parseNutrition(t);
+      results.push(r);
+      if (r.found === 4 && r.plausible) break;
     }
     progressCb = null;
     if (onProgress) onProgress(1);
-    return { text, ...res };
+    let res = results.find((r) => r.found === 4 && r.plausible);
+    if (!res) {
+      // Ergebnisse zusammenführen (Werte sind bereits pro 100 g)
+      const m = {};
+      for (const k of ['kcal', 'f', 'c', 'p']) m[k] = results.map((r) => r[k]).find((v) => v !== null && v !== undefined) ?? null;
+      res = parseNutrition(`energie ${m.kcal ?? ''} kcal\nfett ${m.f ?? ''} g\nkohlenhydrate ${m.c ?? ''} g\neiweiß ${m.p ?? ''} g`);
+      res.amount = results.find((r) => r.amount)?.amount;
+    }
+    return { text: texts.join('\n---\n'), ...res };
   }
 
   const api = { parseNutrition, readLabel };

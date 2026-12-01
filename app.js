@@ -885,8 +885,9 @@ function openQuickAdd(entry) {
 
 function openCustomFood(prefill = {}, autoPhoto = false) {
   openSheet(`<h2>Eigenes Lebensmittel</h2><p class="muted small">Werte pro 100 g – fotografiere einfach die Nährwerttabelle.</p>
-    <label class="btn primary block photo-btn">📷 Nährwerttabelle fotografieren
-      <input type="file" accept="image/*" capture="environment" id="label-photo" hidden></label>
+    <label class="btn primary block photo-btn">📷 Foto oder Screenshot auslesen
+      <input type="file" accept="image/*" id="label-photo" hidden></label>
+    <p class="muted small" style="margin:6px 0 0">Nährwerttabelle fotografieren – oder einen Screenshot aus einer anderen App wählen.</p>
     <p id="ocr-status" class="muted small" style="margin:8px 0 0"></p>
     <details id="ocr-live"><summary>Oder mit iOS „Text scannen“</summary>
       <p class="small muted" style="margin:8px 0">In das Feld tippen, dann nochmal tippen → <b>Text scannen</b> (Symbol mit Rahmen) und die Tabelle anvisieren → <b>Einsetzen</b>.</p>
@@ -916,7 +917,8 @@ function fillNutrition(r, source) {
   }
   if (!n) { status.innerHTML = `<span class="warn">Keine Nährwerte erkannt.</span> ${source === 'photo' ? 'Versuch es näher, gerade und gut beleuchtet – oder mit „Text scannen“ unten.' : ''}`; return; }
   const missing = ['kcal', 'p', 'c', 'f'].filter((k) => fields[k] === null).map((k) => ({ kcal: 'kcal', p: 'Eiweiß', c: 'KH', f: 'Fett' }[k]));
-  status.innerHTML = `${r.plausible === false ? '<span class="warn">⚠️ Werte passen nicht ganz zusammen – bitte prüfen.</span>'
+  if (r.amount) status.dataset.note = `Werte für ${fmt(r.amount)} g → auf 100 g umgerechnet. `; else delete status.dataset.note;
+  status.innerHTML = `${status.dataset.note || ''}${r.plausible === false ? '<span class="warn">⚠️ Werte passen nicht ganz zusammen – bitte prüfen.</span>'
     : `<span class="good">✓ ${n} von 4 Werten erkannt.</span>`} ${missing.length ? `Fehlt: ${missing.join(', ')}.` : 'Bitte kurz mit der Packung vergleichen.'}`;
   if (!form.elements.name.value) form.elements.name.focus();
 }
