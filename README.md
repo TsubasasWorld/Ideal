@@ -1,0 +1,53 @@
+# Ideal – Ernährung, Training & Motivation
+
+Persönliche iPhone-App ohne App Store und ohne Entwickler-Lizenz:
+
+- **Ideal-App (PWA)**: Kalorien- und Makro-Tracker (à la Yazio) + Trainings-Logbuch – ausgelegt auf **Abnehmen bei maximalem Muskelerhalt**.
+- **Motivations-Widget** (`widget/motivation-widget.js`) für die Gratis-App *Scriptable* – Home- und Sperrbildschirm.
+
+## Funktionen
+
+**Ziele** – automatisch aus Größe, Alter, Gewicht und Aktivität berechnet:
+- Kalorien: Verbrauch (Mifflin-St Jeor × Aktivität) minus Defizit für 0,5–1 % Körpergewicht pro Woche
+- Eiweiß: 2 g pro kg (bei BMI > 30 bezogen auf BMI 27) – schützt die Muskeln
+- Fett 0,8 g/kg, Rest Kohlenhydrate
+- Passen sich an, wenn das Gewicht sinkt; manuell überschreibbar
+
+**Essen** – Suche in Open Food Facts (viele österreichische Produkte), Barcode-Scanner, ~40 Grundnahrungsmittel offline, eigene Lebensmittel, „Nur kcal“-Schnelleintrag, Vortag übernehmen.
+
+**Training** – Vorlagen *Ganzkörper A/B (Studio)* und *Zuhause*, eigene Pläne, Satz-Logging mit Werten vom letzten Mal, Pausen-Timer mit Ton, Verlauf.
+
+**Verlauf** – geglätteter Gewichtstrend, Tempo-Check („zu schnell → mehr essen“), Kalorien der letzten 7 Tage, Kraftkurve pro Übung (Muskelerhalt im Blick).
+
+Alle Daten bleiben **lokal am iPhone**. Backup unter *Profil → Backup exportieren*.
+
+## Aufs iPhone bringen
+
+### 1. Hosten (einmalig)
+Die App muss unter einer `https://`-Adresse erreichbar sein. Gratis-Optionen:
+
+- **GitHub Pages**: geht gratis nur bei *öffentlichen* Repos. Im Repo enthalten ist nur Code, deine Daten liegen am Handy. → *Settings → Pages → Branch wählen → Save*.
+- **Netlify / Cloudflare Pages / Vercel**: funktionieren auch mit privatem Repo (Konto anlegen, Repo verbinden, kein Build-Befehl, Ausgabeordner = Hauptordner).
+
+### 2. Installieren
+1. Adresse in **Safari** öffnen
+2. **Teilen → Zum Home-Bildschirm**
+3. Ab jetzt vom Home-Bildschirm starten (Vollbild, offline-fähig)
+
+Updates: Nach Änderungen in `sw.js` die `VERSION` erhöhen, App zweimal öffnen.
+
+### 3. Widget einrichten
+1. **Scriptable** aus dem App Store laden
+2. Neues Script, Inhalt von `widget/motivation-widget.js` einfügen, Name „Motivation“
+3. Optional `APP_URL` auf deine App-Adresse setzen → Sprüche kommen dann aus `quotes.json`, Tippen öffnet die App
+4. Home-Bildschirm lange drücken → **+** → Scriptable → Größe wählen → Widget antippen → Script „Motivation“
+
+Sprüche anpassen: `quotes.json` bearbeiten (gilt für App und Widget).
+
+## Lokal testen
+```bash
+python3 -m http.server 8000
+# → http://localhost:8000
+```
+
+Lebensmitteldaten: © Open Food Facts, Lizenz ODbL. Nährwerte und Empfehlungen ohne Gewähr – kein Ersatz für ärztliche Beratung.

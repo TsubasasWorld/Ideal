@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Ideal</title>
+  <meta name="description" content="Persönlicher Ernährungs- und Trainingstracker">
+  <meta name="theme-color" content="#0f1115">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Ideal">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main id="main"></main>
+
+  <div id="timer" hidden>
+    <span>Pause</span>
+    <strong id="timer-left">1:30</strong>
+    <button type="button" data-action="timer-add">+15 s</button>
+    <button type="button" data-action="timer-stop">Überspringen</button>
+  </div>
+
+  <nav id="nav">
+    <button type="button" data-nav="today"><span class="ic">◎</span>Heute</button>
+    <button type="button" data-nav="food"><span class="ic">🍽</span>Essen</button>
+    <button type="button" data-nav="training"><span class="ic">🏋</span>Training</button>
+    <button type="button" data-nav="progress"><span class="ic">📈</span>Verlauf</button>
+    <button type="button" data-nav="settings"><span class="ic">⚙︎</span>Profil</button>
+  </nav>
+
+  <div id="sheet-backdrop" hidden>
+    <div id="sheet" role="dialog" aria-modal="true"></div>
+  </div>
+  <div id="toast" hidden></div>
+
+  <script src="app.js" defer></script>
+</body>
+</html>
