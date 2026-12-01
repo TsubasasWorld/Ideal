@@ -18,7 +18,7 @@
 // Optional: Adresse deiner Ideal-App. Dann kommen die Sprüche aus
 // quotes.json (dort zentral bearbeiten) und ein Tipp aufs Widget öffnet die App.
 // Deine Adresse: "https://tsubasasworld.github.io/Ideal/"
-const APP_URL = "";
+const APP_URL = "https://tsubasasworld.github.io/Ideal/";
 
 // Alle wie viele Stunden ein neuer Spruch kommt (iOS aktualisiert ungefähr so oft)
 const WECHSEL_STUNDEN = 3;

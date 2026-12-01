@@ -533,6 +533,8 @@ const views = {
         <input type="file" id="import-file" accept="application/json,.json" hidden>
         <button class="danger block" style="margin-top:8px" data-action="reset">Alle Daten löschen</button>
       </div>
+      <div class="card"><h2>Motivations-Widget</h2><p class="small muted">Sprüche als Widget am Home- und Sperrbildschirm (mit der Gratis-App Scriptable).</p>
+        <a href="widget.html"><button class="block">Widget einrichten</button></a></div>
       <p class="muted small" style="text-align:center">Lebensmitteldaten: Open Food Facts (ODbL). Richtwerte ohne Gewähr.</p>`;
   },
 };

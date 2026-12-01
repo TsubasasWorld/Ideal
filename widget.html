@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Widget einrichten</title>
+  <link rel="stylesheet" href="styles.css">
+  <style>
+    body { padding-bottom: 32px; }
+    ol { padding-left: 22px; margin: 0; }
+    ol li { margin: 10px 0; }
+    .big-btn { font-size: 18px; padding: 16px; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Motivations-Widget</h1>
+
+  <div class="card">
+    <h2>1. Scriptable laden</h2>
+    <p>Die Gratis-App <b>Scriptable</b> aus dem App Store installieren.</p>
+    <a href="https://apps.apple.com/app/scriptable/id1405459188"><button class="block">Scriptable im App Store öffnen</button></a>
+  </div>
+
+  <div class="card">
+    <h2>2. Script kopieren</h2>
+    <button id="copy" class="primary block big-btn" disabled>Script wird geladen…</button>
+    <p class="muted small" id="status" style="margin-top:8px"></p>
+  </div>
+
+  <div class="card">
+    <h2>3. In Scriptable einfügen</h2>
+    <ol>
+      <li>Scriptable öffnen, rechts oben auf <b>+</b> tippen.</li>
+      <li>In das leere Feld tippen → <b>Einsetzen</b>.</li>
+      <li>Oben auf den Titel „Untitled Script“ tippen und <b>Motivation</b> nennen.</li>
+      <li>Links oben auf <b>Fertig</b>. Mit ▶︎ kannst du eine Vorschau sehen.</li>
+    </ol>
+  </div>
+
+  <div class="card">
+    <h2>4. Widget hinzufügen</h2>
+    <ol>
+      <li>Home-Bildschirm lange drücken, bis die Icons wackeln.</li>
+      <li>Links oben auf <b>Bearbeiten → Widget hinzufügen</b> (bzw. <b>+</b>).</li>
+      <li><b>Scriptable</b> suchen, Größe wählen (mittel passt gut) → <b>Widget hinzufügen</b>.</li>
+      <li>Auf <b>Fertig</b>, dann das (noch leere) Widget antippen.</li>
+      <li>Bei <b>Script</b> „Motivation“ wählen. Bei <b>When Interacting</b> „Open URL“ lassen.</li>
+    </ol>
+    <p class="muted small" style="margin-top:8px">Sperrbildschirm: Sperrbildschirm lange drücken → <b>Anpassen</b> → Sperrbildschirm → Widget-Feld → Scriptable (rechteckig) → antippen und „Motivation“ wählen.</p>
+  </div>
+
+  <a href="./"><button class="block">← Zurück zur App</button></a>
+</main>
+<script>
+  const btn = document.getElementById('copy');
+  const status = document.getElementById('status');
+  let code = '';
+  fetch('widget/motivation-widget.js', { cache: 'no-store' })
+    .then((r) => { if (!r.ok) throw new Error(); return r.text(); })
+    .then((t) => { code = t; btn.disabled = false; btn.textContent = '📋 Script kopieren'; })
+    .catch(() => { btn.textContent = 'Laden fehlgeschlagen'; status.textContent = 'Bitte Seite neu laden.'; });
+
+  btn.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(code);
+    } catch (e) {
+      // Fallback für ältere iOS-Versionen
+      const ta = document.createElement('textarea');
+      ta.value = code; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, code.length);
+      document.execCommand('copy'); ta.remove();
+    }
+    btn.textContent = '✓ Kopiert!';
+    status.textContent = 'Jetzt weiter mit Schritt 3.';
+  });
+</script>
+</body>
+</html>
