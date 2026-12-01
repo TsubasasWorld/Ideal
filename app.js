@@ -180,7 +180,7 @@ function rememberFood(food) {
 function macrosFor(n, g) { const k = g / 100; return { kcal: n.kcal * k, p: n.p * k, c: n.c * k, f: n.f * k }; }
 
 // Open Food Facts
-const OFF_FIELDS = 'code,product_name,product_name_de,brands,nutriments,serving_quantity,serving_size';
+const OFF_FIELDS = 'code,product_name,product_name_de,brands,nutriments,serving_quantity,serving_size,countries_tags';
 function mapOff(p) {
   const n = p.nutriments || {};
   let kcal = n['energy-kcal_100g'];
@@ -193,24 +193,30 @@ function mapOff(p) {
     id: 'off' + p.code, code: p.code, name, brand: (p.brands || '').split(',')[0].trim() || 'Open Food Facts',
     n: { kcal: num(kcal), p: num(n.proteins_100g), c: num(n.carbohydrates_100g), f: num(n.fat_100g) },
     portion, portionName: portion ? (p.serving_size || '1 Portion') : null,
+    at: (p.countries_tags || []).includes('en:austria'),
   };
 }
 async function offSearch(q) {
-  const urls = [
-    `https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(q)}&search_simple=1&action=process&json=1&page_size=30&lc=de&fields=${OFF_FIELDS}`,
-    `https://search.openfoodfacts.org/search?q=${encodeURIComponent(q)}&page_size=30&langs=de&fields=${OFF_FIELDS}`,
-  ];
-  let lastErr;
-  for (const url of urls) {
-    try {
-      const res = await fetchTimeout(url, 12000);
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      const data = await res.json();
-      const list = data.products || data.hits || [];
-      return list.map(mapOff).filter(Boolean);
-    } catch (e) { lastErr = e; }
+  const enc = encodeURIComponent(q);
+  const base = `https://world.openfoodfacts.org/cgi/search.pl?search_terms=${enc}&search_simple=1&action=process&json=1&lc=de&fields=${OFF_FIELDS}`;
+  const get = async (url) => {
+    const res = await fetchTimeout(url, 12000);
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const data = await res.json();
+    return (data.products || data.hits || []).map(mapOff).filter(Boolean);
+  };
+  // Österreichische Produkte und allgemeine Suche parallel – Österreich zuerst
+  const [at, all] = await Promise.allSettled([
+    get(`${base}&page_size=30&tagtype_0=countries&tag_contains_0=contains&tag_0=austria`),
+    get(`${base}&page_size=30`),
+  ]);
+  let list = [...(at.status === 'fulfilled' ? at.value.map((f) => ({ ...f, at: true })) : []), ...(all.status === 'fulfilled' ? all.value : [])];
+  if (at.status === 'rejected' && all.status === 'rejected') {
+    list = await get(`https://search.openfoodfacts.org/search?q=${enc}&page_size=30&langs=de&fields=${OFF_FIELDS}`);
   }
-  throw lastErr;
+  const seen = new Set();
+  list = list.filter((f) => !seen.has(f.id) && seen.add(f.id));
+  return list.sort((x, y) => (y.at ? 1 : 0) - (x.at ? 1 : 0));
 }
 async function offBarcode(code) {
   const res = await fetchTimeout(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json?fields=${OFF_FIELDS}`, 12000);
@@ -807,6 +813,7 @@ function openAddFood(meal) {
       <button class="primary" aria-label="Online suchen">🔍</button></form>
     <div class="btns" style="margin-top:8px">
       <button class="sm" data-action="scan">📷 Barcode</button>
+      <button class="sm" data-action="label-scan">📷 Etikett</button>
       <button class="sm" data-action="custom-food">Eigenes</button>
       <button class="sm" data-action="quick-add">Nur kcal</button>
     </div>
@@ -831,7 +838,7 @@ function foodList(list, title) {
   if (!list.length) return `<div class="empty">Nichts gefunden. Tippe auf 🔍 für die Online-Suche.</div>`;
   return `${title ? `<p class="muted small" style="margin:8px 0 0">${title}</p>` : ''}<ul class="list">${list.map((f, i) => `
     <li class="tap" data-action="pick-food" data-i="${i}"><div class="grow"><div class="title">${esc(f.name)}</div>
-    <div class="sub">${esc(f.brand || '')} · ${fmt(f.n.kcal)} kcal · ${fmt(f.n.p, 1)} g E / 100 g</div></div><span class="muted">›</span></li>`).join('')}</ul>`;
+    <div class="sub">${f.at ? '🇦🇹 ' : ''}${esc(f.brand || '')} · ${fmt(f.n.kcal)} kcal · ${fmt(f.n.p, 1)} g E / 100 g</div></div><span class="muted">›</span></li>`).join('')}</ul>`;
 }
 
 function openAmount(food, entry) {
@@ -876,18 +883,54 @@ function openQuickAdd(entry) {
     </form>`);
 }
 
-function openCustomFood(prefill = {}) {
-  openSheet(`<h2>Eigenes Lebensmittel</h2><p class="muted small">Werte pro 100 g – stehen auf der Packung.</p>
+function openCustomFood(prefill = {}, autoPhoto = false) {
+  openSheet(`<h2>Eigenes Lebensmittel</h2><p class="muted small">Werte pro 100 g – fotografiere einfach die Nährwerttabelle.</p>
+    <label class="btn primary block photo-btn">📷 Nährwerttabelle fotografieren
+      <input type="file" accept="image/*" capture="environment" id="label-photo" hidden></label>
+    <p id="ocr-status" class="muted small" style="margin:8px 0 0"></p>
+    <details id="ocr-live"><summary>Oder mit iOS „Text scannen“</summary>
+      <p class="small muted" style="margin:8px 0">In das Feld tippen, dann nochmal tippen → <b>Text scannen</b> (Symbol mit Rahmen) und die Tabelle anvisieren → <b>Einsetzen</b>.</p>
+      <textarea id="label-text" rows="4" placeholder="Nährwerttabelle hier einfügen…"></textarea></details>
     <form data-form="custom-food" data-code="${esc(prefill.code || '')}">
-      <label>Name</label><input name="name" required value="${esc(prefill.name || '')}">
+      <label>Name</label><input name="name" required value="${esc(prefill.name || '')}" placeholder="z. B. Clever Haferflocken">
       <div class="grid4"><div><label>kcal</label><input name="kcal" inputmode="decimal" required></div>
         <div><label>Eiweiß</label><input name="p" inputmode="decimal"></div>
         <div><label>KH</label><input name="c" inputmode="decimal"></div>
         <div><label>Fett</label><input name="f" inputmode="decimal"></div></div>
       <div class="grid2"><div><label>Portion (g)</label><input name="portion" inputmode="decimal" placeholder="optional"></div>
         <div><label>Portionsname</label><input name="portionName" placeholder="z. B. 1 Riegel"></div></div>
+      ${prefill.code ? `<p class="muted small" style="margin-top:8px">Barcode ${esc(prefill.code)} wird gespeichert – beim nächsten Scan ist das Produkt sofort da.</p>` : ''}
       <button class="primary block" style="margin-top:14px">Speichern & weiter</button>
     </form>`);
+  if (autoPhoto) $('#label-photo')?.click();
+}
+
+function fillNutrition(r, source) {
+  const form = $('form[data-form="custom-food"]'); if (!form) return;
+  const status = $('#ocr-status');
+  const fields = { kcal: r.kcal, p: r.p, c: r.c, f: r.f };
+  let n = 0;
+  for (const [k, v] of Object.entries(fields)) {
+    if (v === null || v === undefined) continue;
+    const el = form.elements[k]; el.value = String(v).replace('.', ','); el.classList.add('filled'); n++;
+  }
+  if (!n) { status.innerHTML = `<span class="warn">Keine Nährwerte erkannt.</span> ${source === 'photo' ? 'Versuch es näher, gerade und gut beleuchtet – oder mit „Text scannen“ unten.' : ''}`; return; }
+  const missing = ['kcal', 'p', 'c', 'f'].filter((k) => fields[k] === null).map((k) => ({ kcal: 'kcal', p: 'Eiweiß', c: 'KH', f: 'Fett' }[k]));
+  status.innerHTML = `${r.plausible === false ? '<span class="warn">⚠️ Werte passen nicht ganz zusammen – bitte prüfen.</span>'
+    : `<span class="good">✓ ${n} von 4 Werten erkannt.</span>`} ${missing.length ? `Fehlt: ${missing.join(', ')}.` : 'Bitte kurz mit der Packung vergleichen.'}`;
+  if (!form.elements.name.value) form.elements.name.focus();
+}
+
+async function runLabelOcr(file) {
+  const status = $('#ocr-status');
+  status.textContent = 'Texterkennung wird geladen… (beim ersten Mal einige Sekunden)';
+  try {
+    const r = await window.IdealOCR.readLabel(file, (p) => { if ($('#ocr-status')) $('#ocr-status').textContent = `Lese Etikett… ${Math.round(p * 100)} %`; });
+    if (!$('#ocr-status')) return;
+    fillNutrition(r, 'photo');
+  } catch (e) {
+    if ($('#ocr-status')) $('#ocr-status').innerHTML = '<span class="warn">Texterkennung nicht verfügbar (Internet nötig beim ersten Mal).</span> Nutze „Text scannen“ unten.';
+  }
 }
 
 // Barcode-Scanner
@@ -948,7 +991,7 @@ async function onBarcode(code) {
   try {
     const food = await offBarcode(code);
     if (food) { S.foods[food.id] = food; save(); return openAmount(food); }
-    toast('Produkt nicht gefunden – bitte Werte eintragen');
+    toast('Nicht in der Datenbank – fotografiere die Nährwerte');
     openCustomFood({ code });
   } catch (e) {
     toast('Keine Verbindung – Werte selbst eintragen');
@@ -1018,6 +1061,7 @@ const actions = {
   },
   'quick-add': () => openQuickAdd(),
   'custom-food': () => openCustomFood({ name: $('#food-q')?.value || '' }),
+  'label-scan': () => openCustomFood({}, true),
   'scan': () => openScanner(),
 
   'start-workout': (el) => {
@@ -1219,6 +1263,10 @@ document.addEventListener('input', (e) => {
     if (r) r.innerHTML = foodList(localMatches(q), q.trim() ? 'Gespeichert · 🔍 für Online-Suche' : 'Zuletzt & Favoriten');
   }
   if (t.dataset.bind === 'amount') updateAmountPreview();
+  if (t.id === 'label-text') {
+    clearTimeout(window._lt);
+    window._lt = setTimeout(() => { if (t.value.trim().length > 15) fillNutrition(window.IdealOCR.parseNutrition(t.value), 'text'); }, 400);
+  }
   if (t.dataset.bind === 'set') { S.active.exercises[t.dataset.ex].sets[t.dataset.set][t.dataset.field] = t.value; save(); }
 });
 document.addEventListener('change', (e) => {
@@ -1227,6 +1275,7 @@ document.addEventListener('change', (e) => {
   if (t.dataset.bind === 'habit-active') { const h = S.habits.find((x) => x.id === t.dataset.id); h.active = t.checked; save(); render(); }
   if (t.dataset.bind === 'habit-goal') { const h = S.habits.find((x) => x.id === t.dataset.id); h.goal = Math.max(1, num(t.value) || 1); save(); render(); }
   if (t.dataset.bind === 'progress-ex') { progressExercise = t.value; render(); }
+  if (t.id === 'label-photo' && t.files[0]) { runLabelOcr(t.files[0]); t.value = ''; }
   if (t.id === 'import-file' && t.files[0]) {
     t.files[0].text().then((txt) => {
       const data = JSON.parse(txt);

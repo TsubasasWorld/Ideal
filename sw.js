@@ -1,12 +1,13 @@
 // Service Worker: App offline verfügbar machen.
 // Bei Änderungen an der App VERSION erhöhen, damit das iPhone die neue Version lädt.
-const VERSION = 'ideal-v6';
+const VERSION = 'ideal-v8';
 const SHELL = [
   './',
   'index.html',
   'styles.css',
   'app.js',
   'foods.js',
+  'ocr.js',
   'widget.html',
   'widget/motivation-widget.js',
   'quotes.json',
@@ -36,8 +37,8 @@ self.addEventListener('fetch', (e) => {
   // Open Food Facts immer live abfragen (nicht cachen).
   if (url.hostname.endsWith('openfoodfacts.org')) return;
 
-  // Barcode-Bibliothek vom CDN: nach dem ersten Laden aus dem Cache.
-  if (url.hostname === 'unpkg.com') {
+  // Bibliotheken vom CDN (Barcode, Texterkennung): nach dem ersten Laden aus dem Cache.
+  if (url.hostname === 'unpkg.com' || url.hostname === 'cdn.jsdelivr.net') {
     e.respondWith(
       caches.open(VERSION).then(async (c) => {
         const hit = await c.match(req);
