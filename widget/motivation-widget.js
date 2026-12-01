@@ -20,8 +20,9 @@
 // Deine Adresse: "https://tsubasasworld.github.io/Ideal/"
 const APP_URL = "https://tsubasasworld.github.io/Ideal/";
 
-// Alle wie viele Stunden ein neuer Spruch kommt (iOS aktualisiert ungefähr so oft)
-const WECHSEL_STUNDEN = 3;
+// Alle wie viele Minuten das Widget einen neuen Spruch anfordert.
+// iOS entscheidet selbst, wann es wirklich aktualisiert (meist 15–60 Min).
+const WECHSEL_MINUTEN = 15;
 
 // Farben (Verlauf)
 const FARBE_1 = "#ff6a3d";
@@ -177,10 +178,23 @@ async function ladeSprueche() {
   return SPRUECHE;
 }
 
+const deckPath = fm.joinPath(fm.documentsDirectory(), "ideal-deck.json");
+
 function waehleSpruch(liste) {
-  // Gleicher Spruch innerhalb eines Zeitfensters, gut gemischt
-  const slot = Math.floor(Date.now() / (WECHSEL_STUNDEN * 3600 * 1000));
-  const idx = (slot * 2654435761) % 4294967296 % liste.length;
+  // Zufällig, aber wie ein gemischtes Kartendeck: erst wenn alle Sprüche
+  // dran waren, wird neu gemischt – so gibt es keine Wiederholungen.
+  let deck = [];
+  try { if (fm.fileExists(deckPath)) deck = JSON.parse(fm.readString(deckPath)); } catch (e) {}
+  deck = deck.filter((i) => Number.isInteger(i) && i < liste.length);
+  if (!deck.length) {
+    deck = liste.map((_, i) => i);
+    for (let i = deck.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [deck[i], deck[j]] = [deck[j], deck[i]];
+    }
+  }
+  const idx = deck.shift();
+  fm.writeString(deckPath, JSON.stringify(deck));
   return liste[idx];
 }
 
@@ -195,7 +209,7 @@ async function baueWidget() {
   const q = waehleSpruch(await ladeSprueche());
   const w = new ListWidget();
   if (APP_URL) w.url = APP_URL;
-  w.refreshAfterDate = new Date(Date.now() + WECHSEL_STUNDEN * 3600 * 1000);
+  w.refreshAfterDate = new Date(Date.now() + WECHSEL_MINUTEN * 60 * 1000);
 
   // Sperrbildschirm-Widgets (einfarbig, klein)
   if (family === "accessoryRectangular") {

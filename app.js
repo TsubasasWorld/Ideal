@@ -116,7 +116,7 @@ function save() {
 }
 
 let QUOTES = [{ t: 'Fortschritt, nicht Perfektion.' }];
-fetch('quotes.json').then((r) => r.json()).then((q) => { if (Array.isArray(q) && q.length) { QUOTES = q; if (view === 'today') render(); } }).catch(() => {});
+fetch('quotes.json').then((r) => r.json()).then((q) => { if (Array.isArray(q) && q.length) { QUOTES = q; nextQuote(); if (view === 'today') render(); } }).catch(() => {});
 
 // ---------------------------------------------------------------- Ziele berechnen
 function currentWeight() {
@@ -364,11 +364,22 @@ function lineChart(series, { h = 170, yUnit = '' } = {}) {
   return out + '</svg>';
 }
 
+// Bei jedem Öffnen ein neuer Spruch – gemischt wie ein Kartendeck, ohne Wiederholungen
+let currentQuote = null;
+function nextQuote() {
+  let deck = [];
+  try { deck = JSON.parse(localStorage.getItem('ideal-quote-deck') || '[]'); } catch (e) { /* neu mischen */ }
+  deck = deck.filter((i) => Number.isInteger(i) && i < QUOTES.length);
+  if (!deck.length) {
+    deck = QUOTES.map((_, i) => i);
+    for (let i = deck.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [deck[i], deck[j]] = [deck[j], deck[i]]; }
+  }
+  currentQuote = QUOTES[deck.shift()];
+  try { localStorage.setItem('ideal-quote-deck', JSON.stringify(deck)); } catch (e) { /* egal */ }
+}
 function quoteOfDay() {
-  const start = new Date(new Date().getFullYear(), 0, 0);
-  const doy = Math.floor((new Date() - start) / 864e5);
-  // gut gemischt, damit Deutsch/Englisch abwechseln
-  return QUOTES[((doy + 365 * new Date().getFullYear()) * 2654435761 % 4294967296) % QUOTES.length];
+  if (!currentQuote) nextQuote();
+  return currentQuote;
 }
 
 // ---------------------------------------------------------------- Ansichten
@@ -1073,7 +1084,7 @@ document.addEventListener('change', (e) => {
     t.value = '';
   }
 });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { tickTimer(); if (view === 'today') render(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { tickTimer(); nextQuote(); if (view === 'today') render(); } });
 
 // ---------------------------------------------------------------- Start
 render();
