@@ -1,12 +1,13 @@
 // Service Worker: App offline verfügbar machen.
 // Bei Änderungen an der App VERSION erhöhen, damit das iPhone die neue Version lädt.
-const VERSION = 'ideal-v11';
+const VERSION = 'ideal-v12';
 const SHELL = [
   './',
   'index.html',
   'styles.css',
   'app.js',
   'foods.js',
+  'data/bls.json',
   'ocr.js',
   'widget.html',
   'widget/motivation-widget.js',

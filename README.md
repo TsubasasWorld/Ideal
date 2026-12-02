@@ -13,7 +13,7 @@ Persönliche iPhone-App ohne App Store und ohne Entwickler-Lizenz:
 - Fett 0,8 g/kg, Rest Kohlenhydrate
 - Passen sich an, wenn das Gewicht sinkt; manuell überschreibbar
 
-**Essen** – Suche in Open Food Facts (viele österreichische Produkte), Barcode-Scanner, ~40 Grundnahrungsmittel offline, eigene Lebensmittel, „Nur kcal“-Schnelleintrag, Vortag übernehmen.
+**Essen** – 7.140 Lebensmittel aus dem BLS 4.0 offline (mit österreichischen Synonymen: Topfen, Erdäpfel, Paradeiser …), Suche in Open Food Facts (viele österreichische Produkte), Barcode-Scanner, ~40 Grundnahrungsmittel offline, eigene Lebensmittel, „Nur kcal“-Schnelleintrag, Vortag übernehmen.
 
 **Training** – Ganzkörper A/B fürs Fitnessstudio (abwechselnd, 3× pro Woche), eigene Pläne, Satz-Logging mit Werten vom letzten Mal, Pausen-Timer mit Ton, Verlauf.
 
@@ -50,4 +50,4 @@ python3 -m http.server 8000
 # → http://localhost:8000
 ```
 
-Lebensmitteldaten: © Open Food Facts, Lizenz ODbL. Nährwerte und Empfehlungen ohne Gewähr – kein Ersatz für ärztliche Beratung.
+Lebensmitteldaten: © Open Food Facts, Lizenz ODbL · Bundeslebensmittelschlüssel (BLS), Version 4.0, Max Rubner-Institut (2025), DOI 10.25826/Data20251217-134202-0, Lizenz [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) – Auszug (Energie, Eiweiß, verfügbare Kohlenhydrate, Fett), gerundet, in `data/bls.json`. Nährwerte und Empfehlungen ohne Gewähr – kein Ersatz für ärztliche Beratung.

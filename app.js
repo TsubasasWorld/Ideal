@@ -180,13 +180,25 @@ function dayTotals(k) {
   for (const e of dayEntries(k)) { t.kcal += e.kcal; t.p += e.p; t.c += e.c; t.f += e.f; }
   return t;
 }
+// Bundeslebensmittelschlüssel (BLS 4.0, Max Rubner-Institut, CC BY 4.0) – wird bei Bedarf geladen
+let BLS = null; let blsLoading = null;
+function loadBls() {
+  if (BLS || blsLoading) return blsLoading;
+  blsLoading = fetch('data/bls.json').then((r) => r.json()).then((d) => {
+    BLS = d.f.map(([code, name, kcal, p, c, f]) => ({ id: 'bls:' + code, name, brand: 'BLS', n: { kcal, p, c, f } }));
+    allFoods.cache = null;
+    const q = $('#food-q'); const r = $('#food-results');
+    if (q && r && q.value.trim()) r.innerHTML = foodList(localMatches(q.value), 'Gespeichert · 🔍 für Online-Suche');
+  }).catch(() => { blsLoading = null; });
+  return blsLoading;
+}
 function allFoods() {
   if (!allFoods.basics) {
     allFoods.basics = BASIC_FOODS.map(([name, kcal, p, c, f, portion, portionName]) => ({
       id: 'b:' + name, name, brand: 'Richtwert', n: { kcal, p, c, f }, portion, portionName,
     }));
   }
-  return [...Object.values(S.foods), ...allFoods.basics];
+  return [...Object.values(S.foods), ...allFoods.basics, ...(BLS || [])];
 }
 function getFood(id) { return id && (S.foods[id] || allFoods().find((f) => f.id === id)); }
 function rememberFood(food) {
@@ -713,7 +725,7 @@ const views = {
         <button class="block" data-action="habits-manage">Gewohnheiten verwalten</button></div>
       <div class="card"><h2>Motivations-Widget</h2><p class="small muted">Sprüche als Widget am Home- und Sperrbildschirm (mit der Gratis-App Scriptable).</p>
         <a href="widget.html"><button class="block">Widget einrichten</button></a></div>
-      <p class="muted small" style="text-align:center">Lebensmitteldaten: Open Food Facts (ODbL). Richtwerte ohne Gewähr.</p>`;
+      <p class="muted small" style="text-align:center">Lebensmitteldaten: Open Food Facts (ODbL) · Bundeslebensmittelschlüssel BLS 4.0, Max Rubner-Institut (2025), CC BY 4.0, Auszug gerundet. Richtwerte ohne Gewähr.</p>`;
   },
 };
 
@@ -852,6 +864,7 @@ let searchResults = [];
 
 function openAddFood(meal) {
   addMeal = meal;
+  loadBls();
   openSheet(`<h2>${MEALS.find((m) => m[0] === meal)[1]} hinzufügen</h2>
     <form data-form="food-search" class="row"><input id="food-q" type="search" placeholder="Lebensmittel suchen…" autocomplete="off" enterkeyhint="search">
       <button class="primary" aria-label="Online suchen">🔍</button></form>
@@ -865,16 +878,48 @@ function openAddFood(meal) {
   setTimeout(() => $('#food-q')?.focus(), 50);
 }
 
+// Österreichisch ↔ Deutsch, damit z. B. "Topfen" auch "Quark" im BLS findet
+const SYNONYMS = [
+  ['topfen', 'quark'], ['erdäpfel', 'kartoffel'], ['erdapfel', 'kartoffel'], ['paradeiser', 'tomate'], ['paradeis', 'tomate'],
+  ['faschiert', 'hackfleisch'], ['schlagobers', 'schlagsahne'], ['obers', 'sahne'], ['sauerrahm', 'saure sahne'], ['rahm', 'sahne'],
+  ['marille', 'aprikose'], ['karfiol', 'blumenkohl'], ['fisolen', 'grüne bohnen'], ['kren', 'meerrettich'], ['ribisel', 'johannisbeere'],
+  ['melanzani', 'aubergine'], ['kohlsprossen', 'rosenkohl'], ['schwammerl', 'pilze'], ['eierschwammerl', 'pfifferling'],
+  ['semmel', 'brötchen'], ['weckerl', 'brötchen'], ['germ', 'hefe'], ['powidl', 'pflaumenmus'], ['zwetschke', 'pflaume'], ['zwetschge', 'pflaume'],
+  ['kukuruz', 'mais'], ['vogerlsalat', 'feldsalat'], ['häuptelsalat', 'kopfsalat'], ['weichsel', 'sauerkirsche'], ['kraut', 'kohl'],
+  ['jause', 'brotzeit'], ['palatschinke', 'pfannkuchen'], ['nockerl', 'spätzle'], ['leberkäs', 'fleischkäse'], ['beiried', 'roastbeef'],
+  ['rostbraten', 'rinderbraten'], ['hendl', 'hähnchen'], ['huhn', 'hähnchen'], ['pute', 'truthahn'], ['kipferl', 'hörnchen'],
+  ['krapfen', 'berliner'], ['stamperl', 'schnaps'], ['knödel', 'kloß'], ['brösel', 'paniermehl'], ['rote rüben', 'rote bete'],
+  ['rote rübe', 'rote bete'], ['sellerie', 'sellerie'], ['speck', 'speck'], ['orangen', 'apfelsine'], ['hühnerbrust', 'hähnchenbrust'],
+];
+function expandWord(w) {
+  const alts = new Set([w]);
+  for (const [at, de] of SYNONYMS) {
+    if (w.startsWith(at) || at.startsWith(w) && w.length >= 4) alts.add(de);
+    if (w.startsWith(de) || de.startsWith(w) && w.length >= 4) alts.add(at);
+  }
+  return [...alts];
+}
 function localMatches(q) {
   const ql = q.trim().toLowerCase();
   if (!ql) {
     const rec = S.recent.map(getFood).filter(Boolean);
     return rec.length ? rec : allFoods().filter((f) => f.id.startsWith('b:')).slice(0, 20);
   }
-  const words = ql.split(/\s+/);
-  const score = (f) => { const n = f.name.toLowerCase(); return (n.startsWith(ql) ? 0 : n.split(/[\s/(]+/).some((x) => x.startsWith(words[0])) ? 1 : 2) + (S.recent.includes(f.id) ? -0.5 : 0); };
-  return allFoods().filter((f) => words.every((w) => (f.name + ' ' + (f.brand || '')).toLowerCase().includes(w)))
-    .sort((x, y) => score(x) - score(y)).slice(0, 40);
+  if (!BLS) loadBls();
+  const words = ql.split(/\s+/).filter(Boolean).map(expandWord);
+  const first = words[0];
+  const score = (f) => {
+    const n = f.name.toLowerCase();
+    let s = first.some((w) => n.startsWith(w)) ? 0 : n.split(/[\s/(,-]+/).some((x) => first.some((w) => x.startsWith(w))) ? 1 : 2;
+    if (S.recent.includes(f.id)) s -= 1.5;
+    if (f.id.startsWith('b:') || S.foods[f.id]) s -= 0.6;       // eigene & Grundnahrungsmittel zuerst
+    if (/\b(roh|gegart|gekocht|natur)\b/.test(n)) s -= 0.2;      // einfache Zubereitungen bevorzugen
+    return s + Math.min(n.length, 80) / 200;                     // kurze Namen zuerst
+  };
+  return allFoods().filter((f) => {
+    const hay = (f.name + ' ' + (f.brand || '')).toLowerCase();
+    return words.every((alts) => alts.some((w) => hay.includes(w)));
+  }).sort((x, y) => score(x) - score(y)).slice(0, 50);
 }
 
 function foodList(list, title) {
