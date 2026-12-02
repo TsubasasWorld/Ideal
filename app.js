@@ -315,6 +315,8 @@ function fmtDuration(ms) { const m = Math.floor(ms / 60000); return m >= 60 ? `$
 
 // ---------------------------------------------------------------- Gewohnheiten
 const activeHabits = () => HABIT_CATS.flatMap((c) => S.habits.filter((h) => h.active && h.cat === c));
+const activeSupps = () => S.habits.filter((h) => h.active && h.cat === 'Supplemente');
+const activeNonSupps = () => activeHabits().filter((h) => h.cat !== 'Supplemente');
 function habitRaw(h, k) { return (S.habitLog[k] || {})[h.id]; }
 function habitValue(h, k) {
   if (h.type === 'auto') {
@@ -362,7 +364,7 @@ function habitStatus(h, k) {
   return v ? `${v} Einträge` : 'offen';
 }
 function habitTiles(k) {
-  const list = activeHabits();
+  const list = activeNonSupps();
   if (!list.length) return '<div class="empty small">Keine Gewohnheiten aktiv.</div>';
   return `<div class="habits">${list.map((h) => {
     const done = habitDone(h, k); const st = habitStreak(h);
@@ -374,6 +376,27 @@ function habitTiles(k) {
     </div>`;
   }).join('')}</div>`;
 }
+function suppList(k) {
+  const list = activeSupps();
+  const known = [...new Set([...S.habits.filter((h) => h.cat === 'Supplemente').map((h) => h.name),
+    'Kreatin', 'Vitamin D3', 'Vitamin D3 + K2', 'Omega-3', 'Magnesium', 'Zink', 'Multivitamin', 'Whey Protein', 'Casein',
+    'Eisen', 'Vitamin B12', 'Vitamin C', 'Ashwagandha', 'Koffein', 'Elektrolyte', 'Kollagen', 'Probiotika', 'Melatonin'])];
+  return `${list.length ? `<ul class="list supps">${list.map((h) => {
+    const done = habitDone(h, k); const st = habitStreak(h);
+    return `<li class="tap ${done ? 'done' : ''}" data-action="habit" data-id="${h.id}">
+      <span class="chk-circle">${done ? '✓' : ''}</span>
+      <div class="grow"><div class="title">${esc(h.name)}</div>${h.dose ? `<div class="sub">${esc(h.dose)}</div>` : ''}</div>
+      ${st >= 2 ? `<span class="small muted">🔥${st}</span>` : ''}
+      <button class="ghost" data-action="supp-remove" data-id="${h.id}" aria-label="${esc(h.name)} entfernen">✕</button></li>`;
+  }).join('')}</ul>` : '<div class="empty small">Noch keine Supplemente – füge unten welche hinzu.</div>'}
+    <form data-form="supp-add" class="supp-add">
+      <input name="name" list="supp-names" placeholder="Supplement" required autocomplete="off">
+      <input name="dose" placeholder="Dosis, z. B. 5 g">
+      <button class="primary" aria-label="Hinzufügen">+</button>
+    </form>
+    <datalist id="supp-names">${known.map((n) => `<option value="${esc(n)}">`).join('')}</datalist>`;
+}
+
 function habitHistory() {
   const days = Array.from({ length: 28 }, (_, i) => addDays(dayKey(), i - 27));
   const list = activeHabits();
@@ -519,8 +542,13 @@ const views = {
         <div class="btns" style="margin-top:12px"><button class="primary" data-action="add-food" data-meal="${mealNow()}">+ Essen eintragen</button></div>
       </div>
       <div class="card">
+        <div class="row between"><h2>💊 Supplemente</h2>
+          <span class="muted small">${activeSupps().filter((h) => habitDone(h, k)).length} / ${activeSupps().length} genommen</span></div>
+        ${suppList(k)}
+      </div>
+      <div class="card">
         <div class="row between"><h2>Gewohnheiten</h2>
-          <div class="row"><span class="muted small">${activeHabits().filter((h) => habitDone(h, k)).length} / ${activeHabits().length}</span>
+          <div class="row"><span class="muted small">${activeNonSupps().filter((h) => habitDone(h, k)).length} / ${activeNonSupps().length}</span>
           <button class="ghost sm" data-action="habits-manage">Bearbeiten</button></div></div>
         ${habitTiles(k)}
       </div>
@@ -1131,6 +1159,11 @@ const actions = {
     if (h.type === 'check') { setHabit(h, k, !habitValue(h, k)); render(); } else openHabitNumber(h, k);
   },
   'habits-manage': () => openHabitManager(),
+  'supp-remove': (el) => {
+    const h = S.habits.find((x) => x.id === el.dataset.id); if (!h) return;
+    if (!confirm(`${h.name} aus der Liste entfernen? (Der Verlauf bleibt erhalten.)`)) return;
+    h.active = false; save(); render();
+  },
   'habit-delete': (el) => {
     if (!confirm('Gewohnheit löschen? Der Verlauf dazu geht verloren.')) return;
     S.habits = S.habits.filter((h) => h.id !== el.dataset.id); save(); openHabitManager(); render();
@@ -1229,6 +1262,15 @@ const forms = {
     const plan = { id: id || 'p-' + uid(), name: fd.get('name').trim(), exercises };
     S.plans = id ? S.plans.map((p) => (p.id === id ? plan : p)) : [...S.plans, plan];
     save(); closeSheet(); render(); toast('Plan gespeichert');
+  },
+  'supp-add'(fd) {
+    const name = String(fd.get('name') || '').trim(); const dose = String(fd.get('dose') || '').trim();
+    if (!name) return;
+    // gleicher Name schon vorhanden (auch entfernt)? → wieder aktivieren, Verlauf bleibt
+    const ex = S.habits.find((h) => h.cat === 'Supplemente' && h.name.toLowerCase() === name.toLowerCase());
+    if (ex) { ex.active = true; if (dose) ex.dose = dose; }
+    else S.habits.push({ id: 'h-' + uid(), icon: '💊', name, dose, type: 'check', cat: 'Supplemente', active: true, custom: true });
+    save(); render(); toast(`${name} hinzugefügt`);
   },
   'habit-number'(fd, form) {
     const h = S.habits.find((x) => x.id === form.dataset.id);

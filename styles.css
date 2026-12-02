@@ -289,3 +289,15 @@ input.filled { border-color: var(--good); background: color-mix(in srgb, var(--g
 textarea { font: inherit; font-size: 16px; width: 100%; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--text); resize: vertical; }
 .btns .sm { flex: 1 1 auto; }
 .btn.primary { background: var(--accent); color: #fff; font-weight: 600; cursor: pointer; }
+
+/* Supplement-Liste */
+.supps li { padding: 9px 0; }
+.supps .chk-circle {
+  width: 26px; height: 26px; flex: none; border-radius: 50%; border: 2px solid var(--line);
+  display: grid; place-items: center; font-size: 14px; font-weight: 700; color: #fff;
+}
+.supps li.done .chk-circle { background: var(--good); border-color: var(--good); }
+.supps li.done .title { color: var(--muted); }
+.supps .ghost { color: var(--muted); padding: 6px 8px; }
+.supp-add { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) 48px; gap: 8px; margin-top: 10px; }
+.supp-add button { padding: 0; font-size: 22px; }
