@@ -82,6 +82,7 @@ const HABIT_PRESETS = [
   { id: 'steps', icon: '👟', name: 'Schritte', type: 'number', goal: 8000, unit: 'Schritte', cat: 'Lebensstil', active: true },
   { id: 'sleep', icon: '😴', name: '7+ h Schlaf', type: 'check', cat: 'Lebensstil', active: true },
   { id: 'stretch', icon: '🧘', name: 'Mobility / Dehnen', type: 'check', cat: 'Lebensstil', active: false },
+  { id: 'noheat', icon: '🧊', name: 'Keine Hitze (Sauna, Laptop am Schoß)', type: 'check', cat: 'Lebensstil', active: false },
   { id: 'noscreen', icon: '📵', name: 'Kein Handy vorm Schlafen', type: 'check', cat: 'Lebensstil', active: false },
   { id: 'nocaffeine', icon: '☕', name: 'Kein Koffein nach 14 Uhr', type: 'check', cat: 'Lebensstil', active: false },
   { id: 'protein', icon: '🥩', name: 'Eiweißziel', type: 'auto', auto: 'protein', cat: 'Automatisch', active: true },
@@ -205,6 +206,36 @@ function energyEstimate(days = 21) {
   const newT = targets({ ...S.profile, tdeeFactor: factor, kcalOverride: null });
   return { ready: true, avgIn, dTrend, span, perWeek: slope * 7, est: formula * factor, formula, factor, newKcal: newT.kcal, complete: intakes.length, weighIns: ws.length };
 }
+// Kinderwunsch: ein Spermienzyklus dauert ~74 Tage – Einnahme & Gewohnheiten über den Zyklus
+const KW_DAYS = 74;
+function kwStats() {
+  const kw = S.profile && S.profile.kw; if (!kw || !kw.start) return null;
+  const elapsed = daysBetween(kw.start, dayKey()) + 1;
+  if (elapsed < 1) return null;
+  const cycle = Math.floor((elapsed - 1) / KW_DAYS) + 1; const day = ((elapsed - 1) % KW_DAYS) + 1;
+  const cStart = addDays(kw.start, (cycle - 1) * KW_DAYS);
+  const days = []; for (let k = cStart; k <= dayKey(); k = addDays(k, 1)) days.push(k);
+  const supps = activeSupps();
+  const pct = (fn) => (days.length ? Math.round((days.filter(fn).length / days.length) * 100) : 0);
+  const h = (id) => S.habits.find((x) => x.id === id);
+  const stats = [];
+  if (supps.length) stats.push(['💊 Alle Supplemente', pct((k) => supps.every((s) => habitDone(s, k)))]);
+  for (const [id, label] of [['noalcohol', '🍺 Kein Alkohol'], ['noheat', '🧊 Keine Hitze'], ['sleep', '😴 7+ h Schlaf']]) {
+    const x = h(id); if (x && x.active) stats.push([label, pct((k) => habitDone(x, k))]);
+  }
+  return { cycle, day, stats, cStart };
+}
+function kwCard() {
+  const s = kwStats(); if (!s) return '';
+  return `<div class="card">
+    <div class="row between"><h2>👶 Spermienzyklus${s.cycle > 1 ? ` ${s.cycle}` : ''}</h2><span class="muted small">seit ${fmtDay(s.cStart)}</span></div>
+    <div class="bar"><div class="lbl"><span>Tag <b>${s.day}</b> von ${KW_DAYS}</span><span class="num muted">${Math.round((s.day / KW_DAYS) * 100)} %</span></div>
+      <div class="track"><div class="fill" style="width:${(s.day / KW_DAYS) * 100}%;background:linear-gradient(90deg,var(--accent),var(--accent-2))"></div></div></div>
+    ${s.stats.length ? `<div class="kw-stats">${s.stats.map(([l, p]) => `<div><span>${l}</span><b class="num ${p >= 85 ? 'good' : p >= 60 ? '' : 'warn'}">${p} %</b></div>`).join('')}</div>` : ''}
+    <p class="muted small" style="margin-top:8px">Spermien brauchen ~${KW_DAYS} Tage zum Reifen – was du heute tust, zeigt sich in 2–3 Monaten. Ziel: an möglichst jedem Tag dranbleiben.</p>
+  </div>`;
+}
+
 function checkinDue() {
   if (!S.profile) return false;
   const last = S.checkins[S.checkins.length - 1];
@@ -237,6 +268,55 @@ function energyStatus() {
   return `<p class="small">${factorTxt}</p>${prog}${hist ? `<ul class="list">${hist}</ul>` : ''}`;
 }
 
+// ---------------------------------------------------------------- Mikronährstoffe
+// Referenzwerte für Männer (D-A-CH) und tolerierbare Obergrenzen (EFSA, nur wo relevant)
+const MICROS = [
+  { k: 'zn', label: 'Zink', unit: 'mg', goal: 14, ul: 25, d: 1, why: 'Spermienbildung, Testosteron' },
+  { k: 'se', label: 'Selen', unit: 'µg', goal: 70, ul: 255, d: 0, why: 'Spermien-Beweglichkeit (im BLS nicht enthalten – nur Supplement)' },
+  { k: 'fol', label: 'Folat', unit: 'µg', goal: 300, ul: null, d: 0, why: 'DNA-Qualität der Spermien' },
+  { k: 'vd', label: 'Vitamin D', unit: 'µg', goal: 20, ul: 100, d: 1, why: 'Testosteron, Knochen (1 µg = 40 IE)' },
+  { k: 'b12', label: 'Vitamin B12', unit: 'µg', goal: 4, ul: null, d: 1, why: 'Spermienzahl, Energie' },
+  { k: 'n3', label: 'Omega-3', unit: 'g', goal: 1.5, ul: null, d: 1, why: 'Zellmembranen der Spermien' },
+  { k: 'vc', label: 'Vitamin C', unit: 'mg', goal: 110, ul: null, d: 0, why: 'Antioxidans' },
+  { k: 've', label: 'Vitamin E', unit: 'mg', goal: 14, ul: 300, d: 1, why: 'Antioxidans' },
+  { k: 'mg', label: 'Magnesium', unit: 'mg', goal: 350, ul: null, d: 0, why: 'Muskeln, Schlaf' },
+  { k: 'fib', label: 'Ballaststoffe', unit: 'g', goal: 30, ul: null, d: 0, why: 'Sättigung beim Abnehmen' },
+];
+// Beitrag deiner Supplemente (laut Etikett), zählt nur an Tagen, an denen abgehakt
+const SUPP_NUTRIENTS = { d3k2: { vd: 125 }, selen: { se: 200 }, folat: { fol: 400 }, vitd: { vd: 25 }, omega3: { n3: 1 }, zinc: { zn: 10 } };
+function microTotals(k) {
+  const food = {}; const supp = {}; let kcalWith = 0; let kcalAll = 0;
+  for (const e of dayEntries(k)) {
+    kcalAll += e.kcal;
+    const m = e.n && e.n.m; if (!m || !e.grams) continue;
+    kcalWith += e.kcal;
+    for (const key in m) food[key] = (food[key] || 0) + (m[key] || 0) * e.grams / 100;
+  }
+  for (const h of activeSupps()) {
+    const add = SUPP_NUTRIENTS[h.id]; if (!add || !habitDone(h, k)) continue;
+    for (const key in add) supp[key] = (supp[key] || 0) + add[key];
+  }
+  return { food, supp, coverage: kcalAll ? kcalWith / kcalAll : 0 };
+}
+function microCard(k) {
+  if (!dayEntries(k).length && !activeSupps().some((h) => habitDone(h, k))) return '';
+  const t = microTotals(k);
+  const rows = MICROS.map((m) => {
+    const f = t.food[m.k] || 0; const s = t.supp[m.k] || 0; const tot = f + s;
+    const pf = Math.min(100, (f / m.goal) * 100); const ps = Math.min(100 - pf, (s / m.goal) * 100);
+    const over = m.ul && tot > m.ul;
+    return `<div class="bar micro"><div class="lbl"><span>${m.label}</span><span class="num ${over ? 'warn' : tot >= m.goal ? 'good' : ''}">${fmt(tot, m.d)} / ${fmt(m.goal, m.d)} ${m.unit}${over ? ' ⚠️' : ''}</span></div>
+      <div class="track"><div class="fill" style="width:${pf}%;background:var(--accent);float:left"></div><div class="fill" style="width:${ps}%;background:var(--protein);float:left;border-radius:0 99px 99px 0"></div></div>
+      ${over ? `<div class="small warn">Über der Obergrenze von ${fmt(m.ul)} ${m.unit} (EFSA) – mit Arzt/Ärztin besprechen.</div>` : ''}</div>`;
+  }).join('');
+  return `<div class="card">
+    <div class="row between"><h2>🧬 Mikronährstoffe</h2><span class="small muted"><span class="dot" style="background:var(--accent)"></span>Essen <span class="dot" style="background:var(--protein)"></span>Supplemente</span></div>
+    ${rows}
+    <p class="muted small" style="margin-top:8px">Werte aus dem BLS für ${fmt(t.coverage * 100)} % deiner kcal heute. Markenprodukte, Etiketten und Schnelleinträge haben keine Mikrodaten.</p>
+    <details><summary>Wofür ist das wichtig?</summary><ul class="small muted" style="padding-left:18px;margin:8px 0 0">${MICROS.map((m) => `<li><b>${m.label}:</b> ${m.why}</li>`).join('')}</ul></details>
+  </div>`;
+}
+
 // ---------------------------------------------------------------- Essen
 function dayEntries(k) { return S.diary[k] || []; }
 function dayTotals(k) {
@@ -248,8 +328,13 @@ function dayTotals(k) {
 let BLS = null; let blsLoading = null;
 function loadBls() {
   if (BLS || blsLoading) return blsLoading;
-  blsLoading = fetch('data/bls.json').then((r) => r.json()).then((d) => {
-    BLS = d.f.map(([code, name, kcal, p, c, f]) => ({ id: 'bls:' + code, name, brand: 'BLS', n: { kcal, p, c, f } }));
+  blsLoading = Promise.all([fetch('data/bls.json').then((r) => r.json()), fetch('data/basic_bls.json').then((r) => r.json()).catch(() => ({}))]).then(([d, map]) => {
+    const micro = (r) => (r.length > 6 ? { fib: r[6], zn: r[7], fol: r[8], vd: r[9], b12: r[10], n3: r[11], mg: r[12], vc: r[13], ve: r[14] } : null);
+    const byCode = {};
+    BLS = d.f.map((r) => { const m = micro(r); const f = { id: 'bls:' + r[0], name: r[1], brand: 'BLS', n: { kcal: r[2], p: r[3], c: r[4], f: r[5], ...(m ? { m } : {}) } }; byCode[r[0]] = f; return f; });
+    // Eingebaute Grundnahrungsmittel bekommen die Mikronährstoffe ihres BLS-Gegenstücks
+    allFoods();
+    allFoods.basics.forEach((b) => { const ref = byCode[map[b.name]]; if (ref && ref.n.m) b.n = { ...b.n, m: ref.n.m }; });
     allFoods.cache = null;
     const q = $('#food-q'); const r = $('#food-results');
     if (q && r && q.value.trim()) r.innerHTML = foodList(localMatches(q.value), 'Gespeichert · 🔍 für Online-Suche');
@@ -662,6 +747,7 @@ const views = {
     return `<h1>${greeting()}</h1>
       <div class="card quote">${esc(q.t)}${q.a ? `<div class="by">— ${esc(q.a)}</div>` : ''}</div>
       ${checkinCard()}
+      ${kwCard()}
       <div class="card">
         <div class="ring-wrap">${ring(d.kcal, T.kcal)}
           <div class="grow">
@@ -723,7 +809,9 @@ const views = {
             <button class="ghost sm" data-action="meal-save" data-meal="${id}">⭐ Als Mahlzeit speichern</button>` : ''}
         </div>`;
       }).join('')}
-      <button class="block" data-action="copy-day">Gestern übernehmen</button>`;
+      <button class="block" data-action="copy-day">Gestern übernehmen</button>
+      <div style="height:12px"></div>
+      ${microCard(foodDate)}`;
   },
 
   training() {
@@ -841,6 +929,14 @@ const views = {
         <input type="file" id="import-file" accept="application/json,.json" hidden>
         <button class="danger block" style="margin-top:8px" data-action="reset">Alle Daten löschen</button>
       </div>
+      ${p ? `<div class="card"><h2>👶 Kinderwunsch-Modus</h2>
+        ${p.kw ? `<p class="small">Aktiv seit ${fmtDay(p.kw.start)}. Auf „Heute“ siehst du den 74-Tage-Spermienzyklus und wie regelmäßig du Supplemente & Gewohnheiten einhältst.</p>
+          <form data-form="kw" class="row" style="margin-top:8px"><input type="date" name="start" value="${p.kw.start}" max="${dayKey()}"><button class="sm">Startdatum ändern</button></form>
+          <button class="ghost sm" data-action="kw-off">Modus beenden</button>`
+        : `<p class="small muted">Zeigt den 74-Tage-Spermienzyklus, wie konsequent du Supplemente nimmst, und aktiviert „Kein Alkohol“ und „Keine Hitze“.</p>
+          <form data-form="kw" style="margin-top:8px"><label>Start (z. B. Beginn der Supplemente)</label><input type="date" name="start" value="${dayKey()}" max="${dayKey()}">
+          <button class="primary block" style="margin-top:10px">Aktivieren</button></form>`}
+      </div>` : ''}
       <div class="card"><h2>Gewohnheiten</h2><p class="small muted">${activeHabits().length} aktiv – Supplemente, kein Naschen, Wasser, Schritte …</p>
         <button class="block" data-action="habits-manage">Gewohnheiten verwalten</button></div>
       <div class="card"><h2>Motivations-Widget</h2><p class="small muted">Sprüche als Widget am Home- und Sperrbildschirm (mit der Gratis-App Scriptable).</p>
@@ -1112,6 +1208,89 @@ function openSaveMeal(mealId) {
     <button class="primary block" style="margin-top:12px">Speichern</button></form>`);
 }
 
+// Freitext: "2 Eier, 1 Semmel mit 20 g Butter und ein Kaffee"
+const NUMWORDS = { ein: 1, eine: 1, einen: 1, einem: 1, einer: 1, eins: 1, zwei: 2, drei: 3, vier: 4, fünf: 5, sechs: 6, sieben: 7, acht: 8, zehn: 10, halbe: 0.5, halben: 0.5, halber: 0.5, halbes: 0.5, '½': 0.5 };
+const TEXT_UNITS = [[/^(g|gr|gramm)$/, 'g'], [/^kg$/, 'kg'], [/^ml$/, 'ml'], [/^(l|liter)$/, 'l'], [/^(el|esslöffel)$/, 'el'], [/^(tl|teelöffel)$/, 'tl'],
+  [/^(stk|stück|scheiben?|portion(en)?|becher|gläser|glas|dosen?|tassen?|handvoll|packung(en)?|riegel|krügerl|flaschen?|kugeln?)$/, 'pc']];
+const FILLER = /^(von|vom|mit|etwas|bisschen|ca|circa|so|ein paar|stück)$/;
+function singular(q) {
+  const special = { eier: 'ei', äpfel: 'apfel', nüsse: 'nuss', würstel: 'würstel', semmeln: 'semmel', erdäpfel: 'erdäpfel' };
+  if (special[q]) return special[q];
+  if (/[el]n$/.test(q) && q.length > 5) return q.slice(0, -1);   // bananen → banane, semmeln → semmel
+  if (/en$/.test(q) && q.length > 6) return q.slice(0, -2);
+  return q;
+}
+function parseFoodText(text) {
+  const parts = String(text).toLowerCase().replace(/(\d),(\d)/g, '$1.$2').split(/,|;|\n|\s+und\s+|\s+mit\s+|\s\+\s/).map((s) => s.trim()).filter(Boolean);
+  return parts.map((part) => {
+    let words = part.split(/\s+/).filter(Boolean); let qty = 1; let unit = null;
+    const glued = words[0] && words[0].match(/^(\d+(?:\.\d+)?)(g|kg|ml|l)$/);
+    if (glued) { qty = +glued[1]; unit = glued[2]; words.shift(); }
+    else if (words[0] && /^\d+(\.\d+)?$/.test(words[0])) { qty = +words.shift(); }
+    else if (words[0] && /^\d+\/\d+$/.test(words[0])) { const [x, y] = words.shift().split('/'); qty = x / y; }
+    else if (words[0] && NUMWORDS[words[0]] !== undefined) { qty = NUMWORDS[words.shift()]; }
+    if (!unit && words[0]) { const u = TEXT_UNITS.find(([re]) => re.test(words[0])); if (u) { unit = u[1]; words.shift(); } }
+    words = words.filter((w) => !FILLER.test(w));
+    const q = words.join(' ').trim(); if (!q) return null;
+    const qs = singular(q.split(' ')[0]) + (q.includes(' ') ? ' ' + q.split(' ').slice(1).join(' ') : '');
+    const food = (localMatches(qs)[0]) || (localMatches(q)[0]) || null;
+    let grams = 100;
+    if (unit === 'g' || unit === 'ml') grams = qty;
+    else if (unit === 'kg' || unit === 'l') grams = qty * 1000;
+    else if (unit === 'el') grams = qty * 15;
+    else if (unit === 'tl') grams = qty * 5;
+    else if (food && food.portion) grams = qty * food.portion;
+    else grams = qty * 100;
+    return { text: part, food, grams: Math.round(grams) };
+  }).filter(Boolean);
+}
+let textPlan = [];
+function textPlanHtml(mode) {
+  if (!textPlan.length) return '';
+  const tot = textPlan.reduce((t, r) => { if (!r.food) return t; const m = macrosFor(r.food.n, r.grams); return { kcal: t.kcal + m.kcal, p: t.p + m.p, g: t.g + r.grams }; }, { kcal: 0, p: 0, g: 0 });
+  return `<ul class="list">${textPlan.map((r, i) => `<li>
+      <div class="grow"><div class="title">${r.food ? esc(r.food.name) : `<span class="warn">Nicht gefunden: „${esc(r.text)}“</span>`}</div>
+        <div class="sub">${r.food ? `aus „${esc(r.text)}“ · ${fmt(macrosFor(r.food.n, r.grams).kcal)} kcal` : 'bitte anders formulieren'}</div></div>
+      ${r.food ? `<input class="goal" inputmode="decimal" value="${r.grams}" data-bind="tp-g" data-i="${i}" aria-label="Gramm"><span class="small muted">g</span>` : ''}
+      <button class="ghost" data-action="tp-del" data-i="${i}" aria-label="Entfernen">✕</button></li>`).join('')}</ul>
+    <p class="small"><b>${fmt(tot.kcal)} kcal</b> · ${fmt(tot.p)} g Eiweiß${mode === 'recipe' ? ` · ${fmt(tot.g)} g roh` : ''}</p>`;
+}
+function openTextAdd() {
+  textPlan = [];
+  openSheet(`<h2>✍️ Per Text eintragen</h2>
+    <p class="muted small">Mehrere Lebensmittel auf einmal, z. B. „2 Eier, 1 Semmel mit 20 g Butter und ein Kaffee“. 🎤 Tipp: Mikrofon auf der Tastatur zum Diktieren.</p>
+    <form data-form="tp-parse" data-mode="log"><textarea name="t" rows="3" placeholder="Was hast du gegessen?" required></textarea>
+      <button class="primary block" style="margin-top:8px">Erkennen</button></form>
+    <div id="tp-preview" style="margin-top:8px"></div>`);
+  setTimeout(() => $('#sheet textarea')?.focus(), 50);
+}
+function openRecipe() {
+  textPlan = [];
+  openSheet(`<h2>📖 Rezept erstellen</h2>
+    <p class="muted small">Zutaten mit Mengen (roh) eingeben – die App berechnet die Werte pro Portion und speichert das Rezept als Lebensmittel.</p>
+    <form data-form="tp-parse" data-mode="recipe">
+      <label>Name</label><input name="name" required placeholder="z. B. Chili con Carne">
+      <label>Zutaten</label><textarea name="t" rows="4" required placeholder="500 g Rinderfaschiertes, 1 Dose Kidneybohnen, 400 g Paradeiser, 1 Zwiebel, 1 EL Olivenöl"></textarea>
+      <div class="grid2"><div><label>Portionen</label><input name="portions" inputmode="numeric" value="4"></div>
+        <div><label>Gewicht fertig (g)</label><input name="cooked" inputmode="numeric" placeholder="optional"></div></div>
+      <button class="primary block" style="margin-top:10px">Zutaten erkennen</button></form>
+    <div id="tp-preview" style="margin-top:8px"></div>`);
+}
+function tpButtons(mode) {
+  if (!textPlan.some((r) => r.food)) return '';
+  return mode === 'recipe' ? '<button class="primary block" data-action="recipe-save">Rezept speichern</button>'
+    : '<button class="primary block" data-action="tp-commit">Alle eintragen</button>';
+}
+function sumNutrients(rows) {
+  const n = { kcal: 0, p: 0, c: 0, f: 0 }; const m = {}; let grams = 0; let hasM = false;
+  for (const r of rows) {
+    if (!r.food) continue; grams += r.grams;
+    const x = macrosFor(r.food.n, r.grams); n.kcal += x.kcal; n.p += x.p; n.c += x.c; n.f += x.f;
+    if (r.food.n.m) { hasM = true; for (const k in r.food.n.m) m[k] = (m[k] || 0) + (r.food.n.m[k] || 0) * r.grams / 100; }
+  }
+  return { n, m: hasM ? m : null, grams };
+}
+
 function openAddFood(meal) {
   addMeal = meal;
   loadBls();
@@ -1123,6 +1302,8 @@ function openAddFood(meal) {
       <button class="sm" data-action="label-scan">📷 Etikett</button>
       <button class="sm" data-action="custom-food">Eigenes</button>
       <button class="sm" data-action="quick-add">Nur kcal</button>
+      <button class="sm" data-action="text-add">✍️ Text</button>
+      <button class="sm" data-action="recipe">📖 Rezept</button>
     </div>
     ${savedMealsHtml()}
     <div id="food-results" style="margin-top:8px">${foodList(localMatches(''), 'Zuletzt & Favoriten')}</div>`);
@@ -1162,6 +1343,7 @@ function localMatches(q) {
   const score = (f) => {
     const n = f.name.toLowerCase();
     let s = first.some((w) => n.startsWith(w)) ? 0 : n.split(/[\s/(,-]+/).some((x) => first.some((w) => x.startsWith(w))) ? 1 : 2;
+    if (n.split(/[^a-zäöüß]+/).some((x) => first.includes(x))) s -= 0.5;   // ganzes Wort passt exakt (Ei ≠ Eiklar)
     if (S.recent.includes(f.id)) s -= 1.5;
     if (f.id.startsWith('b:') || S.foods[f.id]) s -= 0.6;       // eigene & Grundnahrungsmittel zuerst
     if (/\b(roh|gegart|gekocht|natur)\b/.test(n)) s -= 0.2;      // einfache Zubereitungen bevorzugen
@@ -1381,6 +1563,37 @@ function showWorkout(id) {
 // ---------------------------------------------------------------- Aktionen
 const actions = {
   'close-sheet': () => closeSheet(),
+  'text-add': () => openTextAdd(),
+  'recipe': () => openRecipe(),
+  'tp-del': (el) => {
+    textPlan.splice(Number(el.dataset.i), 1);
+    const box = $('#tp-preview'); const mode = $('form[data-form="tp-parse"]')?.dataset.mode;
+    if (box) box.innerHTML = textPlanHtml(mode) + tpButtons(mode);
+  },
+  'tp-commit': () => {
+    const rows = textPlan.filter((r) => r.food); if (!rows.length) return;
+    const k = view === 'food' ? foodDate : dayKey();
+    rows.forEach((r) => {
+      const m = macrosFor(r.food.n, r.grams);
+      addEntry(k, { id: uid(), foodId: r.food.id, name: r.food.name, brand: r.food.brand, n: r.food.n, portion: r.food.portion, portionName: r.food.portionName, grams: r.grams, meal: addMeal, ...m });
+      rememberFood(r.food);
+    });
+    save(); closeSheet(); render(); toast(`${rows.length} Lebensmittel eingetragen`);
+  },
+  'recipe-save': () => {
+    const form = $('form[data-form="tp-parse"]'); if (!form) return;
+    const fd = new FormData(form); const rows = textPlan.filter((r) => r.food); if (!rows.length) return;
+    const tot = sumNutrients(rows);
+    const cooked = num(fd.get('cooked')); const base = cooked > 0 ? cooked : tot.grams;
+    const portions = Math.max(1, num(fd.get('portions')) || 1);
+    const per = (v) => (v * 100) / base;
+    const n = { kcal: per(tot.n.kcal), p: per(tot.n.p), c: per(tot.n.c), f: per(tot.n.f) };
+    if (tot.m) { n.m = {}; for (const key in tot.m) n.m[key] = per(tot.m[key]); }
+    const food = { id: 'r-' + uid(), name: String(fd.get('name')).trim(), brand: 'Rezept', n, portion: Math.round(base / portions), portionName: '1 Portion',
+      recipe: { items: rows.map((r) => ({ name: r.food.name, grams: r.grams })), portions, cooked: cooked || null } };
+    S.foods[food.id] = food; rememberFood(food); save(); toast('Rezept gespeichert 📖'); openAmount(food);
+  },
+  'kw-off': () => { if (confirm('Kinderwunsch-Modus beenden? (Verlauf bleibt erhalten)')) { delete S.profile.kw; save(); render(); } },
   'checkin-accept': () => {
     const e = energyEstimate(); if (!e || !e.ready) return;
     S.profile.tdeeFactor = Math.round(e.factor * 1000) / 1000; S.profile.kcalOverride = null;
@@ -1612,6 +1825,19 @@ const forms = {
     S.plans = id ? S.plans.map((p) => (p.id === id ? plan : p)) : [...S.plans, plan];
     save(); closeSheet(); render(); toast('Plan gespeichert');
   },
+  'tp-parse'(fd, form) {
+    const mode = form.dataset.mode;
+    if (!BLS) { toast('Datenbank lädt…'); loadBls().then(() => forms['tp-parse'](fd, form)); return; }
+    textPlan = parseFoodText(fd.get('t'));
+    const box = $('#tp-preview'); if (box) box.innerHTML = textPlanHtml(mode) + tpButtons(mode);
+  },
+  kw(fd) {
+    const start = fd.get('start') || dayKey();
+    const had = !!S.profile.kw;
+    S.profile.kw = { start };
+    if (!had) for (const id of ['noalcohol', 'noheat']) { const h = S.habits.find((x) => x.id === id); if (h) h.active = true; }
+    save(); render(); toast(had ? 'Startdatum geändert' : 'Kinderwunsch-Modus aktiv 👶');
+  },
   'meal-save'(fd, form) {
     const es = dayEntries(foodDate).filter((e) => e.meal === form.dataset.meal);
     if (!es.length) return;
@@ -1672,6 +1898,10 @@ document.addEventListener('input', (e) => {
     if (r) r.innerHTML = foodList(localMatches(q), q.trim() ? 'Gespeichert · 🔍 für Online-Suche' : 'Zuletzt & Favoriten');
   }
   if (t.dataset.bind === 'amount') updateAmountPreview();
+  if (t.dataset.bind === 'tp-g') {
+    const r = textPlan[Number(t.dataset.i)]; if (r) r.grams = num(t.value);
+    const sub = t.closest('li')?.querySelector('.sub'); if (sub && r.food) sub.textContent = `aus „${r.text}“ · ${fmt(macrosFor(r.food.n, r.grams).kcal)} kcal`;
+  }
   if (t.id === 'label-text') {
     clearTimeout(window._lt);
     window._lt = setTimeout(() => { if (t.value.trim().length > 15) fillNutrition(window.IdealOCR.parseNutrition(t.value), 'text'); }, 400);

@@ -25,6 +25,12 @@ Persönliche iPhone-App ohne App Store und ohne Entwickler-Lizenz:
 
 **Körpermaße & Fotos** – Bauchumfang u. a. mit Verlauf; Fortschrittsfotos mit Vorher/Nachher-Vergleich (nur lokal am iPhone, nicht im Backup).
 
+**Mikronährstoffe** – Zink, Folat, Vitamin D, B12, Omega-3, Vitamin C/E, Magnesium, Ballaststoffe aus dem BLS + deinen Supplementen, mit EFSA-Obergrenzen.
+
+**Kinderwunsch-Modus** – 74-Tage-Spermienzyklus, Einnahme-Treue der Supplemente, kein Alkohol, keine Hitze, Schlaf.
+
+**Texteingabe & Rezepte** – „2 Eier, 1 Semmel mit 20 g Butter“ (auch per Diktat); Rezepte aus Zutaten mit Werten pro Portion.
+
 **Verlauf** – geglätteter Gewichtstrend, Tempo-Check („zu schnell → mehr essen“), Kalorien der letzten 7 Tage, Kraftkurve pro Übung (Muskelerhalt im Blick).
 
 Alle Daten bleiben **lokal am iPhone**. Backup unter *Profil → Backup exportieren*.
