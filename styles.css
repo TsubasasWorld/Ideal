@@ -342,4 +342,4 @@ ul.kv li.goalbar .fill { height: 100%; border-radius: 99px; }
 .chips .chip.on { background: var(--accent); color: #fff; }
 .chip { border: 0; cursor: pointer; }
 
-.steps-banner { margin-top: 12px; background: color-mix(in srgb, var(--good) 18%, var(--card)); color: var(--text); font-weight: 600; }
+.steps-btn { padding: 6px 10px; font-size: 13px; background: color-mix(in srgb, var(--good) 22%, var(--card)); }

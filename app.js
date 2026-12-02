@@ -26,6 +26,7 @@ function weekStart(k = dayKey()) { const d = keyToDate(k); const wd = (d.getDay(
 
 // ---------------------------------------------------------------- Daten
 const STORE_KEY = 'ideal-v1';
+const APP_VERSION = '2026-12-02.2';
 const MEALS = [['breakfast', 'Frühstück'], ['lunch', 'Mittagessen'], ['dinner', 'Abendessen'], ['snack', 'Snacks']];
 const ACTIVITY = [
   [1.3, 'Wenig Bewegung – Büro, < 5.000 Schritte'],
@@ -866,6 +867,9 @@ const views = {
         </div>
         <ul class="kv">
           <li><span>Verbrauch${ex.steps ? ` <span class="muted small">inkl. ${fmt(ex.steps)} Schritte</span>` : ''}</span><b class="num">${fmt(ex.kcal)} kcal*</b></li>
+          <li><span>👟 Schritte</span>
+            <span class="row" style="gap:6px">${ex.steps ? `<b class="num">${fmt(ex.steps)}</b>` : '<span class="muted small">noch keine</span>'}
+            <button class="sm steps-btn" data-action="steps-paste">📋 ${ex.steps ? 'Aktualisieren' : 'Einsetzen'}</button></span></li>
           <li><span>${isToday ? 'Bilanz bisher' : 'Bilanz'}</span><b class="num ${bal < 0 ? 'good' : 'bad'}">${bal > 0 ? '+' : ''}${fmt(bal)} kcal</b></li>
           <li><span>Gewicht morgens${wc && isToday ? ` <span class="small ${rateClass(wc.perWeek)}">${wc.perWeek > 0 ? '+' : ''}${fmt(wc.perWeek, 2)} kg/Wo.</span>` : ''}</span>
             ${dayWeight ? `<b class="num">${fmt(dayWeight.kg, 1)} kg</b>`
@@ -874,10 +878,7 @@ const views = {
             <li class="goalbar"><div class="track"><div class="fill" style="width:${Math.round(fc.pct * 100)}%;background:var(--good)"></div></div>
               <span class="muted small">${fc.done ? '' : `noch ${fmt(fc.left, 1)} kg · ${fc.actual ? 'bei deinem aktuellen Tempo' : 'beim geplanten Tempo'}`}</span></li>` : ''}
         </ul>
-        <p class="muted small" style="margin:4px 0 0">* geschätzt${S.profile.tdeeFactor && Math.abs(S.profile.tdeeFactor - 1) > 0.005 ? ' (aus deinem Wochen-Check-in)' : ''}${ex.steps ? ' und an deine Schritte angepasst' : ' – trag deine Schritte ein für mehr Genauigkeit'}.</p>
-        ${isToday && !ex.steps && new Date().getHours() >= 18 && S.habits.some((h) => h.id === 'steps' && h.active)
-          ? `<button class="block steps-banner" data-action="steps-paste">👟 Schritte von heute einsetzen</button>
-             <p class="muted small" style="margin:4px 0 0;text-align:center">Kommt aus der Zwischenablage (Kurzbefehl „Ideal Schritte“) · <a href="health.html">einrichten</a></p>` : ''}
+        <p class="muted small" style="margin:4px 0 0">* geschätzt${S.profile.tdeeFactor && Math.abs(S.profile.tdeeFactor - 1) > 0.005 ? ' (aus deinem Wochen-Check-in)' : ''}${ex.steps ? ' und an deine Schritte angepasst' : ''}. Schritte kommen aus der Zwischenablage (Kurzbefehl „Ideal Schritte“, <a href="health.html">einrichten</a>).</p>
         ${isToday ? proteinHint(d, T) : ''}
         <div class="btns" style="margin-top:12px"><button class="primary" data-action="add-food" data-meal="${isToday ? mealNow() : 'snack'}">+ Essen eintragen</button></div>
       </div>
@@ -1063,6 +1064,7 @@ const views = {
         <button class="block" data-action="habits-manage">Gewohnheiten verwalten</button></div>
       <div class="card"><h2>Motivations-Widget</h2><p class="small muted">Sprüche als Widget am Home- und Sperrbildschirm (mit der Gratis-App Scriptable).</p>
         <a href="widget.html"><button class="block">Widget einrichten</button></a></div>
+      <p class="muted small" style="text-align:center">App-Version ${APP_VERSION}</p>
       <p class="muted small" style="text-align:center">Lebensmitteldaten: Open Food Facts (ODbL) · Bundeslebensmittelschlüssel BLS 4.0, Max Rubner-Institut (2025), CC BY 4.0, Auszug gerundet. Richtwerte ohne Gewähr.</p>`;
   },
 };
