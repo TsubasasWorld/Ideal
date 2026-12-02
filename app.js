@@ -424,8 +424,8 @@ function loadBls() {
 }
 function allFoods() {
   if (!allFoods.basics) {
-    allFoods.basics = BASIC_FOODS.map(([name, kcal, p, c, f, portion, portionName]) => ({
-      id: 'b:' + name, name, brand: 'Richtwert', n: { kcal, p, c, f }, portion, portionName,
+    allFoods.basics = BASIC_FOODS.map(([name, kcal, p, c, f, portion, portionName, pack]) => ({
+      id: 'b:' + name, name, brand: 'Richtwert', n: { kcal, p, c, f }, portion, portionName, pack,
     }));
   }
   return [...Object.values(S.foods), ...allFoods.basics, ...(BLS || [])];
@@ -438,43 +438,63 @@ function rememberFood(food) {
 function macrosFor(n, g) { const k = g / 100; return { kcal: n.kcal * k, p: n.p * k, c: n.c * k, f: n.f * k }; }
 
 // Open Food Facts
-const OFF_FIELDS = 'code,product_name,product_name_de,brands,nutriments,serving_quantity,serving_size,countries_tags';
-function mapOff(p) {
+const OFF_FIELDS = 'code,product_name,product_name_de,brands,nutriments,serving_quantity,serving_size,countries_tags,product_quantity,product_quantity_unit';
+function offBrand(b) {
+  const raw = Array.isArray(b) ? b[0] : String(b || '').split(',')[0];
+  const s = String(raw || '').replace(/^[a-z]{2}:/, '').trim();
+  return s ? s.charAt(0).toUpperCase() + s.slice(1) : '';
+}
+function mapOff(p, allowIncomplete = false) {
+  if (!p || !p.code) return null;
   const n = p.nutriments || {};
   let kcal = n['energy-kcal_100g'];
   if (kcal == null && n.energy_100g != null) kcal = n.energy_100g / 4.184;
-  if (kcal == null) return null;
-  const name = p.product_name_de || p.product_name;
+  const name = (p.product_name_de || p.product_name || p.product_name_en || '').trim();
   if (!name) return null;
+  if (kcal == null && !allowIncomplete) return null;
   const portion = num(p.serving_quantity) || null;
   return {
-    id: 'off' + p.code, code: p.code, name, brand: (p.brands || '').split(',')[0].trim() || 'Open Food Facts',
+    id: 'off' + p.code, code: p.code, name, brand: offBrand(p.brands) || 'Open Food Facts',
     n: { kcal: num(kcal), p: num(n.proteins_100g), c: num(n.carbohydrates_100g), f: num(n.fat_100g) },
     portion, portionName: portion ? (p.serving_size || '1 Portion') : null,
     at: (p.countries_tags || []).includes('en:austria'),
+    incomplete: kcal == null,
+    pack: (!p.product_quantity_unit || /^(g|ml)$/i.test(p.product_quantity_unit)) && num(p.product_quantity) > 0 && num(p.product_quantity) <= 5000 ? num(p.product_quantity) : null,
   };
 }
+// Einfache Übersetzungen, weil viele Produkte in Open Food Facts nur englisch benannt sind
+const OFF_EN = { beeren: 'berry', beere: 'berry', wilde: 'wild', erdbeer: 'strawberry', erdbeere: 'strawberry', himbeer: 'raspberry',
+  goldbären: 'goldbears', gummibärchen: 'gummy', fruchtgummi: 'gummy', schokolade: 'chocolate', milch: 'milk', saft: 'juice',
+  apfel: 'apple', orange: 'orange', zitrone: 'lemon', erdnuss: 'peanut', haselnuss: 'hazelnut', vanille: 'vanilla', käse: 'cheese' };
 async function offSearch(q) {
-  const enc = encodeURIComponent(q);
-  const base = `https://world.openfoodfacts.org/cgi/search.pl?search_terms=${enc}&search_simple=1&action=process&json=1&lc=de&fields=${OFF_FIELDS}`;
-  const get = async (url) => {
-    const res = await fetchTimeout(url, 12000);
+  const words = q.toLowerCase().split(/\s+/).filter((w) => w.length > 1);
+  const sal = async (query) => {
+    const res = await fetchTimeout(`https://search.openfoodfacts.org/search?q=${encodeURIComponent(query)}&page_size=60&fields=${OFF_FIELDS}`, 10000);
     if (!res.ok) throw new Error('HTTP ' + res.status);
-    const data = await res.json();
-    return (data.products || data.hits || []).map(mapOff).filter(Boolean);
+    const d = await res.json();
+    return (d.hits || []).map((p) => mapOff(p, true)).filter(Boolean);
   };
-  // Österreichische Produkte und allgemeine Suche parallel – Österreich zuerst
-  const [at, all] = await Promise.allSettled([
-    get(`${base}&page_size=30&tagtype_0=countries&tag_contains_0=contains&tag_0=austria`),
-    get(`${base}&page_size=30`),
-  ]);
-  let list = [...(at.status === 'fulfilled' ? at.value.map((f) => ({ ...f, at: true })) : []), ...(all.status === 'fulfilled' ? all.value : [])];
-  if (at.status === 'rejected' && all.status === 'rejected') {
-    list = await get(`https://search.openfoodfacts.org/search?q=${enc}&page_size=30&langs=de&fields=${OFF_FIELDS}`);
+  let list = [];
+  try { list = await sal(q); } catch (e) { /* weiter */ }
+  if (list.length < 8 && words.length > 1) {
+    const alts = new Set(words); words.forEach((w) => { if (OFF_EN[w]) alts.add(OFF_EN[w]); });
+    try { list = list.concat(await sal([...alts].join(' OR '))); } catch (e) { /* weiter */ }
   }
+  if (!list.length) {
+    // letzte Möglichkeit: alte Suche (oft überlastet)
+    try {
+      const res = await fetchTimeout(`https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(q)}&search_simple=1&action=process&json=1&page_size=30&fields=${OFF_FIELDS}`, 8000);
+      if (res.ok) list = ((await res.json()).products || []).map((p) => mapOff(p, true)).filter(Boolean);
+    } catch (e) { /* nichts */ }
+  }
+  // Sortieren: wie viele Suchwörter (oder ihre Übersetzung) in Name/Marke vorkommen, dann vollständige Werte, dann Österreich
+  const score = (f) => {
+    const hay = (f.name + ' ' + f.brand).toLowerCase();
+    const hits = words.filter((w) => hay.includes(w) || (OFF_EN[w] && hay.includes(OFF_EN[w]))).length;
+    return hits * 10 + (f.incomplete ? 0 : 3) + (f.at ? 1 : 0);
+  };
   const seen = new Set();
-  list = list.filter((f) => !seen.has(f.id) && seen.add(f.id));
-  return list.sort((x, y) => (y.at ? 1 : 0) - (x.at ? 1 : 0));
+  return list.filter((f) => !seen.has(f.id) && seen.add(f.id)).sort((x, y) => score(y) - score(x)).slice(0, 40);
 }
 async function offBarcode(code) {
   const res = await fetchTimeout(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json?fields=${OFF_FIELDS}`, 12000);
@@ -1484,7 +1504,7 @@ function foodList(list, title) {
   if (!list.length) return `<div class="empty">Nichts gefunden. Tippe auf 🔍 für die Online-Suche.</div>`;
   return `${title ? `<p class="muted small" style="margin:8px 0 0">${title}</p>` : ''}<ul class="list">${list.map((f, i) => `
     <li class="tap" data-action="pick-food" data-i="${i}"><div class="grow"><div class="title">${esc(f.name)}</div>
-    <div class="sub">${f.at ? '🇦🇹 ' : ''}${esc(f.brand || '')} · ${fmt(f.n.kcal)} kcal · ${fmt(f.n.p, 1)} g E / 100 g</div></div><span class="muted">›</span></li>`).join('')}</ul>`;
+    <div class="sub">${f.at ? '🇦🇹 ' : ''}${esc(f.brand || '')} · ${f.incomplete ? 'Werte beim Antippen laden' : `${fmt(f.n.kcal)} kcal · ${fmt(f.n.p, 1)} g E / 100 g`}</div></div><span class="muted">›</span></li>`).join('')}</ul>`;
 }
 
 function openAmount(food, entry) {
@@ -1494,7 +1514,8 @@ function openAmount(food, entry) {
     <form data-form="amount" data-food="${esc(food.id)}" data-entry="${entry ? entry.id : ''}">
       <label>Menge (g / ml)</label><input id="amount-g" name="grams" inputmode="decimal" value="${r1(grams)}" data-bind="amount" required>
       <div class="chips">${[50, 100, 150, 200, 250].map((g) => `<button type="button" class="chip" data-action="set-grams" data-g="${g}">${g} g</button>`).join('')}
-        ${food.portion ? `<button type="button" class="chip" data-action="set-grams" data-g="${food.portion}">${esc(food.portionName || 'Portion')} (${fmt(food.portion)} g)</button>` : ''}</div>
+        ${food.portion ? `<button type="button" class="chip" data-action="set-grams" data-g="${food.portion}">${esc(food.portionName || 'Portion')} (${fmt(food.portion)} g)</button>` : ''}
+        ${food.pack ? [[0.25, '¼'], [0.5, '½'], [1, '1']].map(([f, l]) => `<button type="button" class="chip" data-action="set-grams" data-g="${Math.round(food.pack * f)}">${l} Packung (${fmt(food.pack * f)} g)</button>`).join('') : ''}</div>
       <label>Mahlzeit</label><select name="meal">${MEALS.map(([id, l]) => `<option value="${id}" ${id === meal ? 'selected' : ''}>${l}</option>`).join('')}</select>
       <div class="card flat" style="margin-top:12px" id="amount-preview"></div>
       <button class="primary block">${entry ? 'Speichern' : 'Hinzufügen'}</button>
@@ -1782,11 +1803,21 @@ const actions = {
   },
   'add-food': (el) => openAddFood(el.dataset.meal),
   'day': (el) => { const n = addDays(foodDate, Number(el.dataset.d)); if (n <= dayKey()) { foodDate = n; render(); } },
-  'pick-food': (el) => { const f = searchResults[Number(el.dataset.i)]; if (f) openAmount(f); },
+  'pick-food': async (el) => {
+    const f = searchResults[Number(el.dataset.i)]; if (!f) return;
+    if (!f.incomplete) return openAmount(f);
+    toast('Lade Nährwerte…');
+    try {
+      const full = await offBarcode(f.code);
+      if (full && !full.incomplete) { S.foods[full.id] = full; save(); return openAmount(full); }
+    } catch (e) { /* unten */ }
+    toast('Keine Nährwerte hinterlegt – bitte Etikett fotografieren');
+    openCustomFood({ code: f.code, name: f.name });
+  },
   'set-grams': (el) => { $('#amount-g').value = el.dataset.g; updateAmountPreview(); },
   'edit-entry': (el) => {
     const e = dayEntries(foodDate).find((x) => x.id === el.dataset.id); if (!e) return;
-    if (e.n && e.grams) openAmount({ id: e.foodId, name: e.name, brand: e.brand, n: e.n, portion: e.portion, portionName: e.portionName }, e);
+    if (e.n && e.grams) openAmount({ id: e.foodId, name: e.name, brand: e.brand, n: e.n, portion: e.portion, portionName: e.portionName, pack: e.pack }, e);
     else openQuickAdd(e);
   },
   'delete-entry': (el) => {
@@ -1944,7 +1975,7 @@ const forms = {
     const grams = num(fd.get('grams')); if (!grams || !food) return;
     const m = macrosFor(food.n, grams);
     const entry = { id: form.dataset.entry || uid(), foodId: food.id, name: food.name, brand: food.brand, n: food.n,
-      portion: food.portion, portionName: food.portionName, grams, meal: fd.get('meal'), ...m };
+      portion: food.portion, portionName: food.portionName, pack: food.pack, grams, meal: fd.get('meal'), ...m };
     const k = form.dataset.entry ? foodDate : (foodDate);
     if (form.dataset.entry) S.diary[k] = dayEntries(k).map((x) => (x.id === entry.id ? entry : x));
     else { addEntry(k, entry); if (food.id) rememberFood(food); }
@@ -2044,7 +2075,13 @@ document.addEventListener('input', (e) => {
   const t = e.target;
   if (t.id === 'food-q') {
     const r = $('#food-results'); const q = t.value;
-    if (r) r.innerHTML = foodList(localMatches(q), q.trim() ? 'Gespeichert · 🔍 für Online-Suche' : 'Zuletzt & Favoriten');
+    const local = localMatches(q);
+    if (r) r.innerHTML = foodList(local, q.trim() ? 'Gespeichert' : 'Zuletzt & Favoriten');
+    clearTimeout(window._onl);
+    // automatisch online suchen, wenn lokal wenig passt (nach kurzer Tipp-Pause)
+    if (q.trim().length >= 3 && !/^\d+$/.test(q.trim())) {
+      window._onl = setTimeout(() => { if ($('#food-q')?.value === q) forms['food-search'](null, null); }, 900);
+    }
   }
   if (t.dataset.bind === 'amount') updateAmountPreview();
   if (t.dataset.bind === 'tp-g') {
