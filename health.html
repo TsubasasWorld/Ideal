@@ -15,38 +15,45 @@
 <body>
 <main>
   <h1>👟 Schritte aus Health</h1>
-  <div class="card flat small">Web-Apps dürfen Apple Health nicht direkt lesen. Ein kleiner Kurzbefehl holt deshalb die heutigen Schritte (von Garmin, Apple Watch oder iPhone) und legt sie in die Zwischenablage – Ideal setzt sie dann mit einem Tipp ein.</div>
+  <div class="card flat small">Web-Apps dürfen Apple Health nicht selbst lesen. Darum holt ein Kurzbefehl jeden Abend automatisch deine Schritte (von Garmin) – in Ideal tippst du dann nur noch <b>„👟 Schritte von heute einsetzen“</b>.</div>
 
   <div class="card">
-    <h2>1. Kurzbefehl anlegen (einmalig)</h2>
+    <h2>1. Kurzbefehl anlegen</h2>
     <ol>
-      <li>App <b>Kurzbefehle</b> öffnen → rechts oben <b>+</b>.</li>
+      <li>App <b>Kurzbefehle</b> → Tab <b>Kurzbefehle</b> → rechts oben <b>+</b>.</li>
       <li>Oben auf den Namen tippen → <b>Umbenennen</b> → genau <code>Ideal Schritte</code>.</li>
-      <li>Aktion suchen: <b>Health-Stichproben suchen</b> und hinzufügen. Einstellen:
+      <li>Im Suchfeld „Health“ eingeben → <b>Health-Messungen suchen</b> antippen. Dann einstellen:
         <ul class="small" style="padding-left:18px">
-          <li><b>Typ</b> ist <b>Schritte</b></li>
-          <li>Filter hinzufügen: <b>Startdatum</b> ist <b>heute</b></li>
-          <li>Filter hinzufügen: <b>Quelle</b> ist <b>Garmin Connect</b> (bzw. deine Apple Watch)</li>
+          <li>Auf <b>Typ</b> tippen → <b>Schritte</b></li>
+          <li><b>Filter hinzufügen</b> → <b>Startdatum</b> → <b>ist heute</b></li>
+          <li><b>Filter hinzufügen</b> → <b>Quelle</b> → <b>Garmin Connect</b></li>
         </ul>
-        <span class="small muted">Wichtig: Der Quellen-Filter verhindert, dass iPhone- und Uhr-Schritte doppelt gezählt werden.</span>
+        <span class="small muted">Der Quellen-Filter ist wichtig: Sonst zählen iPhone- und Garmin-Schritte doppelt.</span>
       </li>
-      <li>Aktion <b>Statistik berechnen</b> hinzufügen → <b>Summe</b> von „Health-Stichproben“.</li>
-      <li>Aktion <b>Zahl runden</b> hinzufügen (auf Einer).</li>
-      <li>Aktion <b>In Zwischenablage kopieren</b> hinzufügen.</li>
-      <li>Optional: <b>Benachrichtigung anzeigen</b> mit dem Ergebnis – dann siehst du die Zahl kurz.</li>
-      <li><b>Fertig</b>. Einmal mit ▶︎ testen und bei der Frage nach Health-Zugriff <b>Erlauben</b> tippen.</li>
+      <li>Im Suchfeld „Statistik“ eingeben → <b>Statistik berechnen</b> (bzw. „Statistiken berechnen“) → auf <b>Durchschnitt</b> tippen und <b>Summe</b> wählen.</li>
+      <li>Im Suchfeld „runden“ → <b>Zahl runden</b>.</li>
+      <li>Im Suchfeld „Zwischenablage“ → <b>In Zwischenablage kopieren</b>.</li>
+      <li>Rechts oben <b>Fertig</b>. Einmal antippen zum Testen → Health-Zugriff <b>Erlauben</b>.</li>
     </ol>
-    <p class="muted small" style="margin-top:8px">Die Aktionen heißen je nach iOS-Version leicht anders – im Suchfeld „Health“, „Statistik“, „runden“ und „Zwischenablage“ eingeben.</p>
   </div>
 
   <div class="card">
-    <h2>2. Benutzen</h2>
+    <h2>2. Automatisch jeden Abend</h2>
     <ol>
-      <li>In Ideal auf die Kachel <b>👟 Schritte</b> tippen → <b>❤️ Aus Health holen</b>.</li>
-      <li>Der Kurzbefehl läuft kurz. Danach links oben auf <b>◀ Ideal</b> zurück (oder App wechseln).</li>
-      <li>Ideal öffnet automatisch das Schritte-Fenster → <b>📋 Einsetzen</b> → iOS fragt nach Einfügen → <b>Erlauben</b>.</li>
+      <li>In Kurzbefehle unten den Tab <b>Automation</b> → <b>+</b> (bzw. „Neue Automation“).</li>
+      <li><b>Tageszeit</b> → z. B. <b>21:00</b>, <b>Täglich</b> → <b>Sofort ausführen</b> wählen (nicht „Vor Ausführen bestätigen“) → <b>Weiter</b>.</li>
+      <li>Aktion <b>Kurzbefehl ausführen</b> → <b>Ideal Schritte</b> auswählen → <b>Fertig</b>.</li>
     </ol>
-    <p class="muted small" style="margin-top:8px">Am besten abends machen – dann zählt der ganze Tag. Die Schritte fließen in deinen Tagesverbrauch und die Gewohnheit „Schritte“ ein.</p>
+    <p class="muted small" style="margin-top:8px">Ab dann liegen um 21 Uhr deine Schritte in der Zwischenablage.</p>
+  </div>
+
+  <div class="card">
+    <h2>3. In Ideal</h2>
+    <ol>
+      <li>Ideal öffnen → auf „Heute“ erscheint ab 18 Uhr <b>👟 Schritte von heute einsetzen</b>.</li>
+      <li>Antippen → iOS fragt „Einsetzen erlauben?“ → <b>Erlauben</b>. Fertig.</li>
+    </ol>
+    <p class="muted small" style="margin-top:8px">Vor 21 Uhr? Kachel <b>👟 Schritte</b> → <b>❤️ Aus Health holen</b> startet den Kurzbefehl sofort. Hast du nach 21 Uhr etwas anderes kopiert, einfach so den Kurzbefehl nochmal laufen lassen.</p>
   </div>
 
   <a href="./"><button class="block">← Zurück zur App</button></a>

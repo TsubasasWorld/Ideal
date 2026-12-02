@@ -875,6 +875,9 @@ const views = {
               <span class="muted small">${fc.done ? '' : `noch ${fmt(fc.left, 1)} kg · ${fc.actual ? 'bei deinem aktuellen Tempo' : 'beim geplanten Tempo'}`}</span></li>` : ''}
         </ul>
         <p class="muted small" style="margin:4px 0 0">* geschätzt${S.profile.tdeeFactor && Math.abs(S.profile.tdeeFactor - 1) > 0.005 ? ' (aus deinem Wochen-Check-in)' : ''}${ex.steps ? ' und an deine Schritte angepasst' : ' – trag deine Schritte ein für mehr Genauigkeit'}.</p>
+        ${isToday && !ex.steps && new Date().getHours() >= 18 && S.habits.some((h) => h.id === 'steps' && h.active)
+          ? `<button class="block steps-banner" data-action="steps-paste">👟 Schritte von heute einsetzen</button>
+             <p class="muted small" style="margin:4px 0 0;text-align:center">Kommt aus der Zwischenablage (Kurzbefehl „Ideal Schritte“) · <a href="health.html">einrichten</a></p>` : ''}
         ${isToday ? proteinHint(d, T) : ''}
         <div class="btns" style="margin-top:12px"><button class="primary" data-action="add-food" data-meal="${isToday ? mealNow() : 'snack'}">+ Essen eintragen</button></div>
       </div>

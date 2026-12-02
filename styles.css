@@ -341,3 +341,5 @@ ul.kv li.goalbar .fill { height: 100%; border-radius: 99px; }
 .inline-weight input { width: 84px; padding: 7px 8px; text-align: right; }
 .chips .chip.on { background: var(--accent); color: #fff; }
 .chip { border: 0; cursor: pointer; }
+
+.steps-banner { margin-top: 12px; background: color-mix(in srgb, var(--good) 18%, var(--card)); color: var(--text); font-weight: 600; }
