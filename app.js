@@ -59,9 +59,15 @@ function defaultPlans() {
 // Gewohnheiten. type: check = abhaken, count = Zähler (+1), number = Zahl eingeben, auto = wird automatisch erkannt
 const HABIT_CATS = ['Supplemente', 'Ernährung', 'Lebensstil', 'Automatisch'];
 const HABIT_PRESETS = [
-  { id: 'creatine', icon: '💊', name: 'Kreatin', type: 'check', cat: 'Supplemente', active: true },
-  { id: 'vitd', icon: '☀️', name: 'Vitamin D3', type: 'check', cat: 'Supplemente', active: true },
-  { id: 'omega3', icon: '🐟', name: 'Omega-3', type: 'check', cat: 'Supplemente', active: true },
+  { id: 'carnitin', icon: '💊', name: 'L-Carnitin', dose: '2.250 mg', type: 'check', cat: 'Supplemente', active: true },
+  { id: 'q10', icon: '💊', name: 'Coenzym Q10', dose: '200 mg · 1 Kapsel', type: 'check', cat: 'Supplemente', active: true },
+  { id: 'folat', icon: '💊', name: 'Folsäure (bioaktiv)', dose: '400 µg · 1 Tablette', type: 'check', cat: 'Supplemente', active: true },
+  { id: 'selen', icon: '💊', name: 'Selen', dose: '200 µg · 1 Tablette', type: 'check', cat: 'Supplemente', active: true },
+  { id: 'd3k2', icon: '☀️', name: 'Vitamin D3 + K2', dose: '5.000 IE + 200 µg · 1 Tablette', type: 'check', cat: 'Supplemente', active: true },
+  { id: 'vitb', icon: '💊', name: 'Vitamin B', dose: '', type: 'check', cat: 'Supplemente', active: true },
+  { id: 'creatine', icon: '💊', name: 'Kreatin', dose: '3–5 g', type: 'check', cat: 'Supplemente', active: false },
+  { id: 'vitd', icon: '☀️', name: 'Vitamin D3', type: 'check', cat: 'Supplemente', active: false },
+  { id: 'omega3', icon: '🐟', name: 'Omega-3', type: 'check', cat: 'Supplemente', active: false },
   { id: 'magnesium', icon: '🌙', name: 'Magnesium', type: 'check', cat: 'Supplemente', active: false },
   { id: 'zinc', icon: '🛡️', name: 'Zink', type: 'check', cat: 'Supplemente', active: false },
   { id: 'multi', icon: '💊', name: 'Multivitamin', type: 'check', cat: 'Supplemente', active: false },
@@ -93,6 +99,16 @@ const defaultState = () => ({
 let S = load();
 // Neue Gewohnheits-Vorlagen bei bestehenden Daten ergänzen (inaktiv)
 HABIT_PRESETS.forEach((p) => { if (!S.habits.some((h) => h.id === p.id)) S.habits.push({ ...p, active: false }); });
+// Einmalig: persönliche Supplement-Liste übernehmen (Verlauf der alten bleibt erhalten)
+if (!S.suppsV2) {
+  const mine = ['carnitin', 'q10', 'folat', 'selen', 'd3k2', 'vitb'];
+  S.habits.forEach((h) => {
+    if (h.cat !== 'Supplemente') return;
+    if (mine.includes(h.id)) { h.active = true; const p = HABIT_PRESETS.find((x) => x.id === h.id); if (!h.dose && p) h.dose = p.dose; }
+    else if (['creatine', 'vitd', 'omega3'].includes(h.id)) h.active = false;
+  });
+  S.suppsV2 = true; save();
+}
 function load() {
   try {
     const raw = localStorage.getItem(STORE_KEY);
@@ -434,8 +450,8 @@ function openHabitManager() {
         ${h.custom ? `<button class="ghost" data-action="habit-delete" data-id="${h.id}" aria-label="Löschen">✕</button>` : ''}
       </li>`).join('')}</ul>`;
     }).join('')}
-    <div class="card flat small" style="margin-top:14px">💡 <b>Kreatin</b> (3–5 g täglich, Zeitpunkt egal) ist das am besten untersuchte Supplement für Kraft- und Muskelerhalt.
-      <b>Vitamin D</b> ist in Österreich v. a. von Oktober bis März ein Thema. Keine medizinische Beratung – bei Unsicherheit ärztlich abklären.</div>
+    <div class="card flat small" style="margin-top:14px">💡 <b>Kreatin</b> (3–5 g täglich, Zeitpunkt egal) ist das am besten untersuchte Supplement für Kraft- und Muskelerhalt im Defizit.
+      Bei hoch dosiertem <b>Vitamin D</b> lohnt sich ab und zu ein Bluttest. Keine medizinische Beratung.</div>
     <h3 style="margin:16px 0 4px">Eigene hinzufügen</h3>
     <form data-form="habit-new">
       <div class="grid2" style="grid-template-columns:70px 1fr"><div><label>Icon</label><input name="icon" value="✅" maxlength="4"></div>
