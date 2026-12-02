@@ -31,6 +31,12 @@ Persönliche iPhone-App ohne App Store und ohne Entwickler-Lizenz:
 
 **Texteingabe & Rezepte** – „2 Eier, 1 Semmel mit 20 g Butter“ (auch per Diktat); Rezepte aus Zutaten mit Werten pro Portion.
 
+**Tagesübersicht** – Verbrauch (aus Check-in + Schritten), Bilanz, Gewicht morgens, Zielprognose, in Vortage blättern; Wochenbilanz mit ≈ kg Fett.
+
+**Was soll ich essen?** – Vorschläge passend zu den restlichen kcal/Eiweiß: zuhause aus deinen Lebensmitteln & Mahlzeiten, unterwegs mit Tipps für Gasthaus, Bäckerei, Supermarkt, Pizzeria, Hotel.
+
+**Schritte aus Apple Health** – per Kurzbefehl „Ideal Schritte“ (Anleitung in `health.html`).
+
 **Verlauf** – geglätteter Gewichtstrend, Tempo-Check („zu schnell → mehr essen“), Kalorien der letzten 7 Tage, Kraftkurve pro Übung (Muskelerhalt im Blick).
 
 Alle Daten bleiben **lokal am iPhone**. Backup unter *Profil → Backup exportieren*.

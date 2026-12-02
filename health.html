@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Schritte aus Health</title>
+  <link rel="stylesheet" href="styles.css">
+  <style>
+    body { padding-bottom: 32px; }
+    ol { padding-left: 22px; margin: 0; }
+    ol li { margin: 10px 0; }
+    code { background: var(--card-2); padding: 1px 6px; border-radius: 6px; font-size: 15px; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>👟 Schritte aus Health</h1>
+  <div class="card flat small">Web-Apps dürfen Apple Health nicht direkt lesen. Ein kleiner Kurzbefehl holt deshalb die heutigen Schritte (von Garmin, Apple Watch oder iPhone) und legt sie in die Zwischenablage – Ideal setzt sie dann mit einem Tipp ein.</div>
+
+  <div class="card">
+    <h2>1. Kurzbefehl anlegen (einmalig)</h2>
+    <ol>
+      <li>App <b>Kurzbefehle</b> öffnen → rechts oben <b>+</b>.</li>
+      <li>Oben auf den Namen tippen → <b>Umbenennen</b> → genau <code>Ideal Schritte</code>.</li>
+      <li>Aktion suchen: <b>Health-Stichproben suchen</b> und hinzufügen. Einstellen:
+        <ul class="small" style="padding-left:18px">
+          <li><b>Typ</b> ist <b>Schritte</b></li>
+          <li>Filter hinzufügen: <b>Startdatum</b> ist <b>heute</b></li>
+          <li>Filter hinzufügen: <b>Quelle</b> ist <b>Garmin Connect</b> (bzw. deine Apple Watch)</li>
+        </ul>
+        <span class="small muted">Wichtig: Der Quellen-Filter verhindert, dass iPhone- und Uhr-Schritte doppelt gezählt werden.</span>
+      </li>
+      <li>Aktion <b>Statistik berechnen</b> hinzufügen → <b>Summe</b> von „Health-Stichproben“.</li>
+      <li>Aktion <b>Zahl runden</b> hinzufügen (auf Einer).</li>
+      <li>Aktion <b>In Zwischenablage kopieren</b> hinzufügen.</li>
+      <li>Optional: <b>Benachrichtigung anzeigen</b> mit dem Ergebnis – dann siehst du die Zahl kurz.</li>
+      <li><b>Fertig</b>. Einmal mit ▶︎ testen und bei der Frage nach Health-Zugriff <b>Erlauben</b> tippen.</li>
+    </ol>
+    <p class="muted small" style="margin-top:8px">Die Aktionen heißen je nach iOS-Version leicht anders – im Suchfeld „Health“, „Statistik“, „runden“ und „Zwischenablage“ eingeben.</p>
+  </div>
+
+  <div class="card">
+    <h2>2. Benutzen</h2>
+    <ol>
+      <li>In Ideal auf die Kachel <b>👟 Schritte</b> tippen → <b>❤️ Aus Health holen</b>.</li>
+      <li>Der Kurzbefehl läuft kurz. Danach links oben auf <b>◀ Ideal</b> zurück (oder App wechseln).</li>
+      <li>Ideal öffnet automatisch das Schritte-Fenster → <b>📋 Einsetzen</b> → iOS fragt nach Einfügen → <b>Erlauben</b>.</li>
+    </ol>
+    <p class="muted small" style="margin-top:8px">Am besten abends machen – dann zählt der ganze Tag. Die Schritte fließen in deinen Tagesverbrauch und die Gewohnheit „Schritte“ ein.</p>
+  </div>
+
+  <a href="./"><button class="block">← Zurück zur App</button></a>
+</main>
+</body>
+</html>
