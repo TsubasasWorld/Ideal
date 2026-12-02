@@ -301,3 +301,22 @@ textarea { font: inherit; font-size: 16px; width: 100%; padding: 10px 12px; bord
 .supps .ghost { color: var(--muted); padding: 6px 8px; }
 .supp-add { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) 48px; gap: 8px; margin-top: 10px; }
 .supp-add button { padding: 0; font-size: 22px; }
+
+/* Paket A */
+.checkin { border: 1.5px solid color-mix(in srgb, var(--accent) 45%, transparent); }
+.sug { margin-top: 8px; padding: 8px 10px; border-radius: 10px; font-size: 14px; background: var(--card-2); }
+.sug.up { background: color-mix(in srgb, var(--good) 16%, var(--card)); }
+.sug.warnbox { background: color-mix(in srgb, var(--warn) 16%, var(--card)); }
+.feel { display: flex; align-items: center; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.feel button.sm { padding: 6px 10px; font-size: 13px; }
+.feel button.on { background: var(--accent); color: #fff; }
+.photo-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.photo-grid .empty { grid-column: 1 / -1; }
+.ph { aspect-ratio: 3 / 4; border-radius: 10px; background-size: cover; background-position: center; padding: 0; position: relative; overflow: hidden; }
+.ph span { position: absolute; left: 0; right: 0; bottom: 0; font-size: 11px; color: #fff; padding: 4px; background: linear-gradient(transparent, rgba(0,0,0,.6)); }
+.photo-full { width: 100%; border-radius: 12px; display: block; margin-top: 8px; }
+.cmp { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.cmp figure { margin: 0; }
+.cmp img { width: 100%; border-radius: 10px; display: block; }
+.cmp figcaption { font-size: 12px; color: var(--muted); margin-top: 4px; }
+label.btn.sm { padding: 8px 12px; font-size: 14px; border-radius: 10px; margin: 0; }

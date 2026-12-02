@@ -17,6 +17,14 @@ Persönliche iPhone-App ohne App Store und ohne Entwickler-Lizenz:
 
 **Training** – Ganzkörper A/B fürs Fitnessstudio (abwechselnd, 3× pro Woche), eigene Pläne, Satz-Logging mit Werten vom letzten Mal, Pausen-Timer mit Ton, Verlauf.
 
+**Wochen-Check-in** – berechnet aus Essen + Gewicht deinen echten Verbrauch und schlägt ein angepasstes Kalorienziel vor.
+
+**Training+** – Steigerungsvorschlag pro Übung (doppelte Progression), „Wie war's?“ (Leicht/Gut/Am Limit), Erkennung von Stillstand und Entlastungswoche.
+
+**Gespeicherte Mahlzeiten** – z. B. „Mein Frühstück“ mit einem Tipp eintragen.
+
+**Körpermaße & Fotos** – Bauchumfang u. a. mit Verlauf; Fortschrittsfotos mit Vorher/Nachher-Vergleich (nur lokal am iPhone, nicht im Backup).
+
 **Verlauf** – geglätteter Gewichtstrend, Tempo-Check („zu schnell → mehr essen“), Kalorien der letzten 7 Tage, Kraftkurve pro Übung (Muskelerhalt im Blick).
 
 Alle Daten bleiben **lokal am iPhone**. Backup unter *Profil → Backup exportieren*.

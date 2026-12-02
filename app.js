@@ -94,6 +94,7 @@ const defaultState = () => ({
   habits: HABIT_PRESETS.map((h) => ({ ...h })), habitLog: {},
   version: 1, profile: null, settings: { restSec: 90 },
   foods: {}, recent: [], diary: {}, weights: [], plans: defaultPlans(), workouts: [], active: null,
+  meals: [], measures: [], checkins: [], deloadUntil: null,
 });
 
 let S = load();
@@ -134,7 +135,8 @@ function currentWeight() {
 function targets(p = S.profile, kg = currentWeight()) {
   // Grundumsatz nach Mifflin-St Jeor
   const bmr = 10 * kg + 6.25 * p.height - 5 * p.age + (p.sex === 'm' ? 5 : -161);
-  const tdee = bmr * p.activity;
+  const formulaTdee = bmr * p.activity;
+  const tdee = formulaTdee * (p.tdeeFactor || 1); // Faktor aus dem Wochen-Check-in
   const weeklyKg = kg * p.rate / 100;
   const deficit = weeklyKg * 7700 / 7; // ~7.700 kcal pro kg Körperfett
   const floor = p.sex === 'm' ? 1500 : 1200;
@@ -147,7 +149,7 @@ function targets(p = S.profile, kg = currentWeight()) {
   const protein = p.proteinOverride || Math.round(2.0 * ref); // 2 g/kg: Muskelerhalt im Defizit
   const fat = Math.round(0.8 * ref);
   const carbs = Math.max(0, Math.round((kcal - protein * 4 - fat * 9) / 4));
-  return { bmr, tdee, kcal, protein, fat, carbs, bmi, deficit: tdee - kcal, weeklyKg, ref };
+  return { bmr, tdee, formulaTdee, kcal, protein, fat, carbs, bmi, deficit: tdee - kcal, weeklyKg, ref };
 }
 
 function weightTrend() {
@@ -171,6 +173,68 @@ function weeklyChange() {
   const from = [...t].reverse().find((e) => daysBetween(e.date, last.date) >= 14) || t[0];
   const days = daysBetween(from.date, last.date);
   return { perWeek: (last.trend - from.trend) / days * 7, days };
+}
+
+// Echten Verbrauch aus Essen + Gewichtstrend schätzen (wie ein Ernährungscoach)
+// Verbrauch ≈ Ø gegessen − (Trendänderung in kg × 7.700 kcal) / Tage
+function energyEstimate(days = 21) {
+  if (!S.profile) return null;
+  const end = addDays(dayKey(), -1);            // heute ist noch nicht fertig
+  const start = addDays(end, -(days - 1));
+  const intakes = [];
+  for (let i = 0; i < days; i++) {
+    const k = addDays(start, i); const t = dayTotals(k);
+    if (dayEntries(k).length && t.kcal >= 800) intakes.push(t.kcal);   // nur vollständig erfasste Tage
+  }
+  // Gewichtsveränderung per Ausgleichsgerade durch alle Wiegungen im Zeitraum (robust, ohne Trend-Verzögerung)
+  const ws = S.weights.filter((w) => w.date >= start && w.date <= dayKey());
+  const info = { ready: false, complete: intakes.length, weighIns: ws.length, need: 10 };
+  if (intakes.length < 10 || ws.length < 4) return info;
+  const xs = ws.map((w) => daysBetween(start, w.date)); const ys = ws.map((w) => w.kg);
+  const span = Math.max(...xs) - Math.min(...xs);
+  if (span < 10) return info;
+  const mx = xs.reduce((x, y) => x + y, 0) / xs.length; const my = ys.reduce((x, y) => x + y, 0) / ys.length;
+  let sxy = 0; let sxx = 0;
+  xs.forEach((x, i) => { sxy += (x - mx) * (ys[i] - my); sxx += (x - mx) * (x - mx); });
+  const slope = sxy / sxx; // kg pro Tag
+  const avgIn = intakes.reduce((x, y) => x + y, 0) / intakes.length;
+  const dTrend = slope * span;
+  const raw = avgIn - slope * 7700;
+  const formula = targets({ ...S.profile, tdeeFactor: 1 }).formulaTdee;
+  const factor = Math.min(1.25, Math.max(0.75, raw / formula));
+  const newT = targets({ ...S.profile, tdeeFactor: factor, kcalOverride: null });
+  return { ready: true, avgIn, dTrend, span, perWeek: slope * 7, est: formula * factor, formula, factor, newKcal: newT.kcal, complete: intakes.length, weighIns: ws.length };
+}
+function checkinDue() {
+  if (!S.profile) return false;
+  const last = S.checkins[S.checkins.length - 1];
+  return !last || daysBetween(last.date, dayKey()) >= 7;
+}
+function checkinCard() {
+  if (!checkinDue()) return '';
+  const e = energyEstimate();
+  if (!e || !e.ready) return '';
+  const T = targets(); const diff = e.newKcal - T.kcal;
+  const same = Math.abs(diff) < 50;
+  return `<div class="card checkin">
+    <div class="row between"><h2>📊 Wochen-Check-in</h2><span class="muted small">letzte ${e.span} Tage</span></div>
+    <div class="stats">${stat(fmt(e.avgIn), 'Ø gegessen')}${stat(`${e.perWeek > 0 ? '+' : ''}${fmt(e.perWeek, 2)}`, 'kg / Woche')}${stat(fmt(e.est), 'echter Verbrauch')}</div>
+    <p class="small" style="margin:10px 0 0">Dein Verbrauch liegt ${Math.abs(e.factor - 1) < 0.03 ? 'genau bei' : e.factor > 1 ? `<b>${fmt((e.factor - 1) * 100)} % über</b>` : `<b>${fmt((1 - e.factor) * 100)} % unter</b>`} der Formel (${fmt(e.formula)} kcal).
+      ${same ? `Dein Ziel von <b>${fmt(T.kcal)} kcal</b> passt – weiter so!` : `Für dein Tempo von ${fmt(S.profile.rate, 2)} %/Woche wäre das neue Ziel <b>${fmt(e.newKcal)} kcal</b> (bisher ${fmt(T.kcal)}, ${diff > 0 ? '+' : ''}${fmt(diff)}).`}
+      ${S.profile.kcalOverride ? '<br><span class="warn">Du hast ein manuelles kcal-Ziel – „Übernehmen“ ersetzt es.</span>' : ''}</p>
+    <div class="btns" style="margin-top:12px">${same ? '<button class="primary" data-action="checkin-accept">Passt 👍</button>'
+      : '<button class="primary" data-action="checkin-accept">Übernehmen</button><button data-action="checkin-skip">Ziel behalten</button>'}</div>
+  </div>`;
+}
+function energyStatus() {
+  const e = energyEstimate();
+  const p = S.profile;
+  const factorTxt = p.tdeeFactor && Math.abs(p.tdeeFactor - 1) > 0.005 ? `Angepasst aus deinen Daten: <b>×${fmt(p.tdeeFactor, 2)}</b> gegenüber der Formel.` : 'Noch die Formel – nach genug Daten passt die App deinen Verbrauch an.';
+  const prog = e && !e.ready ? `<div class="bar"><div class="lbl"><span>Vollständig erfasste Tage (letzte 3 Wochen)</span><span class="num">${e.complete} / 10</span></div>
+      <div class="track"><div class="fill" style="width:${Math.min(100, (e.complete / 10) * 100)}%;background:var(--accent)"></div></div></div>
+      <p class="muted small">Dazu mind. 4 Wiegungen über 10+ Tage (bisher ${e.weighIns}). Ein Tag zählt ab 800 eingetragenen kcal.</p>` : '';
+  const hist = S.checkins.slice(-6).reverse().map((c) => `<li><div class="grow">${fmtDay(c.date)}</div><span class="small muted">${c.accepted ? '✓ übernommen' : 'behalten'}</span><b class="num">${fmt(c.kcal)} kcal</b></li>`).join('');
+  return `<p class="small">${factorTxt}</p>${prog}${hist ? `<ul class="list">${hist}</ul>` : ''}`;
 }
 
 // ---------------------------------------------------------------- Essen
@@ -293,15 +357,54 @@ function startWorkout(planId) {
   };
   save(); view = 'training'; render(); window.scrollTo(0, 0);
 }
+// Wiederholungsbereich aus dem Plan lesen: "6–8" → [6, 8], "10" → [10, 10]
+function repRange(t) {
+  const m = String(t || '').match(/(\d+)\s*[–-]\s*(\d+)/); if (m) return [+m[1], +m[2]];
+  const s = String(t || '').match(/^\s*(\d+)\s*$/); return s ? [+s[1], +s[1]] : null;
+}
+function sessionsOf(name) {
+  return S.workouts.map((w) => ({ date: w.date, ex: w.exercises.find((e) => e.name === name) }))
+    .filter((h) => h.ex && h.ex.sets.some((s) => s.done && num(s.kg) > 0 && num(s.reps) > 0));
+}
+function weightStep(name, kg) { return /seitheben|curl|fliegend|face ?pull|trizeps|bizeps|wade|kurzhantel|\(kh\)/i.test(name) || kg < 20 ? 1 : 2.5; }
+const bestE1rm = (ex) => Math.max(0, ...ex.sets.filter((s) => s.done).map((s) => e1rm(num(s.kg), num(s.reps))));
+function isStalled(name) {
+  const h = sessionsOf(name); if (h.length < 4) return false;
+  const ref = bestE1rm(h[h.length - 4].ex);
+  return h.slice(-3).every((x) => bestE1rm(x.ex) <= ref * 1.005);
+}
+// Doppelte Progression: erst Wiederholungen bis zum oberen Ende, dann mehr Gewicht
+function suggestNext(name, target) {
+  const h = sessionsOf(name); if (!h.length) return null;
+  const last = h[h.length - 1].ex;
+  const sets = last.sets.filter((s) => s.done && num(s.kg) > 0 && num(s.reps) > 0);
+  const kg = Math.max(...sets.map((s) => num(s.kg)));
+  const minReps = Math.min(...sets.filter((s) => num(s.kg) === kg).map((s) => num(s.reps)));
+  const feel = last.feel; const range = repRange(target);
+  if (!range) return { kg, reps: minReps + (feel === 'hard' ? 0 : 1), note: feel === 'hard' ? 'Gleich wie letztes Mal – sauber wiederholen' : 'Gleiches Gewicht, eine Wiederholung mehr' };
+  const [lo, hi] = range;
+  if (minReps >= hi && feel !== 'hard' || feel === 'easy' && minReps >= hi - 1) {
+    const step = weightStep(name, kg);
+    return { kg: r1(kg + step), reps: lo, up: true, note: `${feel === 'easy' ? 'War leicht' : `Alle Sätze ${hi}+ Wdh.`} → +${fmt(step, step % 1 ? 1 : 0)} kg` };
+  }
+  if (minReps < lo) return { kg, reps: lo, note: `Gewicht halten, Ziel: ${lo} Wdh. in allen Sätzen` };
+  const next = Math.min(hi, minReps + (feel === 'hard' ? 0 : 1));
+  return { kg, reps: next, note: next > minReps ? `Gewicht halten, ${next} Wdh. anpeilen` : 'Gleich wie letztes Mal – sauber wiederholen' };
+}
+const deloadActive = () => S.deloadUntil && S.deloadUntil >= dayKey();
 function newExercise(name, sets = 3, reps = '') {
   const last = lastPerformance(name);
+  let sug = suggestNext(name, reps);
+  let n = sets;
+  if (sug && deloadActive()) { sug = { ...sug, kg: sug.kg < 20 ? Math.round(sug.kg * 0.9 * 2) / 2 : Math.round((sug.kg * 0.9) / 2.5) * 2.5, note: 'Entlastungswoche: ~10 % leichter, 1 Satz weniger', up: false }; n = Math.max(1, sets - 1); }
   const rows = [];
-  for (let i = 0; i < sets; i++) {
+  for (let i = 0; i < n; i++) {
     const l = last && (last.sets[i] || last.sets[last.sets.length - 1]);
-    rows.push({ kg: l ? l.kg : '', reps: l ? l.reps : '', done: false });
+    rows.push(sug ? { kg: sug.kg, reps: sug.reps, done: false } : { kg: l ? l.kg : '', reps: l ? l.reps : '', done: false });
   }
-  return { name, target: reps, sets: rows };
+  return { name, target: reps, sets: rows, sug: sug || null, stalled: isStalled(name) };
 }
+function stalledInPlan(plan) { return plan ? plan.exercises.filter((e) => isStalled(e.name)).map((e) => e.name) : []; }
 
 // ---------------------------------------------------------------- Pausen-Timer
 let timerEnd = 0; let timerDone = false; let audioCtx = null;
@@ -558,6 +661,7 @@ const views = {
     const streak = loggingStreak();
     return `<h1>${greeting()}</h1>
       <div class="card quote">${esc(q.t)}${q.a ? `<div class="by">— ${esc(q.a)}</div>` : ''}</div>
+      ${checkinCard()}
       <div class="card">
         <div class="ring-wrap">${ring(d.kcal, T.kcal)}
           <div class="grow">
@@ -615,7 +719,8 @@ const views = {
           ${es.length ? `<ul class="list">${es.map((e) => `<li class="tap" data-action="edit-entry" data-id="${e.id}">
               <div class="grow"><div class="title">${esc(e.name)}</div>
               <div class="sub">${e.grams ? fmt(e.grams) + ' g · ' : ''}E ${fmt(e.p)} · K ${fmt(e.c)} · F ${fmt(e.f)}</div></div>
-              <span class="num">${fmt(e.kcal)}</span></li>`).join('')}</ul>` : ''}
+              <span class="num">${fmt(e.kcal)}</span></li>`).join('')}</ul>
+            <button class="ghost sm" data-action="meal-save" data-meal="${id}">⭐ Als Mahlzeit speichern</button>` : ''}
         </div>`;
       }).join('')}
       <button class="block" data-action="copy-day">Gestern übernehmen</button>`;
@@ -625,7 +730,8 @@ const views = {
     if (S.active) return viewActiveWorkout();
     const hist = [...S.workouts].reverse().slice(0, 15);
     return `<h1>Training</h1>
-      <div class="card flat small">Für Muskelerhalt im Defizit: <b>2–4× pro Woche schwer trainieren</b>, 1–3 Wiederholungen vor dem Muskelversagen aufhören und versuchen, Gewicht oder Wiederholungen zu halten oder zu steigern.</div>
+      <div class="card flat small">Für Muskelerhalt im Defizit: <b>2–4× pro Woche schwer trainieren</b>, 1–3 Wiederholungen vor dem Muskelversagen aufhören und versuchen, Gewicht oder Wiederholungen zu halten oder zu steigern. Die App schlägt dir dafür bei jeder Übung das nächste Gewicht vor (💡).</div>
+      ${deloadCard()}
       ${S.plans.map((p) => `<div class="card">
           <div class="row between"><h2 style="margin:0">${esc(p.name)}</h2>
           <button class="ghost" data-action="edit-plan" data-id="${p.id}">Bearbeiten</button></div>
@@ -673,6 +779,18 @@ const views = {
         <form data-form="weight" style="margin-top:12px"><div class="grid2"><input name="kg" inputmode="decimal" placeholder="Gewicht (kg)" required>
           <input name="date" type="date" value="${dayKey()}" max="${dayKey()}"></div><button class="primary block" style="margin-top:8px">Gewicht eintragen</button></form>
       </div>
+      ${measuresCard()}
+      <div class="card">
+        <div class="row between"><h2>📸 Fortschrittsfotos</h2><label class="btn sm primary">+ Foto<input type="file" accept="image/*" id="photo-input" hidden></label></div>
+        <p class="muted small">Gleiche Pose, gleiches Licht, am besten morgens. Fotos bleiben nur auf diesem iPhone (nicht im Backup).</p>
+        <div class="seg" style="margin:8px 0"><label><input type="radio" name="pose" value="Vorne" checked><span>Vorne</span></label>
+          <label><input type="radio" name="pose" value="Seite"><span>Seite</span></label><label><input type="radio" name="pose" value="Hinten"><span>Hinten</span></label></div>
+        <div id="photo-grid" class="photo-grid"><div class="empty small">Lädt…</div></div>
+      </div>
+      <div class="card">
+        <h2>⚡ Verbrauch</h2>
+        ${energyStatus()}
+      </div>
       <div class="card">
         <h2>Letzte 7 Tage</h2>
         ${kcalBars(last7, T.kcal)}
@@ -706,7 +824,9 @@ const views = {
           Defizit für ${fmt(p.rate, 2)} % Körpergewicht pro Woche (≈ ${fmt(T.weeklyKg, 2)} kg) bei ca. 7.700 kcal pro kg Fett.
           Eiweiß 2 g pro kg${T.bmi > 30 ? ' Referenzgewicht (BMI 27)' : ' Körpergewicht'} – das schützt die Muskeln im Defizit.
           Fett 0,8 g/kg für die Hormone, der Rest Kohlenhydrate als Trainingsenergie.
-          Die Ziele passen sich automatisch an, wenn dein Gewicht sinkt.</p></details>
+          Die Ziele passen sich automatisch an, wenn dein Gewicht sinkt.
+          ${p.tdeeFactor && Math.abs(p.tdeeFactor - 1) > 0.005 ? `<br><br>Aus deinen echten Daten (Wochen-Check-in) ist dein Verbrauch ×${fmt(p.tdeeFactor, 2)} gegenüber der Formel (${fmt(T.formulaTdee)} → ${fmt(T.tdee)} kcal).` : ''}</p></details>
+        ${p.tdeeFactor && Math.abs(p.tdeeFactor - 1) > 0.005 ? '<button class="ghost sm" data-action="tdee-reset">Auf Formel zurücksetzen</button>' : ''}
       </div>` : ''}
       <div class="card">${profileForm(p)}</div>
       <div class="card">
@@ -770,18 +890,127 @@ function viewActiveWorkout() {
         <div class="row between"><h2 style="margin:0">${esc(ex.name)}</h2>
           <button class="ghost sm" data-action="remove-ex" data-ex="${ei}">Entfernen</button></div>
         <div class="muted small">${ex.target ? `Ziel: ${ex.sets.length} × ${esc(ex.target)}` : ''}${last ? `${ex.target ? ' · ' : ''}Letztes Mal: ${last.sets.map((s) => `${fmt(num(s.kg), 1)}×${esc(s.reps)}`).join(', ')}` : ''}</div>
+        ${ex.sug ? `<div class="sug ${ex.sug.up ? 'up' : ''}">💡 <b>${fmt(ex.sug.kg, 1)} kg × ${ex.sug.reps}</b> · ${esc(ex.sug.note)}</div>` : ''}
+        ${ex.stalled && !deloadActive() ? '<div class="sug warnbox">⚠️ Seit 3 Einheiten kein Fortschritt – siehe Hinweis zur Entlastungswoche.</div>' : ''}
         <table class="sets"><thead><tr><th>Satz</th><th>kg</th><th>Wdh.</th><th></th></tr></thead><tbody>
         ${ex.sets.map((s, si) => `<tr class="${s.done ? 'done' : ''}"><td>${si + 1}</td>
           <td><input inputmode="decimal" value="${esc(s.kg)}" data-bind="set" data-ex="${ei}" data-set="${si}" data-field="kg"></td>
           <td><input inputmode="numeric" value="${esc(s.reps)}" data-bind="set" data-ex="${ei}" data-set="${si}" data-field="reps"></td>
           <td><button class="chk" data-action="toggle-set" data-ex="${ei}" data-set="${si}" aria-label="Satz erledigt">✓</button></td></tr>`).join('')}
         </tbody></table>
+        <div class="feel"><span class="muted small">Wie war's?</span>
+          ${[['easy', 'Leicht'], ['good', 'Gut'], ['hard', 'Am Limit']].map(([v, l]) => `<button class="sm ${ex.feel === v ? 'on' : ''}" data-action="set-feel" data-ex="${ei}" data-v="${v}">${l}</button>`).join('')}</div>
         <div class="btns" style="margin-top:8px"><button class="sm" data-action="add-set" data-ex="${ei}">+ Satz</button>
           ${ex.sets.length > 1 ? `<button class="sm" data-action="remove-set" data-ex="${ei}">− Satz</button>` : ''}</div>
       </div>`;
     }).join('')}
     <button class="block" data-action="add-ex">+ Übung hinzufügen</button>
     <button class="danger block" style="margin-top:8px" data-action="cancel-workout">Training verwerfen</button>`;
+}
+
+const MEASURES = [['waist', 'Bauch (Nabelhöhe)'], ['hips', 'Hüfte'], ['chest', 'Brust'], ['arm', 'Oberarm'], ['thigh', 'Oberschenkel']];
+function measuresCard() {
+  const ms = [...S.measures].sort((x, y) => x.date.localeCompare(y.date));
+  const first = (k) => ms.find((m) => m[k]); const last = (k) => [...ms].reverse().find((m) => m[k]);
+  const rows = MEASURES.map(([k, l]) => {
+    const f = first(k); const z = last(k); if (!z) return '';
+    const d = f && f !== z ? z[k] - f[k] : null;
+    return `<li><div class="grow">${l}</div><b class="num">${fmt(z[k], 1)} cm</b>
+      <span class="small num ${d === null ? 'muted' : d < 0 ? 'good' : d > 0 ? (k === 'waist' || k === 'hips' ? 'warn' : 'good') : 'muted'}" style="min-width:64px;text-align:right">${d === null ? '' : `${d > 0 ? '+' : ''}${fmt(d, 1)}`}</span></li>`;
+  }).join('');
+  const waist = ms.filter((m) => m.waist);
+  const base = waist.length ? waist[0].date : dayKey();
+  return `<div class="card">
+    <div class="row between"><h2>📏 Körpermaße</h2><button class="ghost sm" data-action="measure-open">+ Messen</button></div>
+    ${rows ? `<ul class="list">${rows}</ul><p class="muted small">Veränderung seit der ersten Messung.</p>` : '<div class="empty small">Noch keine Messungen.</div>'}
+    ${waist.length >= 2 ? `<div style="margin-top:8px">${lineChart([{ pts: waist.map((m) => [daysBetween(base, m.date), m.waist]), color: 'var(--accent)', line: true, dots: true, labels: waist.map((m) => fmtShort(m.date)) }])}</div>` : ''}
+    <div class="hint">Bauchumfang sinkt + Kraft bleibt = Fett weg, Muskeln behalten – auch wenn die Waage mal hängt. Alle 1–2 Wochen messen, morgens, entspannt.</div>
+  </div>`;
+}
+function openMeasure() {
+  const lastV = (k) => { const z = [...S.measures].sort((x, y) => y.date.localeCompare(x.date)).find((m) => m[k]); return z ? z[k] : ''; };
+  openSheet(`<h2>📏 Körpermaße</h2><p class="muted small">In cm, Maßband locker anlegen. Leere Felder werden ignoriert.</p>
+    <form data-form="measure">
+      <label>Datum</label><input type="date" name="date" value="${dayKey()}" max="${dayKey()}">
+      <div class="grid2">${MEASURES.map(([k, l]) => `<div><label>${l}</label><input name="${k}" inputmode="decimal" placeholder="${lastV(k) ? fmt(lastV(k), 1) : 'cm'}"></div>`).join('')}</div>
+      <button class="primary block" style="margin-top:14px">Speichern</button>
+    </form>`);
+}
+
+// Fotos liegen in IndexedDB (zu groß für localStorage)
+const PhotoDB = {
+  db: null,
+  open() {
+    if (this.db) return Promise.resolve(this.db);
+    return new Promise((res, rej) => {
+      const r = indexedDB.open('ideal-photos', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('photos', { keyPath: 'id' });
+      r.onsuccess = () => { this.db = r.result; res(this.db); };
+      r.onerror = () => rej(r.error);
+    });
+  },
+  async run(mode, fn) {
+    const db = await this.open();
+    return new Promise((res, rej) => {
+      const t = db.transaction('photos', mode); const req = fn(t.objectStore('photos'));
+      t.oncomplete = () => res(req ? req.result : undefined); t.onerror = () => rej(t.error);
+    });
+  },
+  all() { return this.run('readonly', (s) => s.getAll()); },
+  put(p) { return this.run('readwrite', (s) => s.put(p)); },
+  del(id) { return this.run('readwrite', (s) => s.delete(id)); },
+};
+let photoUrls = [];
+function compressImage(file, max = 1280) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file); const img = new Image();
+    img.onload = () => {
+      const sc = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * sc); c.height = Math.round(img.naturalHeight * sc);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+      c.toBlob((b) => (b ? resolve(b) : reject(new Error('Bild'))), 'image/jpeg', 0.82);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Bild')); };
+    img.src = url;
+  });
+}
+async function fillPhotos() {
+  const grid = $('#photo-grid'); if (!grid) return;
+  let list = [];
+  try { list = await PhotoDB.all(); } catch (e) { grid.innerHTML = '<div class="empty small">Fotos werden in diesem Browser nicht unterstützt.</div>'; return; }
+  photoUrls.forEach((u) => URL.revokeObjectURL(u)); photoUrls = [];
+  list.sort((x, y) => y.date.localeCompare(x.date) || y.id.localeCompare(x.id));
+  if (!$('#photo-grid')) return;
+  grid.innerHTML = list.length ? list.map((p) => {
+    const u = URL.createObjectURL(p.blob); photoUrls.push(u);
+    return `<button class="ph" data-action="photo-open" data-id="${p.id}" style="background-image:url('${u}')"><span>${fmtShort(p.date)} · ${esc(p.pose)}</span></button>`;
+  }).join('') : '<div class="empty small">Noch keine Fotos.</div>';
+}
+async function openPhoto(id) {
+  const list = (await PhotoDB.all()).sort((x, y) => x.date.localeCompare(y.date));
+  const p = list.find((x) => x.id === id); if (!p) return;
+  const same = list.filter((x) => x.pose === p.pose);
+  const first = same[0];
+  const u1 = URL.createObjectURL(p.blob); photoUrls.push(u1);
+  let cmp = '';
+  if (first && first.id !== p.id) {
+    const u0 = URL.createObjectURL(first.blob); photoUrls.push(u0);
+    cmp = `<h3 style="margin:14px 0 6px">Vergleich ${esc(p.pose)}</h3><div class="cmp"><figure><img src="${u0}" alt=""><figcaption>${fmtDay(first.date)}</figcaption></figure>
+      <figure><img src="${u1}" alt=""><figcaption>${fmtDay(p.date)} · ${daysBetween(first.date, p.date)} Tage später</figcaption></figure></div>`;
+  }
+  openSheet(`<h2>${esc(p.pose)} · ${fmtDay(p.date)}</h2><img class="photo-full" src="${u1}" alt="">${cmp}
+    <button class="danger block" data-action="photo-delete" data-id="${p.id}">Foto löschen</button>`);
+}
+
+function deloadCard() {
+  if (deloadActive()) return `<div class="card checkin"><h2>🧘 Entlastungswoche aktiv</h2>
+    <p class="small">Bis ${fmtDay(S.deloadUntil)}: ~10 % weniger Gewicht und 1 Satz weniger pro Übung. Danach geht's meist mit frischer Kraft weiter.</p>
+    <button class="sm" data-action="deload-stop">Vorzeitig beenden</button></div>`;
+  const names = [...new Set(S.plans.flatMap(stalledInPlan))];
+  if (names.length < 2) return '';
+  return `<div class="card checkin"><h2>⚠️ Entlastungswoche empfohlen</h2>
+    <p class="small">Bei <b>${names.slice(0, 4).map(esc).join(', ')}</b> geht seit 3 Einheiten nichts weiter. Im Defizit ist das normal – eine leichtere Woche lässt Gelenke und Nervensystem erholen.</p>
+    <button class="primary block" data-action="deload-start">1 Woche entlasten</button></div>`;
 }
 
 function kcalBars(days, goal) {
@@ -832,6 +1061,7 @@ function loggingStreak() {
 // ---------------------------------------------------------------- Render
 function render() {
   $('#main').innerHTML = views[view]();
+  if ($('#photo-grid')) fillPhotos();
   document.querySelectorAll('#nav button').forEach((b) => b.classList.toggle('active', b.dataset.nav === view));
 }
 function go(v) { view = v; render(); window.scrollTo(0, 0); }
@@ -862,6 +1092,26 @@ function closeSheet() {
 let addMeal = 'breakfast';
 let searchResults = [];
 
+function mealTotals(m) { return m.items.reduce((t, i) => ({ kcal: t.kcal + i.kcal, p: t.p + i.p }), { kcal: 0, p: 0 }); }
+function savedMealsHtml() {
+  if (!S.meals.length) return '';
+  return `<div id="saved-meals"><p class="muted small" style="margin:12px 0 0">⭐ Gespeicherte Mahlzeiten</p><ul class="list">${S.meals.map((m) => {
+    const t = mealTotals(m);
+    return `<li class="tap" data-action="meal-use" data-id="${m.id}"><div class="grow"><div class="title">${esc(m.name)}</div>
+      <div class="sub">${m.items.map((i) => esc(i.name)).join(', ')}</div></div>
+      <span class="num small">${fmt(t.kcal)} kcal<br><span class="muted">${fmt(t.p)} g E</span></span>
+      <button class="ghost" data-action="meal-delete" data-id="${m.id}" aria-label="Löschen">✕</button></li>`;
+  }).join('')}</ul></div>`;
+}
+function openSaveMeal(mealId) {
+  const es = dayEntries(foodDate).filter((e) => e.meal === mealId);
+  const label = MEALS.find((x) => x[0] === mealId)[1];
+  openSheet(`<h2>Als Mahlzeit speichern</h2>
+    <p class="muted small">${es.map((e) => esc(e.name)).join(', ')} · ${fmt(es.reduce((x, e) => x + e.kcal, 0))} kcal</p>
+    <form data-form="meal-save" data-meal="${mealId}"><label>Name</label><input name="name" value="Mein ${esc(label)}" required>
+    <button class="primary block" style="margin-top:12px">Speichern</button></form>`);
+}
+
 function openAddFood(meal) {
   addMeal = meal;
   loadBls();
@@ -874,6 +1124,7 @@ function openAddFood(meal) {
       <button class="sm" data-action="custom-food">Eigenes</button>
       <button class="sm" data-action="quick-add">Nur kcal</button>
     </div>
+    ${savedMealsHtml()}
     <div id="food-results" style="margin-top:8px">${foodList(localMatches(''), 'Zuletzt & Favoriten')}</div>`);
   setTimeout(() => $('#food-q')?.focus(), 50);
 }
@@ -1130,6 +1381,43 @@ function showWorkout(id) {
 // ---------------------------------------------------------------- Aktionen
 const actions = {
   'close-sheet': () => closeSheet(),
+  'checkin-accept': () => {
+    const e = energyEstimate(); if (!e || !e.ready) return;
+    S.profile.tdeeFactor = Math.round(e.factor * 1000) / 1000; S.profile.kcalOverride = null;
+    S.checkins.push({ date: dayKey(), est: Math.round(e.est), factor: S.profile.tdeeFactor, kcal: targets().kcal, accepted: true });
+    save(); render(); toast(`Neues Ziel: ${fmt(targets().kcal)} kcal`);
+  },
+  'checkin-skip': () => {
+    const e = energyEstimate();
+    S.checkins.push({ date: dayKey(), est: e && e.ready ? Math.round(e.est) : null, kcal: targets().kcal, accepted: false });
+    save(); render(); toast('Ziel bleibt – nächster Check-in in 7 Tagen');
+  },
+  'tdee-reset': () => { if (confirm('Verbrauch wieder nur nach Formel berechnen?')) { S.profile.tdeeFactor = 1; save(); render(); } },
+  'set-feel': (el) => {
+    const ex = S.active.exercises[el.dataset.ex]; ex.feel = ex.feel === el.dataset.v ? null : el.dataset.v; save();
+    el.parentElement.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === ex.feel));
+  },
+  'deload-start': () => { S.deloadUntil = addDays(dayKey(), 6); save(); render(); toast('Entlastungswoche gestartet'); },
+  'deload-stop': () => { S.deloadUntil = null; save(); render(); },
+  'meal-save': (el) => openSaveMeal(el.dataset.meal),
+  'meal-use': (el) => {
+    const m = S.meals.find((x) => x.id === el.dataset.id); if (!m) return;
+    const k = view === 'food' ? foodDate : dayKey();
+    m.items.forEach((i) => addEntry(k, { ...i, id: uid(), meal: addMeal }));
+    save(); closeSheet(); render(); toast(`${m.name} eingetragen · ${fmt(mealTotals(m).kcal)} kcal`);
+  },
+  'meal-delete': (el) => {
+    const m = S.meals.find((x) => x.id === el.dataset.id);
+    if (!m || !confirm(`„${m.name}“ löschen?`)) return;
+    S.meals = S.meals.filter((x) => x.id !== m.id); save();
+    const box = $('#saved-meals'); if (box) box.outerHTML = savedMealsHtml() || '<div id="saved-meals"></div>';
+  },
+  'measure-open': () => openMeasure(),
+  'photo-open': (el) => openPhoto(el.dataset.id),
+  'photo-delete': async (el) => {
+    if (!confirm('Foto löschen?')) return;
+    await PhotoDB.del(el.dataset.id); closeSheet(); fillPhotos();
+  },
   'add-food': (el) => openAddFood(el.dataset.meal),
   'day': (el) => { const n = addDays(foodDate, Number(el.dataset.d)); if (n <= dayKey()) { foodDate = n; render(); } },
   'pick-food': (el) => { const f = searchResults[Number(el.dataset.i)]; if (f) openAmount(f); },
@@ -1324,6 +1612,22 @@ const forms = {
     S.plans = id ? S.plans.map((p) => (p.id === id ? plan : p)) : [...S.plans, plan];
     save(); closeSheet(); render(); toast('Plan gespeichert');
   },
+  'meal-save'(fd, form) {
+    const es = dayEntries(foodDate).filter((e) => e.meal === form.dataset.meal);
+    if (!es.length) return;
+    const items = es.map(({ id, meal, ...rest }) => rest);
+    S.meals.push({ id: 'm-' + uid(), name: String(fd.get('name') || 'Mahlzeit').trim(), items });
+    save(); closeSheet(); render(); toast('Mahlzeit gespeichert ⭐');
+  },
+  measure(fd) {
+    const date = fd.get('date') || dayKey(); const m = { date };
+    let any = false;
+    for (const [k] of MEASURES) { const v = num(fd.get(k)); if (v > 0) { m[k] = v; any = true; } }
+    if (!any) return toast('Bitte mindestens einen Wert eingeben');
+    const ex = S.measures.find((x) => x.date === date);
+    if (ex) Object.assign(ex, m); else S.measures.push(m);
+    save(); closeSheet(); render(); toast('Maße gespeichert');
+  },
   'supp-add'(fd) {
     const name = String(fd.get('name') || '').trim(); const dose = String(fd.get('dose') || '').trim();
     if (!name) return;
@@ -1381,6 +1685,12 @@ document.addEventListener('change', (e) => {
   if (t.dataset.bind === 'habit-goal') { const h = S.habits.find((x) => x.id === t.dataset.id); h.goal = Math.max(1, num(t.value) || 1); save(); render(); }
   if (t.dataset.bind === 'progress-ex') { progressExercise = t.value; render(); }
   if (t.id === 'label-photo' && t.files[0]) { runLabelOcr(t.files[0]); t.value = ''; }
+  if (t.id === 'photo-input' && t.files[0]) {
+    const file = t.files[0]; const pose = (document.querySelector('input[name=pose]:checked') || {}).value || 'Vorne';
+    t.value = '';
+    compressImage(file).then((blob) => PhotoDB.put({ id: 'p-' + uid(), date: dayKey(), pose, blob }))
+      .then(() => { toast('Foto gespeichert'); fillPhotos(); }).catch(() => toast('Foto konnte nicht gespeichert werden'));
+  }
   if (t.id === 'import-file' && t.files[0]) {
     t.files[0].text().then((txt) => {
       const data = JSON.parse(txt);
