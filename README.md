@@ -70,4 +70,4 @@ python3 -m http.server 8000
 # → http://localhost:8000
 ```
 
-Lebensmitteldaten: © Open Food Facts, Lizenz ODbL · Bundeslebensmittelschlüssel (BLS), Version 4.0, Max Rubner-Institut (2025), DOI 10.25826/Data20251217-134202-0, Lizenz [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) – Auszug (Energie, Eiweiß, verfügbare Kohlenhydrate, Fett), gerundet, in `data/bls.json`. Nährwerte und Empfehlungen ohne Gewähr – kein Ersatz für ärztliche Beratung.
+Lebensmitteldaten: © Open Food Facts, Lizenz ODbL (Auszug österreichischer Produkte in `data/off_at.json`) · Bundeslebensmittelschlüssel (BLS), Version 4.0, Max Rubner-Institut (2025), DOI 10.25826/Data20251217-134202-0, Lizenz [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) – Auszug (Energie, Eiweiß, verfügbare Kohlenhydrate, Fett), gerundet, in `data/bls.json`. Nährwerte und Empfehlungen ohne Gewähr – kein Ersatz für ärztliche Beratung.
