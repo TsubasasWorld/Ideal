@@ -419,9 +419,26 @@ function loadBls() {
     allFoods.basics.forEach((b) => { const ref = byCode[map[b.name]]; if (ref && ref.n.m) b.n = { ...b.n, m: ref.n.m }; });
     allFoods.cache = null;
     const q = $('#food-q'); const r = $('#food-results');
-    if (q && r && q.value.trim()) r.innerHTML = foodList(localMatches(q.value), 'Gespeichert · 🔍 für Online-Suche');
+    if (q && r && q.value.trim()) r.innerHTML = foodList(localMatches(q.value), 'Gespeichert');
   }).catch(() => { blsLoading = null; });
+  loadOffAt();
   return blsLoading;
+}
+// Österreichische Produkte aus Open Food Facts (ODbL), offline: [code, name, marke, kcal, E, KH, F, portion, packung]
+let OFFAT = null; let OFFAT_BY_CODE = null; let offAtLoading = null;
+function loadOffAt() {
+  if (OFFAT || offAtLoading) return offAtLoading;
+  offAtLoading = fetch('data/off_at.json').then((r) => (r.ok ? r.json() : null)).then((d) => {
+    if (!d) return;
+    OFFAT_BY_CODE = {};
+    OFFAT = d.f.map(([code, name, brand, kcal, p, c, f, portion, pack]) => {
+      const x = { id: 'off' + code, code, name, brand: brand || 'Open Food Facts', n: { kcal, p, c, f }, portion: portion || null, portionName: portion ? '1 Portion' : null, pack: pack || null, at: true };
+      OFFAT_BY_CODE[code] = x; return x;
+    });
+    const q = $('#food-q'); const r = $('#food-results');
+    if (q && r && q.value.trim()) r.innerHTML = foodList(localMatches(q.value), 'Gespeichert');
+  }).catch(() => { offAtLoading = null; });
+  return offAtLoading;
 }
 function allFoods() {
   if (!allFoods.basics) {
@@ -429,7 +446,9 @@ function allFoods() {
       id: 'b:' + name, name, brand: 'Richtwert', n: { kcal, p, c, f }, portion, portionName, pack,
     }));
   }
-  return [...Object.values(S.foods), ...allFoods.basics, ...(BLS || [])];
+  const own = Object.values(S.foods);
+  const offAt = OFFAT ? OFFAT.filter((f) => !S.foods[f.id]) : [];
+  return [...own, ...allFoods.basics, ...offAt, ...(BLS || [])];
 }
 function getFood(id) { return id && (S.foods[id] || allFoods().find((f) => f.id === id)); }
 function rememberFood(food) {
@@ -1492,7 +1511,7 @@ function localMatches(q) {
   const score = (f) => {
     const n = f.name.toLowerCase();
     let s = first.some((w) => n.startsWith(w)) ? 0 : n.split(/[\s/(,-]+/).some((x) => first.some((w) => x.startsWith(w))) ? 1 : 2;
-    if (n.split(/[^a-zäöüß]+/).some((x) => first.includes(x))) s -= 0.5;   // ganzes Wort passt exakt (Ei ≠ Eiklar)
+    if ((n + ' ' + (f.brand || '').toLowerCase()).split(/[^a-zäöüß0-9]+/).some((x) => first.includes(x))) s -= 0.5;   // ganzes Wort passt exakt (Ei ≠ Eiklar, auch Marke)
     if (S.recent.includes(f.id)) s -= 1.5;
     if (f.id.startsWith('b:') || S.foods[f.id]) s -= 0.6;       // eigene & Grundnahrungsmittel zuerst
     if (/\b(roh|gegart|gekocht|natur)\b/.test(n)) s -= 0.2;      // einfache Zubereitungen bevorzugen
@@ -1661,6 +1680,8 @@ async function onBarcode(code) {
   if (!code) return;
   const known = Object.values(S.foods).find((f) => f.code === code);
   if (known) return openAmount(known);
+  if (!OFFAT) await loadOffAt();
+  if (OFFAT_BY_CODE && OFFAT_BY_CODE[code]) return openAmount(OFFAT_BY_CODE[code]);   // offline gefunden
   toast('Suche Produkt…');
   try {
     const food = await offBarcode(code);
