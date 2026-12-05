@@ -37,6 +37,12 @@ Persönliche iPhone-App ohne App Store und ohne Entwickler-Lizenz:
 
 **Schritte aus Apple Health** – per Kurzbefehl „Ideal Schritte“ (Anleitung in `health.html`).
 
+**Morgen-Check** – Schlaf, Energie, Muskelkater, Stress → Bereitschaft; bei wenig Erholung 1 Satz weniger.
+
+**Urlaubs-/Krankheitsmodus** – Serien laufen nicht ab.
+
+**Training-Extras** – Empfehlung passt sich pro Satz an, 🏆 Rekorde im Training, Übung tauschen (auch dauerhaft im Plan), Scheibenrechner, Aufwärmsätze, Muskelkarte (Sätze pro Muskel/Woche), Wochenbericht.
+
 **Verlauf** – geglätteter Gewichtstrend, Tempo-Check („zu schnell → mehr essen“), Kalorien der letzten 7 Tage, Kraftkurve pro Übung (Muskelerhalt im Blick).
 
 Alle Daten bleiben **lokal am iPhone**. Backup unter *Profil → Backup exportieren*.

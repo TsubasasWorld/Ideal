@@ -356,3 +356,14 @@ ul.kv li.goalbar .fill { height: 100%; border-radius: 99px; }
 button.always { padding: 5px 8px; font-size: 12px; }
 button.always.on { background: var(--good); color: #fff; }
 .kw-stats b { white-space: nowrap; }
+
+/* Morgen-Check, Training-Extras */
+.mc-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 0; font-size: 15px; }
+.mc-row > span { flex: none; width: 118px; }
+.seg.mc { flex: 1; }
+.seg.mc button { flex: 1; padding: 7px 2px; font-size: 13px; background: none; border-radius: 9px; }
+.seg.mc button.on { background: var(--accent); color: #fff; font-weight: 600; }
+.sets tr.warm td input { opacity: .65; }
+.sets tr.warm td:first-child { color: var(--accent-2); font-weight: 700; }
+.bar.mus { margin: 6px 0; }
+.bar.mus .track { height: 6px; }
