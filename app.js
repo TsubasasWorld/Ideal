@@ -26,7 +26,7 @@ function weekStart(k = dayKey()) { const d = keyToDate(k); const wd = (d.getDay(
 
 // ---------------------------------------------------------------- Daten
 const STORE_KEY = 'ideal-v1';
-const APP_VERSION = '2026-12-05.1';
+const APP_VERSION = '2026-12-05.2';
 const MEALS = [['breakfast', 'Frühstück'], ['lunch', 'Mittagessen'], ['dinner', 'Abendessen'], ['snack', 'Snacks']];
 const ACTIVITY = [
   [1.3, 'Wenig Bewegung – Büro, < 5.000 Schritte'],
@@ -84,6 +84,8 @@ const HABIT_PRESETS = [
   { id: 'sleep', icon: '😴', name: '7+ h Schlaf', type: 'check', cat: 'Lebensstil', active: true },
   { id: 'stretch', icon: '🧘', name: 'Mobility / Dehnen', type: 'check', cat: 'Lebensstil', active: false },
   { id: 'noheat', icon: '🧊', name: 'Keine Hitze (Sauna, Laptop am Schoß)', type: 'check', cat: 'Lebensstil', active: false },
+  { id: 'nosmoke', icon: '🚭', name: 'Rauchfrei', type: 'check', cat: 'Lebensstil', active: false },
+  { id: 'lowstress', icon: '🧠', name: 'Stress im Griff', type: 'check', cat: 'Lebensstil', active: false },
   { id: 'noscreen', icon: '📵', name: 'Kein Handy vorm Schlafen', type: 'check', cat: 'Lebensstil', active: false },
   { id: 'nocaffeine', icon: '☕', name: 'Kein Koffein nach 14 Uhr', type: 'check', cat: 'Lebensstil', active: false },
   { id: 'protein', icon: '🥩', name: 'Eiweißziel', type: 'auto', auto: 'protein', cat: 'Automatisch', active: true },
@@ -104,6 +106,7 @@ let S = load();
 HABIT_PRESETS.forEach((p) => { if (!S.habits.some((h) => h.id === p.id)) S.habits.push({ ...p, active: false }); });
 // Einmalig: persönliche Supplement-Liste übernehmen (Verlauf der alten bleibt erhalten)
 { const st = S.habits.find((h) => h.id === 'steps'); if (st && !S.stepsOn) { st.active = true; S.stepsOn = true; } }
+if (S.profile && S.profile.kw && !S.kwV2) { for (const id of ['lowstress', 'nosmoke']) { const h = S.habits.find((x) => x.id === id); if (h) h.active = true; } S.kwV2 = true; }
 if (!S.suppsV2) {
   const mine = ['carnitin', 'q10', 'folat', 'selen', 'd3k2', 'vitb'];
   S.habits.forEach((h) => {
@@ -210,6 +213,27 @@ function energyEstimate(days = 21) {
 }
 // Kinderwunsch: ein Spermienzyklus dauert ~74 Tage – Einnahme & Gewohnheiten über den Zyklus
 const KW_DAYS = 74;
+// Die Spermienbildung grob in Abschnitte (≈ 74 Tage im Hoden + ~2 Wochen Reifung im Nebenhoden)
+const KW_PHASES = [
+  { from: 1, to: 24, name: 'Phase 1 · Teilung', text: 'Aus Stammzellen entstehen neue Vorläuferzellen. Zink, Folat, Schlaf und kein Alkohol legen das Fundament.' },
+  { from: 25, to: 48, name: 'Phase 2 · Reifeteilung', text: 'Die Zellen teilen ihr Erbgut (Meiose) – hier ist die DNA besonders empfindlich: Hitze, Rauch und Alkohol meiden.' },
+  { from: 49, to: 74, name: 'Phase 3 · Ausformung', text: 'Kopf und Schwanz entstehen. Antioxidantien (Vitamin C/E, Q10, Selen) und wenig Hitze schützen die Zellen.' },
+];
+// Tages-Score 0–100: was die Forschung mit Spermienqualität verbindet (fehlende Bereiche werden herausgerechnet)
+function kwScore(k) {
+  const h = (id) => S.habits.find((x) => x.id === id && x.active);
+  const parts = [];
+  const supps = activeSupps();
+  if (supps.length) parts.push(['💊 Supplemente', 20, supps.filter((s) => habitDone(s, k)).length / supps.length]);
+  for (const [id, label, w] of [['noalcohol', '🍺 Kein Alkohol', 15], ['noheat', '🧊 Keine Hitze', 15], ['sleep', '😴 Schlaf', 15], ['lowstress', '🧠 Stress', 10], ['nosmoke', '🚭 Rauchfrei', 10], ['veggies', '🥦 Gemüse/Obst', 5]]) {
+    const x = h(id); if (x) parts.push([label, w, habitDone(x, k) ? 1 : 0]);
+  }
+  const steps = stepsOf(k); const trained = S.workouts.some((w) => w.date === k);
+  parts.push(['🏃 Bewegung', 10, trained || steps >= 7000 ? 1 : Math.min(1, steps / 7000)]);
+  const total = parts.reduce((x, p) => x + p[1], 0);
+  const score = total ? Math.round((parts.reduce((x, p) => x + p[1] * p[2], 0) / total) * 100) : 0;
+  return { score, parts };
+}
 function kwStats() {
   const kw = S.profile && S.profile.kw; if (!kw || !kw.start) return null;
   const elapsed = daysBetween(kw.start, dayKey()) + 1;
@@ -225,17 +249,72 @@ function kwStats() {
   for (const [id, label] of [['noalcohol', '🍺 Kein Alkohol'], ['noheat', '🧊 Keine Hitze'], ['sleep', '😴 7+ h Schlaf']]) {
     const x = h(id); if (x && x.active) stats.push([label, pct((k) => habitDone(x, k))]);
   }
-  return { cycle, day, stats, cStart };
+  const phase = KW_PHASES.find((p) => day >= p.from && day <= p.to);
+  const last7 = Array.from({ length: 7 }, (_, i) => addDays(dayKey(), i - 6)).filter((k) => k >= kw.start);
+  const avg7 = last7.length ? Math.round(last7.reduce((x, k) => x + kwScore(k).score, 0) / last7.length) : 0;
+  const avgCycle = days.length ? Math.round(days.reduce((x, k) => x + kwScore(k).score, 0) / days.length) : 0;
+  return { cycle, day, stats, cStart, phase, avg7, avgCycle, today: kwScore(dayKey()), ready: addDays(cStart, KW_DAYS + 13) };
 }
 function kwCard() {
   const s = kwStats(); if (!s) return '';
+  const R = 30; const C = 2 * Math.PI * R; const sc = s.today.score;
+  const col = sc >= 80 ? 'var(--good)' : sc >= 55 ? 'var(--accent)' : 'var(--bad)';
+  const ms = [25, 49, 74];
   return `<div class="card">
-    <div class="row between"><h2>👶 Spermienzyklus${s.cycle > 1 ? ` ${s.cycle}` : ''}</h2><span class="muted small">seit ${fmtDay(s.cStart)}</span></div>
-    <div class="bar"><div class="lbl"><span>Tag <b>${s.day}</b> von ${KW_DAYS}</span><span class="num muted">${Math.round((s.day / KW_DAYS) * 100)} %</span></div>
-      <div class="track"><div class="fill" style="width:${(s.day / KW_DAYS) * 100}%;background:linear-gradient(90deg,var(--accent),var(--accent-2))"></div></div></div>
+    <div class="row between"><h2>👶 Spermienzyklus${s.cycle > 1 ? ` ${s.cycle}` : ''}</h2><button class="ghost sm" data-action="semen-open">🔬 Spermiogramm</button></div>
+    <div class="row" style="gap:14px;align-items:center">
+      <div class="mini-ring"><svg viewBox="0 0 72 72"><circle cx="36" cy="36" r="${R}" fill="none" stroke="var(--card-2)" stroke-width="7"/>
+        <circle cx="36" cy="36" r="${R}" fill="none" stroke="${col}" stroke-width="7" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - sc / 100)}" transform="rotate(-90 36 36)"/></svg>
+        <div><b class="num">${sc}</b><span>heute</span></div></div>
+      <div class="grow small">
+        <div>Ø 7 Tage <b class="num">${s.avg7}</b> · Ø Zyklus <b class="num">${s.avgCycle}</b></div>
+        <div class="muted" style="margin-top:4px">${s.today.parts.filter((p) => p[2] < 1).map((p) => p[0]).join(' · ') || '✓ Heute alles erledigt'}</div>
+      </div>
+    </div>
+    <div class="bar" style="margin-top:12px"><div class="lbl"><span>Tag <b>${s.day}</b> von ${KW_DAYS} · ${esc(s.phase ? s.phase.name : '')}</span><span class="num muted">${Math.round((s.day / KW_DAYS) * 100)} %</span></div>
+      <div class="track kw-track"><div class="fill" style="width:${(s.day / KW_DAYS) * 100}%;background:linear-gradient(90deg,var(--accent),var(--accent-2))"></div>
+        ${ms.map((m) => `<span class="ms ${s.day >= m ? 'on' : ''}" style="left:${(m / KW_DAYS) * 100}%"></span>`).join('')}</div></div>
+    ${s.phase ? `<p class="small" style="margin:6px 0 0">${esc(s.phase.text)}</p>` : ''}
     ${s.stats.length ? `<div class="kw-stats">${s.stats.map(([l, p]) => `<div><span>${l}</span><b class="num ${p >= 85 ? 'good' : p >= 60 ? '' : 'warn'}">${p} %</b></div>`).join('')}</div>` : ''}
-    <p class="muted small" style="margin-top:8px">Spermien brauchen ~${KW_DAYS} Tage zum Reifen – was du heute tust, zeigt sich in 2–3 Monaten. Ziel: an möglichst jedem Tag dranbleiben.</p>
+    <p class="muted small" style="margin-top:8px">Was du heute tust, steckt in den Spermien rund um den <b>${keyToDate(addDays(dayKey(), KW_DAYS + 13)).toLocaleDateString('de-AT', { day: 'numeric', month: 'long' })}</b> (~74 Tage Bildung + ~2 Wochen Reifung). Der erste vollständig „neue“ Jahrgang ist ab ${fmtDay(s.ready)} reif – ein guter Zeitpunkt für ein Kontroll-Spermiogramm.</p>
   </div>`;
+}
+
+// Spermiogramm: Referenzwerte der WHO (6. Auflage 2021, untere 5-%-Grenze fruchtbarer Männer)
+const SEMEN = [
+  { k: 'vol', label: 'Volumen', unit: 'ml', ref: 1.4, d: 1 },
+  { k: 'conc', label: 'Konzentration', unit: 'Mio/ml', ref: 16, d: 0 },
+  { k: 'total', label: 'Gesamtzahl', unit: 'Mio', ref: 39, d: 0, calc: true },
+  { k: 'mot', label: 'Beweglichkeit gesamt', unit: '%', ref: 42, d: 0 },
+  { k: 'prog', label: 'Progressiv beweglich', unit: '%', ref: 30, d: 0 },
+  { k: 'morph', label: 'Normale Form', unit: '%', ref: 4, d: 0 },
+  { k: 'vital', label: 'Vitalität', unit: '%', ref: 54, d: 0 },
+];
+function semenValue(e, m) { return m.calc ? (e.vol && e.conc ? e.vol * e.conc : null) : e[m.k] ?? null; }
+function openSemen() {
+  const list = [...(S.semen || [])].sort((x, y) => y.date.localeCompare(x.date));
+  const prevOf = (i) => list[i + 1];
+  openSheet(`<h2>🔬 Spermiogramm</h2>
+    <p class="muted small">Werte vom Befund eintragen – die App vergleicht mit den WHO-Referenzwerten (untere Grenze bei fruchtbaren Männern) und mit deinem letzten Test.</p>
+    ${list.length ? list.map((e, i) => `<div class="card flat">
+      <div class="row between"><b>${fmtDay(e.date)}</b>${e.abst ? `<span class="muted small">${esc(e.abst)} Tage Karenz</span>` : ''}
+        <button class="ghost sm" data-action="semen-del" data-date="${e.date}" aria-label="Löschen">✕</button></div>
+      <ul class="list">${SEMEN.map((m) => {
+        const v = semenValue(e, m); if (v === null || v === undefined || v === '') return '';
+        const p = prevOf(i) ? semenValue(prevOf(i), m) : null; const d = p !== null && p !== undefined ? v - p : null;
+        return `<li><div class="grow">${m.label}<div class="sub">Referenz ≥ ${fmt(m.ref, m.d)} ${m.unit}</div></div>
+          ${d !== null ? `<span class="small num ${d > 0 ? 'good' : d < 0 ? 'warn' : 'muted'}">${d > 0 ? '+' : ''}${fmt(d, m.d)}</span>` : ''}
+          <b class="num ${v >= m.ref ? 'good' : 'warn'}">${fmt(v, m.d)} ${m.unit} ${v >= m.ref ? '✓' : '⚠️'}</b></li>`;
+      }).join('')}</ul>${e.note ? `<p class="small muted">${esc(e.note)}</p>` : ''}</div>`).join('') : '<div class="empty small">Noch kein Befund eingetragen.</div>'}
+    <h3 style="margin:16px 0 4px">Neuer Befund</h3>
+    <form data-form="semen">
+      <div class="grid2"><div><label>Datum</label><input type="date" name="date" value="${dayKey()}" max="${dayKey()}"></div>
+        <div><label>Karenz (Tage)</label><input name="abst" inputmode="numeric" placeholder="2–7"></div></div>
+      <div class="grid2">${SEMEN.filter((m) => !m.calc).map((m) => `<div><label>${m.label} (${m.unit})</label><input name="${m.k}" inputmode="decimal"></div>`).join('')}</div>
+      <label>Notiz</label><input name="note" placeholder="optional, z. B. Labor, Heimtest">
+      <button class="primary block" style="margin-top:12px">Speichern</button>
+    </form>
+    <p class="muted small" style="margin-top:10px">Die WHO-Werte sind keine Garantie und kein Ausschlusskriterium – den Befund bitte immer mit Urolog:in/Androlog:in besprechen. Für Vergleiche: gleiche Karenzzeit (2–7 Tage) einhalten.</p>`);
 }
 
 // Tagesverbrauch: Verbrauch aus Formel/Check-in, angepasst an die tatsächlichen Schritte
@@ -667,6 +746,7 @@ function habitValue(h, k) {
   return h.type === 'check' ? !!v : num(v);
 }
 function habitDone(h, k) {
+  if (h.always && h.type === 'check' && (!h.alwaysSince || k >= h.alwaysSince)) return true;   // dauerhafte Antwort, z. B. „Ich rauche nicht“
   const v = habitValue(h, k);
   if (h.type === 'check') return v;
   if (h.type === 'auto') {
@@ -770,11 +850,13 @@ function openHabitManager() {
         <label class="switch"><input type="checkbox" data-bind="habit-active" data-id="${h.id}" ${h.active ? 'checked' : ''}><span></span></label>
         <div class="grow"><div class="title">${esc(h.icon)} ${esc(h.name)}</div><div class="sub">${typeLabel[h.type]}${h.goal ? ` · Ziel ${fmt(h.goal)} ${esc(h.unit || '')}` : ''}</div></div>
         ${h.type === 'count' || h.type === 'number' ? `<input class="goal" inputmode="numeric" value="${h.goal}" data-bind="habit-goal" data-id="${h.id}" aria-label="Ziel">` : ''}
+        ${h.type === 'check' && h.cat !== 'Supplemente' ? `<button class="sm always ${h.always ? 'on' : ''}" data-action="habit-always" data-id="${h.id}" title="Dauerhaft erfüllt (z. B. Nichtraucher)">${h.always ? '∞ immer' : '∞'}</button>` : ''}
         ${h.custom ? `<button class="ghost" data-action="habit-delete" data-id="${h.id}" aria-label="Löschen">✕</button>` : ''}
       </li>`).join('')}</ul>`;
     }).join('')}
     <div class="card flat small" style="margin-top:14px">💡 <b>Kreatin</b> (3–5 g täglich, Zeitpunkt egal) ist das am besten untersuchte Supplement für Kraft- und Muskelerhalt im Defizit.
       Bei hoch dosiertem <b>Vitamin D</b> lohnt sich ab und zu ein Bluttest. Keine medizinische Beratung.</div>
+    <p class="muted small" style="margin-top:10px"><b>∞</b> = dauerhaft erfüllt: z. B. „Rauchfrei“ einmal setzen, dann wird es jeden Tag automatisch abgehakt.</p>
     <h3 style="margin:16px 0 4px">Eigene hinzufügen</h3>
     <form data-form="habit-new">
       <div class="grid2" style="grid-template-columns:70px 1fr"><div><label>Icon</label><input name="icon" value="✅" maxlength="4"></div>
@@ -1789,6 +1871,13 @@ const actions = {
       recipe: { items: rows.map((r) => ({ name: r.food.name, grams: r.grams })), portions, cooked: cooked || null } };
     S.foods[food.id] = food; rememberFood(food); save(); toast('Rezept gespeichert 📖'); openAmount(food);
   },
+  'semen-open': () => openSemen(),
+  'semen-del': (el) => { if (!confirm('Befund löschen?')) return; S.semen = (S.semen || []).filter((e) => e.date !== el.dataset.date); save(); openSemen(); },
+  'habit-always': (el) => {
+    const h = S.habits.find((x) => x.id === el.dataset.id); if (!h) return;
+    h.always = !h.always; h.alwaysSince = h.always ? dayKey() : null; if (h.always) h.active = true;
+    save(); openHabitManager(); render(); toast(h.always ? `${h.name}: ab jetzt dauerhaft erfüllt` : 'Wieder täglich abhaken');
+  },
   'kw-off': () => { if (confirm('Kinderwunsch-Modus beenden? (Verlauf bleibt erhalten)')) { delete S.profile.kw; save(); render(); } },
   'checkin-accept': () => {
     const e = energyEstimate(); if (!e || !e.ready) return;
@@ -2037,11 +2126,21 @@ const forms = {
     textPlan = parseFoodText(fd.get('t'));
     const box = $('#tp-preview'); if (box) box.innerHTML = textPlanHtml(mode) + tpButtons(mode);
   },
+  semen(fd) {
+    const e = { date: fd.get('date') || dayKey() };
+    let any = false;
+    for (const m of SEMEN) { if (m.calc) continue; const v = num(fd.get(m.k)); if (v > 0) { e[m.k] = v; any = true; } }
+    if (!any) return toast('Bitte mindestens einen Wert eingeben');
+    const ab = num(fd.get('abst')); if (ab) e.abst = ab;
+    const note = String(fd.get('note') || '').trim(); if (note) e.note = note;
+    S.semen = (S.semen || []).filter((x) => x.date !== e.date).concat(e);
+    save(); openSemen(); toast('Befund gespeichert');
+  },
   kw(fd) {
     const start = fd.get('start') || dayKey();
     const had = !!S.profile.kw;
     S.profile.kw = { start };
-    if (!had) for (const id of ['noalcohol', 'noheat']) { const h = S.habits.find((x) => x.id === id); if (h) h.active = true; }
+    if (!had) for (const id of ['noalcohol', 'noheat', 'lowstress', 'nosmoke']) { const h = S.habits.find((x) => x.id === id); if (h) h.active = true; }
     save(); render(); toast(had ? 'Startdatum geändert' : 'Kinderwunsch-Modus aktiv 👶');
   },
   'meal-save'(fd, form) {
