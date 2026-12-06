@@ -26,7 +26,7 @@ function weekStart(k = dayKey()) { const d = keyToDate(k); const wd = (d.getDay(
 
 // ---------------------------------------------------------------- Daten
 const STORE_KEY = 'ideal-v1';
-const APP_VERSION = '2026-12-05.4';
+const APP_VERSION = '2026-12-06.1';
 const MEALS = [['breakfast', 'Frühstück'], ['lunch', 'Mittagessen'], ['dinner', 'Abendessen'], ['snack', 'Snacks']];
 const ACTIVITY = [
   [1.3, 'Wenig Bewegung – Büro, < 5.000 Schritte'],
@@ -325,6 +325,27 @@ function dayExpenditure(k) {
   let e = T.tdee;
   if (steps > 0) e += (steps - (STEP_BASE[S.profile.activity] || 6500)) * currentWeight() * 0.0005; // ~0,045 kcal/Schritt bei 90 kg
   return { kcal: Math.round(e / 10) * 10, steps };
+}
+// Etappenziele: großes Ziel in kleine Schritte (Standard 2 kg) teilen
+function milestones() {
+  const p = S.profile; if (!p || !p.goalWeight) return null;
+  const step = p.stepKg || 2;
+  const sorted = [...S.weights].sort((x, y) => x.date.localeCompare(y.date));
+  const start = sorted.length ? sorted[0].kg : p.weight;
+  const cur = currentWeight();
+  const list = []; for (let w = Math.floor((start - 0.001) / step) * step; w > p.goalWeight; w -= step) list.push(r1(w));
+  list.push(p.goalWeight);
+  const reached = list.filter((w) => cur <= w);
+  const next = list.find((w) => cur > w);
+  return { list, reached, next, left: next ? cur - next : 0, step };
+}
+function checkMilestone() {
+  const m = milestones(); if (!m || !m.reached.length) return;
+  S.msDone = S.msDone || [];
+  const fresh = m.reached.filter((w) => !S.msDone.includes(w));
+  if (!fresh.length) return;
+  S.msDone.push(...fresh); save();
+  setTimeout(() => toast(`🎉 Etappe geschafft: unter ${fmt(Math.min(...fresh), 1)} kg!`), 400);
 }
 function goalForecast() {
   const p = S.profile; if (!p || !p.goalWeight) return null;
@@ -1139,7 +1160,9 @@ const views = {
               : `<form data-form="weight" class="inline-weight"><input type="hidden" name="date" value="${k}"><input name="kg" inputmode="decimal" placeholder="kg" required aria-label="Gewicht"><button class="primary sm">OK</button></form>`}</li>
           ${fc ? `<li><span>Ziel ${fmt(fc.goal || S.profile.goalWeight, 0)} kg</span><b class="num">${fc.done ? '🎉 erreicht!' : `≈ ${fc.date.toLocaleDateString('de-AT', { month: 'long', year: 'numeric' })}`}</b></li>
             <li class="goalbar"><div class="track"><div class="fill" style="width:${Math.round(fc.pct * 100)}%;background:var(--good)"></div></div>
-              <span class="muted small">${fc.done ? '' : `noch ${fmt(fc.left, 1)} kg · ${fc.actual ? 'bei deinem aktuellen Tempo' : 'beim geplanten Tempo'}`}</span></li>` : ''}
+              <span class="muted small">${fc.done ? '' : `noch ${fmt(fc.left, 1)} kg · ${fc.actual ? 'bei deinem aktuellen Tempo' : 'beim geplanten Tempo'}`}</span></li>
+            ${(() => { const m = milestones(); return m && m.next ? `<li><span>🏁 Nächste Etappe</span><b class="num">${fmt(m.next, 1)} kg <span class="muted small">noch ${fmt(m.left, 1)} kg</span></b></li>
+              <li class="ms-dots">${m.list.map((w) => `<span class="${m.reached.includes(w) ? 'on' : ''}" title="${fmt(w, 1)} kg"></span>`).join('')}<span class="muted small">${m.reached.length}/${m.list.length}</span></li>` : ''; })()}` : ''}
         </ul>
         <p class="muted small" style="margin:4px 0 0">* geschätzt${S.profile.tdeeFactor && Math.abs(S.profile.tdeeFactor - 1) > 0.005 ? ' (aus deinem Wochen-Check-in)' : ''}${ex.steps ? ' und an deine Schritte angepasst' : ''}. Schritte kommen aus der Zwischenablage (Kurzbefehl „Ideal Schritte“, <a href="health.html">einrichten</a>).</p>
         ${isToday ? proteinHint(d, T) : ''}
@@ -1364,6 +1387,7 @@ function profileForm(p) {
     </div>
     <label>Alltagsaktivität (inkl. Training)</label><select name="activity">${opt(ACTIVITY, v.activity)}</select>
     <label>Abnehmtempo</label><select name="rate">${opt(RATES, v.rate)}</select>
+    <label>Etappen auf dem Weg zum Ziel</label><select name="stepKg">${opt([[1, 'alle 1 kg'], [2, 'alle 2 kg'], [3, 'alle 3 kg'], [5, 'alle 5 kg']], v.stepKg || 2)}</select>
     <label>Trainings pro Woche (Ziel)</label><select name="trainDays">${opt([[2, '2×'], [3, '3× (empfohlen)'], [4, '4×'], [5, '5×']], v.trainDays || 3)}</select>
     ${p ? `<details><summary>Ziele manuell überschreiben</summary><div class="grid2">
       <div><label>kcal pro Tag</label><input name="kcalOverride" inputmode="numeric" value="${p.kcalOverride || ''}" placeholder="automatisch"></div>
@@ -2258,7 +2282,7 @@ const forms = {
       sex: fd.get('sex') || 'm', age: num(fd.get('age')), height: num(fd.get('height')),
       weight: old ? old.weight : num(fd.get('weight')), goalWeight: num(fd.get('goalWeight')) || null,
       activity: num(fd.get('activity')), rate: num(fd.get('rate')), trainDays: num(fd.get('trainDays')) || 3,
-      kcalOverride: num(fd.get('kcalOverride')) || null, proteinOverride: num(fd.get('proteinOverride')) || null,
+      kcalOverride: num(fd.get('kcalOverride')) || null, proteinOverride: num(fd.get('proteinOverride')) || null, stepKg: num(fd.get('stepKg')) || 2,
     };
     if (p.age < 14 || p.age > 100 || p.height < 120 || p.height > 230 || p.weight < 35 || p.weight > 300) return toast('Bitte Alter, Größe und Gewicht prüfen');
     S.profile = p;
@@ -2270,7 +2294,7 @@ const forms = {
     if (kg < 30 || kg > 350) return toast('Bitte ein gültiges Gewicht eingeben');
     S.weights = S.weights.filter((w) => w.date !== date);
     S.weights.push({ date, kg }); S.weights.sort((a, b) => a.date.localeCompare(b.date));
-    save(); render(); toast('Gewicht gespeichert');
+    save(); render(); toast('Gewicht gespeichert'); checkMilestone();
   },
   async 'food-search'(fd, form) {
     const q = $('#food-q').value.trim(); if (!q) return;
