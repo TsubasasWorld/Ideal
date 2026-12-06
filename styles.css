@@ -371,3 +371,15 @@ button.always.on { background: var(--good); color: #fff; }
 .ms-dots { display: flex !important; align-items: center; gap: 5px; flex-wrap: wrap; border-bottom: 0 !important; padding-top: 0 !important; }
 .ms-dots span:not(.muted) { width: 12px; height: 12px; border-radius: 50%; background: var(--card-2); border: 1.5px solid var(--line); }
 .ms-dots span.on { background: var(--good); border-color: var(--good); }
+
+/* Naschen */
+.sos-btn { padding: 6px 10px; font-size: 13px; background: color-mix(in srgb, var(--bad) 20%, var(--card)); }
+ul.kv li.treat-row { border-bottom: 0; }
+.treat-check { gap: 8px; margin-top: 10px; color: var(--text); font-size: 15px; }
+.treat-check input { width: auto; }
+.sos-timer { text-align: center; background: var(--card-2); border-radius: 14px; padding: 14px; margin: 6px 0 10px; }
+.sos-timer b { display: block; font-size: 44px; font-variant-numeric: tabular-nums; }
+.sos-timer span { font-size: 13px; color: var(--muted); }
+.sos-tips { padding-left: 18px; margin: 6px 0; }
+.sos-tips li { margin: 4px 0; }
+.chips .chip.on { background: var(--accent); color: #fff; }

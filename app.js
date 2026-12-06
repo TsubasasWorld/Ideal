@@ -26,7 +26,7 @@ function weekStart(k = dayKey()) { const d = keyToDate(k); const wd = (d.getDay(
 
 // ---------------------------------------------------------------- Daten
 const STORE_KEY = 'ideal-v1';
-const APP_VERSION = '2026-12-06.2';
+const APP_VERSION = '2026-12-06.3';
 const MEALS = [['breakfast', 'Frühstück'], ['lunch', 'Mittagessen'], ['dinner', 'Abendessen'], ['snack', 'Snacks']];
 const ACTIVITY = [
   [1.3, 'Wenig Bewegung – Büro, < 5.000 Schritte'],
@@ -107,6 +107,7 @@ HABIT_PRESETS.forEach((p) => { if (!S.habits.some((h) => h.id === p.id)) S.habit
 // Einmalig: persönliche Supplement-Liste übernehmen (Verlauf der alten bleibt erhalten)
 { const st = S.habits.find((h) => h.id === 'steps'); if (st && !S.stepsOn) { st.active = true; S.stepsOn = true; } }
 if (S.profile && S.profile.kw && !S.kwV2) { for (const id of ['lowstress', 'nosmoke']) { const h = S.habits.find((x) => x.id === id); if (h) h.active = true; } S.kwV2 = true; }
+if (!S.snackV1) { const h = S.habits.find((x) => x.id === 'nosweets'); if (h && snackBudget() > 0) h.name = 'Im Nasch-Budget'; S.snackV1 = true; }
 if (!S.suppsV2) {
   const mine = ['carnitin', 'q10', 'folat', 'selen', 'd3k2', 'vitb'];
   S.habits.forEach((h) => {
@@ -908,8 +909,15 @@ function fmtDuration(ms) { const m = Math.floor(ms / 60000); return m >= 60 ? `$
 const activeHabits = () => HABIT_CATS.flatMap((c) => S.habits.filter((h) => h.active && h.cat === c));
 const activeSupps = () => S.habits.filter((h) => h.active && h.cat === 'Supplemente');
 const activeNonSupps = () => activeHabits().filter((h) => h.cat !== 'Supplemente');
+// ---- Naschen: Budget, Heißhunger-Hilfe, Auslöser
+const TREAT_RE = /fruchtgummi|gummib|goldb|haribo|schaumgummi|lakritz|marshmallow|schaumzucker|schoko|praline|mozartkugel|nougat|nutella|riegel(?!.*protein)|waffel|keks|biskuit|kuchen|torte|krapfen|strudel|golatsche|kaiserschmarrn|eis\b|speiseeis|chips|flips|salzstang|soletti|popcorn|bonbon|zuckerl|kaugummi(?!.*ohne)|smarties|m&m|snickers|mars\b|twix|kitkat|milka|manner|kinder|cola(?!.*zero|.*light)|limonade|eistee|energydrink/i;
+const isTreatFood = (f) => !!f && TREAT_RE.test(`${f.name || ''} ${f.brand || ''}`) && !/protein|zero|light|ohne zucker/i.test(f.name || '');
+function snackBudget() { return S.settings && S.settings.snackBudget !== undefined ? S.settings.snackBudget : 150; }
+function treatKcal(k) { return dayEntries(k).filter((e) => e.treat).reduce((x, e) => x + e.kcal, 0); }
+const TRIGGERS = [['stress', '😤 Stress'], ['bored', '😐 Langeweile'], ['tired', '😴 Müde'], ['hungry', '🍽 Hunger'], ['social', '👥 Gesellschaft'], ['reward', '🎁 Belohnung'], ['tv', '📺 Abend/TV'], ['habit', '🔁 Gewohnheit']];
 function habitRaw(h, k) { return (S.habitLog[k] || {})[h.id]; }
 function habitValue(h, k) {
+  if (h.id === 'nosweets' && snackBudget() > 0 && dayEntries(k).length && habitRaw(h, k) === undefined) return treatKcal(k) <= snackBudget();
   if (h.type === 'auto') {
     const d = dayTotals(k);
     if (h.auto === 'protein') return d.p;
@@ -951,6 +959,7 @@ function setHabit(h, k, v) {
   save();
 }
 function habitStatus(h, k) {
+  if (h.id === 'nosweets' && snackBudget() > 0 && habitRaw(h, k) === undefined) return `${fmt(treatKcal(k))} / ${fmt(snackBudget())} kcal Budget`;
   const v = habitValue(h, k);
   if (h.type === 'check') return v ? 'erledigt' : 'offen';
   if (h.type === 'count' || h.type === 'number') return `${fmt(v)} / ${fmt(h.goal)} ${esc(h.unit || '')}`;
@@ -1154,6 +1163,10 @@ const views = {
           <li><span>👟 Schritte</span>
             <span class="row" style="gap:6px">${ex.steps ? `<b class="num">${fmt(ex.steps)}</b>` : '<span class="muted small">noch keine</span>'}
             <button class="sm steps-btn" data-action="steps-paste">📋 ${ex.steps ? 'Aktualisieren' : 'Einsetzen'}</button></span></li>
+          ${snackBudget() > 0 || isToday ? `<li class="treat-row"><span>🍬 Naschen</span><span class="row" style="gap:6px">
+            ${snackBudget() > 0 ? `<b class="num ${treatKcal(k) > snackBudget() ? 'bad' : treatKcal(k) ? '' : 'good'}">${fmt(treatKcal(k))} / ${fmt(snackBudget())} kcal</b>` : `<b class="num">${fmt(treatKcal(k))} kcal</b>`}
+            ${isToday ? '<button class="sm sos-btn" data-action="sos">🆘 Heißhunger</button>' : ''}</span></li>
+          ${snackBudget() > 0 ? `<li class="goalbar"><div class="track"><div class="fill" style="width:${Math.min(100, (treatKcal(k) / snackBudget()) * 100)}%;background:${treatKcal(k) > snackBudget() ? 'var(--bad)' : 'var(--carbs)'}"></div></div></li>` : ''}` : ''}
           <li><span>${isToday ? 'Bilanz bisher' : 'Bilanz'}</span><b class="num ${bal < 0 ? 'good' : 'bad'}">${bal > 0 ? '+' : ''}${fmt(bal)} kcal</b></li>
           <li><span>Gewicht morgens${wc && isToday ? ` <span class="small ${rateClass(wc.perWeek)}">${wc.perWeek > 0 ? '+' : ''}${fmt(wc.perWeek, 2)} kg/Wo.</span>` : ''}</span>
             ${dayWeight ? `<b class="num">${fmt(dayWeight.kg, 1)} kg</b>`
@@ -1279,6 +1292,7 @@ const views = {
       </div>
       ${reportCard()}
       ${balanceCard()}
+      ${cravingCard()}
       ${measuresCard()}
       <div class="card">
         <div class="row between"><h2>📸 Fortschrittsfotos</h2><label class="btn sm primary">+ Foto<input type="file" accept="image/*" id="photo-input" hidden></label></div>
@@ -1329,6 +1343,13 @@ const views = {
         ${p.tdeeFactor && Math.abs(p.tdeeFactor - 1) > 0.005 ? '<button class="ghost sm" data-action="tdee-reset">Auf Formel zurücksetzen</button>' : ''}
       </div>` : ''}
       <div class="card">${profileForm(p)}</div>
+      <div class="card">
+        <h2>🍬 Naschen</h2>
+        <label>Tägliches Nasch-Budget</label>
+        <select data-bind="snack-budget">${[[0, 'aus (gar nicht naschen)'], [100, '100 kcal'], [150, '150 kcal (empfohlen)'], [200, '200 kcal'], [250, '250 kcal']].map(([v, l]) => `<option value="${v}" ${snackBudget() === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+        <label class="row" style="gap:8px;margin-top:10px"><input type="checkbox" data-bind="ask-trigger" style="width:auto" ${S.settings.askTrigger === false ? '' : 'checked'}> Nach dem Naschen nach dem Auslöser fragen</label>
+        <p class="muted small" style="margin-top:6px">Süßes wird beim Eintragen automatisch erkannt (Häkchen „🍬 Zählt als Naschen“). „Kein Naschen“ gilt als erfüllt, solange du im Budget bleibst.</p>
+      </div>
       <div class="card">
         <h2>Training</h2>
         <label>Pausenzeit zwischen Sätzen</label>
@@ -1739,6 +1760,90 @@ function sumNutrients(rows) {
   return { n, m: hasM ? m : null, grams };
 }
 
+function afterTreat(k) {
+  const t = treatKcal(k); const b = snackBudget();
+  const over = b > 0 && t > b;
+  if (S.settings && S.settings.askTrigger === false) { toast(b > 0 ? `🍬 Naschen heute: ${fmt(t)} / ${fmt(b)} kcal` : '🍬 Als Naschen gezählt'); return; }
+  openSheet(`<h2>🍬 ${b > 0 ? `${fmt(t)} / ${fmt(b)} kcal Nasch-Budget` : 'Naschen eingetragen'}</h2>
+    ${over ? `<div class="hint">Budget heute überschritten – kein Drama. Morgen ist ein neuer Tag; wichtig ist der Wochenschnitt.</div>` : b > 0 ? `<p class="small good">Noch ${fmt(b - t)} kcal im Budget – alles im Plan. 👍</p>` : ''}
+    <p class="small" style="margin-top:10px">Was war der Auslöser? <span class="muted">(hilft, dein Muster zu erkennen)</span></p>
+    <div class="chips">${TRIGGERS.map(([id, l]) => `<button class="chip" data-action="trigger" data-id="${id}" data-k="${k}" data-outcome="ate">${l}</button>`).join('')}</div>
+    <div class="btns" style="margin-top:12px"><button data-action="close-sheet">Überspringen</button></div>`);
+}
+// Heißhunger-Hilfe: 10 Minuten durchhalten, Alternativen anbieten
+let sosEnd = 0; let sosTimer = null;
+const SOS_TIPS = ['🥛 Großes Glas Wasser oder Tee trinken', '🪥 Zähne putzen – danach schmeckt Süßes kaum', '🚶 5 Minuten raus oder ein paar Stockwerke Stiegen', '🍬 Zuckerfreien Kaugummi kauen', '📵 Weg vom Ort, wo du sonst naschst (Couch, Küche)'];
+function sosAlternatives() {
+  const want = ['Proteinpudding', 'Skyr natur', 'Beeren (TK)', 'Weintrauben', 'Proteinriegel', 'Magertopfen / Magerquark', 'Apfel', 'Cola Zero'];
+  const fromRecent = S.recent.map(getFood).filter((f) => f && !isTreatFood(f) && f.n.p >= 8 && f.n.kcal <= 200).slice(0, 3);
+  const basics = want.map((n) => allFoods().find((f) => f.name === n || f.name.startsWith(n))).filter(Boolean);
+  const seen = new Set(); return [...fromRecent, ...basics].filter((f) => !seen.has(f.id) && seen.add(f.id)).slice(0, 6);
+}
+let sosList = [];
+function openSos() {
+  sosEnd = Date.now() + 10 * 60 * 1000;
+  sosList = sosAlternatives();
+  openSheet(`<h2>🆘 Heißhunger</h2>
+    <div class="sos-timer"><b id="sos-left">10:00</b><span>Heißhunger klingt meist nach 10–15 Minuten ab. Halte durch – du entscheidest danach.</span></div>
+    <ul class="small sos-tips">${SOS_TIPS.map((t) => `<li>${t}</li>`).join('')}</ul>
+    <h3 style="margin:12px 0 4px">Süß, aber eiweißreich</h3>
+    <ul class="list">${sosList.map((f, i) => `<li><div class="grow"><div class="title">${esc(f.name)}</div><div class="sub">${f.portion ? `${esc(f.portionName || 'Portion')} · ${fmt(macrosFor(f.n, f.portion).kcal)} kcal` : `${fmt(f.n.kcal)} kcal / 100 g`}</div></div>
+      <button class="sm" data-action="sos-alt" data-i="${i}">Nehmen</button></li>`).join('')}</ul>
+    <p class="small" style="margin-top:12px">Was ist gerade der Auslöser?</p>
+    <div class="chips">${TRIGGERS.map(([id, l]) => `<button class="chip" data-action="sos-trigger" data-id="${id}">${l}</button>`).join('')}</div>
+    <div class="btns" style="margin-top:14px"><button class="primary" data-action="sos-done" data-outcome="resisted">💪 Geschafft</button>
+      <button data-action="sos-done" data-outcome="ate">Ich nasche bewusst</button></div>`, () => { clearInterval(sosTimer); sosTimer = null; });
+  clearInterval(sosTimer);
+  sosTimer = setInterval(() => {
+    const el = $('#sos-left'); if (!el) { clearInterval(sosTimer); return; }
+    const left = Math.max(0, Math.round((sosEnd - Date.now()) / 1000));
+    el.textContent = left ? `${Math.floor(left / 60)}:${pad(left % 60)}` : 'Geschafft? 🎉';
+    if (!left) { clearInterval(sosTimer); beep(); }
+  }, 500);
+}
+function logCraving(outcome, trigger) {
+  S.cravings = S.cravings || [];
+  const now = new Date(); const last = S.cravings[S.cravings.length - 1];
+  // gleicher Heißhunger-Moment (innerhalb 20 Min.) → zusammenführen
+  if (last && Date.now() - last.ts < 20 * 60 * 1000 && (!last.outcome || !outcome || last.outcome === outcome)) {
+    if (outcome) last.outcome = outcome; if (trigger) last.trigger = trigger;
+  } else S.cravings.push({ ts: Date.now(), date: dayKey(now), hour: now.getHours(), outcome: outcome || null, trigger: trigger || null });
+  save();
+}
+function cravingCard() {
+  const list = (S.cravings || []).filter((c) => daysBetween(c.date, dayKey()) <= 28);
+  const treatDays = Array.from({ length: 7 }, (_, i) => addDays(dayKey(), i - 6));
+  const weekTreat = treatDays.reduce((x, k) => x + treatKcal(k), 0);
+  const b = snackBudget();
+  const inBudget = treatDays.filter((k) => dayEntries(k).length && (!b || treatKcal(k) <= b)).length;
+  const resisted = list.filter((c) => c.outcome === 'resisted').length;
+  const trig = {}; list.forEach((c) => { if (c.trigger) trig[c.trigger] = (trig[c.trigger] || 0) + 1; });
+  const tTot = Object.values(trig).reduce((x, y) => x + y, 0);
+  const slots = [['Vormittag', 5, 11], ['Mittag', 11, 15], ['Nachmittag', 15, 18], ['Abend', 18, 21], ['Spätabend', 21, 29]];
+  const bySlot = slots.map(([l, f, t]) => [l, list.filter((c) => (c.hour < 5 ? c.hour + 24 : c.hour) >= f && (c.hour < 5 ? c.hour + 24 : c.hour) < t).length]);
+  const topSlot = bySlot.reduce((x, y) => (y[1] > x[1] ? y : x), ['', 0]);
+  const topTrig = Object.entries(trig).sort((x, y) => y[1] - x[1])[0];
+  return `<div class="card"><h2>🍬 Naschen · Muster</h2>
+    <div class="stats">${stat(fmt(weekTreat), 'kcal Naschen / 7 Tage')}${stat(`${inBudget}/7`, b ? 'Tage im Budget' : 'Tage erfasst')}${stat(String(resisted), 'Heißhunger besiegt')}</div>
+    ${tTot ? `<h3 style="margin:12px 0 4px">Auslöser (4 Wochen)</h3>${Object.entries(trig).sort((x, y) => y[1] - x[1]).map(([id, n]) => {
+      const l = (TRIGGERS.find((t) => t[0] === id) || [id, id])[1];
+      return `<div class="bar mus"><div class="lbl"><span>${l}</span><span class="num muted">${Math.round((n / tTot) * 100)} %</span></div><div class="track"><div class="fill" style="width:${(n / tTot) * 100}%;background:var(--carbs)"></div></div></div>`;
+    }).join('')}` : ''}
+    ${list.length >= 5 && topTrig ? `<div class="hint">Dein Muster: meistens <b>${topSlot[0].toLowerCase()}</b>, Auslöser <b>${(TRIGGERS.find((t) => t[0] === topTrig[0]) || ['', topTrig[0]])[1].replace(/^\S+ /, '')}</b>. ${TRIGGER_TIPS[topTrig[0]] || ''}</div>`
+      : '<p class="muted small" style="margin-top:8px">Nach ein paar Einträgen (Heißhunger-Knopf oder nach dem Naschen) zeigt die App hier dein Muster.</p>'}
+  </div>`;
+}
+const TRIGGER_TIPS = {
+  stress: 'Tipp: 5 Minuten Bewegung oder Atemübung als „Ventil“ – und Süßes nicht griffbereit am Arbeitsplatz.',
+  bored: 'Tipp: Langeweile-Plan – Spaziergang, kurz jemanden anrufen, Hände beschäftigen.',
+  tired: 'Tipp: Müdigkeit macht Heißhunger – früher ins Bett bringt hier am meisten.',
+  hungry: 'Tipp: echter Hunger → mehr Eiweiß & Volumen in die Mahlzeiten davor, nicht hungern lassen.',
+  social: 'Tipp: in Gesellschaft bewusst eine Portion nehmen und genießen – Budget dafür einplanen.',
+  reward: 'Tipp: andere Belohnungen suchen (Musik, Serie, Bad) – oder die Belohnung bewusst ins Budget legen.',
+  tv: 'Tipp: abends vorab eine Portion abfüllen statt Packung auf die Couch, oder Tee/Zero-Getränk als Ritual.',
+  habit: 'Tipp: Gewohnheit unterbrechen – anderer Weg, andere Uhrzeit, Süßes nicht mehr zuhause lagern.',
+};
+
 function openAddFood(meal) {
   addMeal = meal;
   loadBls();
@@ -1823,6 +1928,7 @@ function openAmount(food, entry) {
         ${food.portion ? `<button type="button" class="chip" data-action="set-grams" data-g="${food.portion}">${esc(food.portionName || 'Portion')}${/\d\s*(g|ml)\b/i.test(food.portionName || '') ? '' : ` (${fmt(food.portion)} g)`}</button>` : ''}
         ${food.pack ? [[0.25, '¼'], [0.5, '½'], [1, '1']].map(([f, l]) => `<button type="button" class="chip" data-action="set-grams" data-g="${Math.round(food.pack * f)}">${l} Packung (${fmt(food.pack * f)} g)</button>`).join('') : ''}</div>
       <label>Mahlzeit</label><select name="meal">${MEALS.map(([id, l]) => `<option value="${id}" ${id === meal ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      <label class="row treat-check"><input type="checkbox" name="treat" ${(entry ? entry.treat : isTreatFood(food)) ? 'checked' : ''}> 🍬 Zählt als Naschen</label>
       <div class="card flat" style="margin-top:12px" id="amount-preview"></div>
       <button class="primary block">${entry ? 'Speichern' : 'Hinzufügen'}</button>
       ${entry ? `<button type="button" class="danger block" data-action="delete-entry" data-id="${entry.id}">Löschen</button>` : ''}
@@ -1851,6 +1957,7 @@ function openQuickAdd(entry) {
         <div><label>KH</label><input name="c" inputmode="decimal" value="${entry ? r1(entry.c) : ''}"></div>
         <div><label>Fett</label><input name="f" inputmode="decimal" value="${entry ? r1(entry.f) : ''}"></div></div>
       <label>Mahlzeit</label><select name="meal">${MEALS.map(([id, l]) => `<option value="${id}" ${id === (entry ? entry.meal : addMeal) ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      <label class="row treat-check"><input type="checkbox" name="treat" ${entry && entry.treat ? 'checked' : ''}> 🍬 Zählt als Naschen</label>
       <button class="primary block" style="margin-top:14px">Speichern</button>
       ${entry ? `<button type="button" class="danger block" data-action="delete-entry" data-id="${entry.id}">Löschen</button>` : ''}
     </form>`);
@@ -2016,6 +2123,15 @@ function showWorkout(id) {
 // ---------------------------------------------------------------- Aktionen
 const actions = {
   'close-sheet': () => closeSheet(),
+  'sos': () => { logCraving(null, null); openSos(); },
+  'sos-trigger': (el) => { logCraving(null, el.dataset.id); document.querySelectorAll('[data-action=sos-trigger]').forEach((b) => b.classList.toggle('on', b === el)); },
+  'sos-done': (el) => {
+    logCraving(el.dataset.outcome, null);
+    if (el.dataset.outcome === 'resisted') { closeSheet(); render(); toast('💪 Stark! Heißhunger besiegt.'); }
+    else { addMeal = 'snack'; closeSheet(); openAddFood('snack'); }
+  },
+  'sos-alt': (el) => { const f = sosList[Number(el.dataset.i)]; if (!f) return; logCraving('resisted', null); addMeal = 'snack'; openAmount(f); },
+  'trigger': (el) => { logCraving('ate', el.dataset.id); closeSheet(); toast('Notiert – danke!'); },
   'suggest': (el) => {
     document.querySelectorAll('[data-action=suggest]').forEach((b) => b.classList.toggle('on', b === el));
     const box = $('#suggest'); if (box) box.innerHTML = suggestHtml(el.dataset.place);
@@ -2053,7 +2169,7 @@ const actions = {
     const k = foodDate;
     rows.forEach((r) => {
       const m = macrosFor(r.food.n, r.grams);
-      addEntry(k, { id: uid(), foodId: r.food.id, name: r.food.name, brand: r.food.brand, n: r.food.n, portion: r.food.portion, portionName: r.food.portionName, grams: r.grams, meal: addMeal, ...m });
+      addEntry(k, { id: uid(), foodId: r.food.id, name: r.food.name, brand: r.food.brand, n: r.food.n, portion: r.food.portion, portionName: r.food.portionName, grams: r.grams, meal: addMeal, treat: isTreatFood(r.food), ...m });
       rememberFood(r.food);
     });
     save(); closeSheet(); render(); toast(`${rows.length} Lebensmittel eingetragen`);
@@ -2321,19 +2437,21 @@ const forms = {
     const grams = num(fd.get('grams')); if (!grams || !food) return;
     const m = macrosFor(food.n, grams);
     const entry = { id: form.dataset.entry || uid(), foodId: food.id, name: food.name, brand: food.brand, n: food.n,
-      portion: food.portion, portionName: food.portionName, pack: food.pack, grams, meal: fd.get('meal'), ...m };
+      portion: food.portion, portionName: food.portionName, pack: food.pack, grams, meal: fd.get('meal'), treat: !!fd.get('treat'), ...m };
     const k = form.dataset.entry ? foodDate : (foodDate);
     if (form.dataset.entry) S.diary[k] = dayEntries(k).map((x) => (x.id === entry.id ? entry : x));
     else { addEntry(k, entry); if (food.id) rememberFood(food); }
     save(); closeSheet(); render(); toast(`${fmt(m.kcal)} kcal eingetragen`);
+    if (entry.treat && !form.dataset.entry) afterTreat(k);
   },
   quick(fd, form) {
     const k = form.dataset.entry ? foodDate : (foodDate);
     const entry = { id: form.dataset.entry || uid(), name: fd.get('name') || 'Schnelleintrag', meal: fd.get('meal'),
-      kcal: num(fd.get('kcal')), p: num(fd.get('p')), c: num(fd.get('c')), f: num(fd.get('f')) };
+      kcal: num(fd.get('kcal')), p: num(fd.get('p')), c: num(fd.get('c')), f: num(fd.get('f')), treat: !!fd.get('treat') };
     if (form.dataset.entry) S.diary[k] = dayEntries(k).map((x) => (x.id === entry.id ? entry : x));
     else addEntry(k, entry);
     save(); closeSheet(); render(); toast('Eingetragen');
+    if (entry.treat && !form.dataset.entry) afterTreat(k);
   },
   'custom-food'(fd, form) {
     const code = form.dataset.code;
@@ -2458,6 +2576,8 @@ document.addEventListener('input', (e) => {
 });
 document.addEventListener('change', (e) => {
   const t = e.target;
+  if (t.dataset.bind === 'snack-budget') { S.settings.snackBudget = Number(t.value); const h = S.habits.find((x) => x.id === 'nosweets'); if (h && Number(t.value) > 0) { h.name = 'Im Nasch-Budget'; h.active = true; } else if (h) h.name = 'Kein Naschen'; save(); toast('Gespeichert'); }
+  if (t.dataset.bind === 'ask-trigger') { S.settings.askTrigger = t.checked; save(); }
   if (t.dataset.bind === 'rest') { S.settings.restSec = Number(t.value); save(); toast('Gespeichert'); }
   if (t.dataset.bind === 'habit-active') { const h = S.habits.find((x) => x.id === t.dataset.id); h.active = t.checked; save(); render(); }
   if (t.dataset.bind === 'habit-goal') { const h = S.habits.find((x) => x.id === t.dataset.id); h.goal = Math.max(1, num(t.value) || 1); save(); render(); }

@@ -43,6 +43,8 @@ Persönliche iPhone-App ohne App Store und ohne Entwickler-Lizenz:
 
 **Training-Extras** – Empfehlung passt sich pro Satz an, 🏆 Rekorde im Training, Übung tauschen (auch dauerhaft im Plan), Scheibenrechner, Aufwärmsätze, Muskelkarte (Sätze pro Muskel/Woche), Wochenbericht.
 
+**Naschen im Griff** – Nasch-Budget (Süßes wird automatisch erkannt), 🆘 Heißhunger-Knopf mit 10-Minuten-Timer und eiweißreichen Alternativen, Auslöser-Tagebuch mit Muster-Erkennung.
+
 **Verlauf** – geglätteter Gewichtstrend, Tempo-Check („zu schnell → mehr essen“), Kalorien der letzten 7 Tage, Kraftkurve pro Übung (Muskelerhalt im Blick).
 
 Alle Daten bleiben **lokal am iPhone**. Backup unter *Profil → Backup exportieren*.
