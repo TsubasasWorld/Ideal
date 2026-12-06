@@ -26,7 +26,7 @@ function weekStart(k = dayKey()) { const d = keyToDate(k); const wd = (d.getDay(
 
 // ---------------------------------------------------------------- Daten
 const STORE_KEY = 'ideal-v1';
-const APP_VERSION = '2026-12-06.1';
+const APP_VERSION = '2026-12-06.2';
 const MEALS = [['breakfast', 'Frühstück'], ['lunch', 'Mittagessen'], ['dinner', 'Abendessen'], ['snack', 'Snacks']];
 const ACTIVITY = [
   [1.3, 'Wenig Bewegung – Büro, < 5.000 Schritte'],
@@ -1811,14 +1811,16 @@ function foodList(list, title) {
     <div class="sub">${f.at ? '🇦🇹 ' : ''}${esc(f.brand || '')} · ${f.incomplete ? 'Werte beim Antippen laden' : `${fmt(f.n.kcal)} kcal · ${fmt(f.n.p, 1)} g E / 100 g`}</div></div><span class="muted">›</span></li>`).join('')}</ul>`;
 }
 
+let amountFood = null;   // das gerade geöffnete Lebensmittel (auch Online-Treffer, die noch nicht gespeichert sind)
 function openAmount(food, entry) {
+  amountFood = food;
   const grams = entry ? entry.grams : (food.portion || 100);
   const meal = entry ? entry.meal : addMeal;
   openSheet(`<h2>${esc(food.name)}</h2><p class="muted small">${esc(food.brand || '')} · pro 100 g: ${fmt(food.n.kcal)} kcal, E ${fmt(food.n.p, 1)} g, K ${fmt(food.n.c, 1)} g, F ${fmt(food.n.f, 1)} g</p>
     <form data-form="amount" data-food="${esc(food.id)}" data-entry="${entry ? entry.id : ''}">
       <label>Menge (g / ml)</label><input id="amount-g" name="grams" inputmode="decimal" value="${r1(grams)}" data-bind="amount" required>
       <div class="chips">${[50, 100, 150, 200, 250].map((g) => `<button type="button" class="chip" data-action="set-grams" data-g="${g}">${g} g</button>`).join('')}
-        ${food.portion ? `<button type="button" class="chip" data-action="set-grams" data-g="${food.portion}">${esc(food.portionName || 'Portion')} (${fmt(food.portion)} g)</button>` : ''}
+        ${food.portion ? `<button type="button" class="chip" data-action="set-grams" data-g="${food.portion}">${esc(food.portionName || 'Portion')}${/\d\s*(g|ml)\b/i.test(food.portionName || '') ? '' : ` (${fmt(food.portion)} g)`}</button>` : ''}
         ${food.pack ? [[0.25, '¼'], [0.5, '½'], [1, '1']].map(([f, l]) => `<button type="button" class="chip" data-action="set-grams" data-g="${Math.round(food.pack * f)}">${l} Packung (${fmt(food.pack * f)} g)</button>`).join('') : ''}</div>
       <label>Mahlzeit</label><select name="meal">${MEALS.map(([id, l]) => `<option value="${id}" ${id === meal ? 'selected' : ''}>${l}</option>`).join('')}</select>
       <div class="card flat" style="margin-top:12px" id="amount-preview"></div>
@@ -1829,7 +1831,7 @@ function openAmount(food, entry) {
 }
 function updateAmountPreview(food) {
   const el = $('#amount-preview'); if (!el) return;
-  food = food || getFood($('form[data-form="amount"]').dataset.food);
+  food = food || amountFood || getFood($('form[data-form="amount"]').dataset.food);
   if (!food) return;
   const m = macrosFor(food.n, num($('#amount-g').value));
   el.innerHTML = `<div class="stats">${stat(fmt(m.kcal), 'kcal')}${stat(fmt(m.p, 1) + ' g', 'Eiweiß')}${stat(`${fmt(m.c)} / ${fmt(m.f)}`, 'KH / Fett g')}</div>`;
@@ -2312,7 +2314,7 @@ const forms = {
     }
   },
   amount(fd, form) {
-    const food = getFood(form.dataset.food) || (() => {
+    const food = (amountFood && String(amountFood.id) === form.dataset.food ? amountFood : null) || getFood(form.dataset.food) || (() => {
       const e = dayEntries(foodDate).find((x) => x.id === form.dataset.entry);
       return e && { id: e.foodId, name: e.name, brand: e.brand, n: e.n, portion: e.portion, portionName: e.portionName };
     })();
