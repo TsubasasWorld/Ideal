@@ -400,3 +400,10 @@ button.on-ss { background: var(--accent); color: #fff; }
 .sets tr.drop td:first-child { color: var(--fat); font-weight: 700; }
 
 body.timer-on main { padding-bottom: 84px; }
+
+/* Favoriten & Plan */
+.chip.fav { display: inline-flex; gap: 6px; align-items: baseline; }
+.chip.fav .muted { font-size: 12px; }
+.list li.planned { opacity: .75; }
+.list li.planned .title { font-style: italic; }
+.plan-hint .sm { margin-top: 6px; }

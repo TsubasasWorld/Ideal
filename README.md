@@ -47,6 +47,8 @@ Persönliche iPhone-App ohne App Store und ohne Entwickler-Lizenz:
 
 **Training+ (nach openGym-Ideen)** – Körper-Grafik der Muskeln (Volumen / Erholung / Vernachlässigt), Zeit- und Körpergewichts-Übungen, Pause pro Übung, Supersätze, Drop-Sätze, Bildschirm bleibt im Training an, Kraft relativ zum Körpergewicht, Jahres-Übersicht, Module ein-/ausblenden.
 
+**Schneller eintragen** – Favoriten-Leiste (häufigste Lebensmittel mit deiner üblichen Menge, ein Tipp) und **Morgen vorplanen** (Einträge für morgen = Plan, am Tag mit einem Tipp bestätigen).
+
 **Verlauf** – geglätteter Gewichtstrend, Tempo-Check („zu schnell → mehr essen“), Kalorien der letzten 7 Tage, Kraftkurve pro Übung (Muskelerhalt im Blick).
 
 Alle Daten bleiben **lokal am iPhone**. Backup unter *Profil → Backup exportieren*.
@@ -73,6 +75,18 @@ Updates: Nach Änderungen in `sw.js` die `VERSION` erhöhen, App zweimal öffnen
 4. Home-Bildschirm lange drücken → **+** → Scriptable → Größe wählen → Widget antippen → Script „Motivation“
 
 Sprüche anpassen: `quotes.json` bearbeiten (gilt für App und Widget). Ohne `APP_URL` nutzt das Widget die im Script eingebettete Sammlung (124 Sprüche, Deutsch & Englisch).
+
+## Tests
+
+20 automatische Tests prüfen die Hauptabläufe (Essen, Suche, Etiketten-Parser, Favoriten, Plan für morgen, Naschen, Supplemente, Schritte, Training, Check-in, Kinderwunsch, Module, Backup) in einem simulierten iPhone:
+
+```bash
+npm install
+npx playwright install chromium
+npm test
+```
+
+Auf GitHub laufen sie bei jedem Push automatisch (Actions → Tests).
 
 ## Lokal testen
 ```bash

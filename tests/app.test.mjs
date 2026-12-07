@@ -1,0 +1,252 @@
+// Automatische Tests der wichtigsten Abläufe – Start: `npm test`
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { startServer, openApp, closeAll, baseState, ago, today } from './helpers.mjs';
+
+let srv;
+before(async () => { srv = await startServer(); });
+after(async () => { await closeAll(); srv.server.close(); });
+
+const noErrors = (page) => assert.deepEqual(page.errors, [], 'JavaScript-Fehler: ' + page.errors.join(' | '));
+const evalS = (page, fn, arg) => page.evaluate(fn, arg);
+
+// ---------------------------------------------------------------- Start & Profil
+test('Erststart: Profil anlegen, Ziele werden berechnet', async () => {
+  const p = await openApp(srv.url);
+  await p.fill('input[name=age]', '32'); await p.fill('input[name=height]', '180'); await p.fill('input[name=weight]', '92');
+  await p.click('form[data-form=profile] button.primary');
+  await p.waitForSelector('.ring');
+  const T = await evalS(p, () => targets());
+  assert.ok(T.kcal > 1800 && T.kcal < 2800, 'kcal-Ziel plausibel: ' + T.kcal);
+  assert.equal(T.protein, 184);
+  noErrors(p);
+});
+
+test('App-Version wird im Profil angezeigt', async () => {
+  const p = await openApp(srv.url, baseState());
+  await p.click('#nav [data-nav=settings]');
+  assert.match(await p.textContent('#main'), /App-Version \d{4}-\d{2}-\d{2}/);
+  noErrors(p);
+});
+
+// ---------------------------------------------------------------- Essen
+test('Lokale Suche mit österreichischen Begriffen (BLS geladen)', async () => {
+  const p = await openApp(srv.url, baseState());
+  await p.click('text=+ Essen eintragen');
+  await p.waitForFunction(() => typeof BLS !== 'undefined' && BLS && BLS.length > 7000);
+  await p.fill('#food-q', 'paradeiser'); await p.waitForTimeout(150);
+  const titles = await p.$$eval('#food-results .title', (e) => e.map((x) => x.textContent));
+  assert.ok(titles.some((t) => /Tomate/.test(t)), 'Paradeiser findet Tomate: ' + titles.slice(0, 4));
+  noErrors(p);
+});
+
+test('Lebensmittel hinzufügen, Menge ändern, Summen stimmen', async () => {
+  const p = await openApp(srv.url, baseState());
+  await p.click('text=+ Essen eintragen'); await p.fill('#food-q', 'skyr'); await p.waitForTimeout(200);
+  await p.click('#food-results li >> nth=0');
+  await p.fill('#amount-g', '300'); await p.click('text=Hinzufügen');
+  const e = await evalS(p, () => dayEntries(dayKey())[0]);
+  assert.equal(e.grams, 300); assert.ok(e.kcal > 150 && e.kcal < 250);
+  noErrors(p);
+});
+
+test('Online-Treffer (simuliert) lässt sich hinzufügen', async () => {
+  const hits = [{ code: '9999000011112', product_name: 'Testfaschiertes XY', brands: ['xx:Testhof'], serving_quantity: 200, nutriments: { 'energy-kcal_100g': 141, proteins_100g: 20, carbohydrates_100g: 0, fat_100g: 6 } }];
+  const p = await openApp(srv.url, baseState(), { offHits: hits });
+  await p.click('text=+ Essen eintragen'); await p.fill('#food-q', 'testfaschiertes xy'); await p.waitForTimeout(1800);
+  await p.click('#food-results li:has-text("Testfaschiertes")');
+  await p.fill('#amount-g', '300'); await p.click('text=Hinzufügen');
+  const e = await evalS(p, () => dayEntries(dayKey())[0]);
+  assert.equal(Math.round(e.kcal), 423);
+  noErrors(p);
+});
+
+test('Texteingabe erkennt mehrere Lebensmittel', async () => {
+  const p = await openApp(srv.url, baseState());
+  await p.click('text=+ Essen eintragen'); await p.click('[data-action=text-add]');
+  await p.fill('#sheet textarea', '2 Eier, 1 Semmel mit 20 g Butter');
+  await p.click('form[data-form=tp-parse] button'); await p.waitForTimeout(1200);
+  const names = await p.$$eval('#tp-preview li .title', (e) => e.map((x) => x.textContent));
+  assert.ok(names[0].startsWith('Ei'), names.join(','));
+  assert.equal(names.length, 3);
+  noErrors(p);
+});
+
+test('Etikett-Text wird ausgelesen (Parser)', async () => {
+  const p = await openApp(srv.url, baseState());
+  const r = await evalS(p, () => window.IdealOCR.parseNutrition('Brennwert 1046 kJ / 250 kcal\nFett 12,5 g\nKohlenhydrate 28 g\nEiweiß 6,4 g'));
+  assert.deepEqual([r.kcal, r.f, r.c, r.p], [250, 12.5, 28, 6.4]);
+  const y = await evalS(p, () => window.IdealOCR.parseNutrition('288 kcal 2,49 43,29 14,49\nKalorien Kohlenhydrate Eiweiß Fett\n240 Gramm'));
+  assert.deepEqual([y.kcal, y.f, y.c, y.p], [120, 6, 1, 18], 'Screenshot-Format mit Umrechnung auf 100 g');
+  noErrors(p);
+});
+
+test('Favoriten-Leiste: ein Tipp trägt die übliche Menge ein', async () => {
+  const diary = {};
+  for (const [i, g] of [[1, 150], [2, 170], [3, 150]]) diary[ago(i)] = [{ id: 'f' + i, foodId: 'b:Skyr natur', name: 'Skyr natur', n: { kcal: 63, p: 11, c: 4, f: 0.2 }, grams: g, meal: 'breakfast', kcal: 63 * g / 100, p: 11 * g / 100, c: 4, f: 0 }];
+  const p = await openApp(srv.url, baseState({ diary }));
+  await p.click('text=+ Essen eintragen');
+  const chip = await p.textContent('.chip.fav');
+  assert.match(chip, /Skyr natur.*150 g/);
+  await p.click('.chip.fav');
+  const e = await evalS(p, () => dayEntries(dayKey())[0]);
+  assert.equal(e.grams, 150);
+  noErrors(p);
+});
+
+test('Morgen vorplanen und am Tag bestätigen', async () => {
+  const p = await openApp(srv.url, baseState());
+  await p.click('#nav [data-nav=food]'); await p.click('[data-action=day][data-d="1"]');
+  assert.match(await p.textContent('.daynav b'), /Morgen/);
+  await p.click('[data-action=add-food][data-meal=lunch]'); await p.fill('#food-q', 'skyr'); await p.waitForTimeout(200);
+  await p.click('#food-results li >> nth=0'); await p.click('text=Hinzufügen');
+  const planned = await evalS(p, () => dayEntries(addDays(dayKey(), 1))[0].planned);
+  assert.equal(planned, true);
+  // Am nächsten Tag: Uhr vorstellen und bestätigen
+  await evalS(p, () => { const k = addDays(dayKey(), 1); S.diary[dayKey()] = S.diary[k].map((e) => ({ ...e })); delete S.diary[k]; save(); foodDate = dayKey(); view = 'today'; render(); });
+  await p.click('.plan-hint [data-action=plan-confirm]');
+  assert.equal(await evalS(p, () => dayEntries(dayKey()).some((e) => e.planned)), false);
+  noErrors(p);
+});
+
+// ---------------------------------------------------------------- Naschen
+test('Nasch-Budget: Süßes wird erkannt und gezählt, Heißhunger-Knopf läuft', async () => {
+  const p = await openApp(srv.url, baseState());
+  await p.click('text=+ Essen eintragen'); await p.fill('#food-q', 'gummibärchen'); await p.waitForTimeout(250);
+  await p.click('#food-results li >> nth=0');
+  assert.equal(await p.isChecked('input[name=treat]'), true);
+  await p.fill('#amount-g', '44'); await p.click('text=Hinzufügen');
+  await p.click('[data-action=trigger][data-id=tv]');
+  assert.ok(await evalS(p, () => treatKcal(dayKey())) > 100);
+  await p.click('[data-action=sos]');
+  await p.waitForFunction(() => /\d:\d\d/.test(document.querySelector('#sos-left')?.textContent || ''));
+  await p.click('[data-action=sos-done][data-outcome=resisted]');
+  assert.equal(await evalS(p, () => S.cravings.filter((c) => c.outcome === 'resisted').length), 1);
+  noErrors(p);
+});
+
+// ---------------------------------------------------------------- Gewohnheiten & Supplemente
+test('Supplemente abhaken, hinzufügen, entfernen; Serien zählen', async () => {
+  const p = await openApp(srv.url, baseState({ habitLog: { [ago(1)]: { selen: true }, [ago(2)]: { selen: true } } }));
+  await p.click('.supps li:has-text("Selen")');
+  assert.equal(await evalS(p, () => habitStreak(S.habits.find((h) => h.id === 'selen'))), 3);
+  await p.fill('.supp-add input[name=name]', 'Zink'); await p.click('.supp-add button');
+  assert.ok((await p.$$eval('.supps .title', (e) => e.map((x) => x.textContent))).includes('Zink'));
+  await p.click('.supps li:has-text("Zink") [data-action=supp-remove]');
+  assert.ok(!(await p.$$eval('.supps .title', (e) => e.map((x) => x.textContent))).includes('Zink'));
+  noErrors(p);
+});
+
+test('Krankheitsmodus unterbricht keine Serie', async () => {
+  const p = await openApp(srv.url, baseState({ habitLog: { [ago(3)]: { noalcohol: true }, [ago(4)]: { noalcohol: true } }, pauses: [{ from: ago(2), to: ago(1), type: 'sick' }] }));
+  assert.equal(await evalS(p, () => habitStreak(S.habits.find((h) => h.id === 'noalcohol'))), 2);
+  noErrors(p);
+});
+
+test('Schritte aus der Zwischenablage erhöhen den Verbrauch', async () => {
+  const p = await openApp(srv.url, baseState());
+  const before = await evalS(p, () => dayExpenditure(dayKey()).kcal);
+  await evalS(p, () => navigator.clipboard.writeText('11843'));
+  await p.click('.steps-btn');
+  await p.waitForFunction(() => stepsOf(dayKey()) > 0);
+  assert.equal(await evalS(p, () => stepsOf(dayKey())), 11843);
+  assert.ok(await evalS(p, () => dayExpenditure(dayKey()).kcal) > before);
+  noErrors(p);
+});
+
+// ---------------------------------------------------------------- Training
+function workoutHistory() {
+  const ex = (name, kg, r) => ({ name, sets: [0, 1, 2].map(() => ({ kg, reps: r, done: true })) });
+  return [{ id: 'w1', planId: 'p-a', name: 'A', date: ago(3), duration: 3e6, volume: 3000, exercises: [ex('Kniebeuge', 100, 7), ex('Bankdrücken', 75, 8), ex('Rudern am Kabel', 50, 9)] }];
+}
+
+test('Training: Steigerungsvorschlag, Rekord, Satz-Anpassung', async () => {
+  const p = await openApp(srv.url, baseState({ workouts: workoutHistory() }));
+  await p.click('#nav [data-nav=training]'); await p.click('[data-action=start-workout][data-id=p-a]');
+  const sug = await evalS(p, () => S.active.exercises.find((e) => e.name === 'Bankdrücken').sug);
+  assert.equal(sug.kg, 77.5, 'nach 3×8 bei 6–8 → +2,5 kg');
+  const bi = await evalS(p, () => S.active.exercises.findIndex((e) => e.name === 'Bankdrücken'));
+  await p.fill(`input[data-ex="${bi}"][data-set="0"][data-field=reps]`, '11');
+  await p.click(`button.chk[data-ex="${bi}"][data-set="0"]`);
+  assert.match(await p.textContent('#toast'), /Rekord/);
+  assert.equal(await evalS(p, (i) => S.active.exercises[i].sets[1].kg, bi), 80, 'zu leicht → nächster Satz schwerer');
+  noErrors(p);
+});
+
+test('Training: Supersatz ohne Pause, Drop-Satz, Pause pro Übung, Zeit-Übung', async () => {
+  const p = await openApp(srv.url, baseState({ workouts: workoutHistory() }));
+  await p.click('#nav [data-nav=training]'); await p.click('[data-action=start-workout][data-id=p-a]');
+  assert.equal(await evalS(p, () => restFor(S.active.exercises[0])), 150, 'Kniebeuge 2:30 Pause');
+  await p.click('[data-action=toggle-ss][data-ex="0"]');
+  await p.click('button.chk[data-ex="0"][data-set="0"]');
+  assert.equal(await p.isVisible('#timer'), false, 'nach A direkt zu B');
+  await p.click('button.chk[data-ex="1"][data-set="0"]');
+  assert.equal(await p.isVisible('#timer'), true, 'nach B Pause');
+  await p.click('[data-action=timer-stop]');
+  await p.click('[data-action=add-drop][data-ex="1"]');
+  assert.equal(await evalS(p, () => S.active.exercises[1].sets.at(-1).drop), true);
+  const plank = await evalS(p, () => exKind('Plank', '45 s'));
+  assert.equal(plank.timed, true);
+  noErrors(p);
+});
+
+test('Training abschließen: Verlauf, Muskelkarte, relative Kraft', async () => {
+  const p = await openApp(srv.url, baseState({ workouts: workoutHistory() }));
+  await p.click('#nav [data-nav=training]'); await p.click('[data-action=start-workout][data-id=p-a]');
+  await p.click('button.chk[data-ex="0"][data-set="0"]'); await p.click('[data-action=timer-stop]');
+  await p.click('[data-action=finish-workout]');
+  assert.equal(await evalS(p, () => S.workouts.length), 2);
+  await p.waitForSelector('svg.body path');
+  assert.ok(await p.$$eval('svg.body path', (e) => e.length) > 100, 'Körper-Grafik geladen');
+  await p.click('#nav [data-nav=progress]');
+  assert.match(await p.textContent('#main'), /× KG/);
+  noErrors(p);
+});
+
+// ---------------------------------------------------------------- Check-in, Kinderwunsch, Module
+test('Wochen-Check-in schätzt den echten Verbrauch', async () => {
+  const weights = []; const diary = {};
+  for (let i = 24; i >= 1; i--) {
+    weights.push({ date: ago(i), kg: +(92 - (24 - i) * (0.6 / 7) + Math.sin(i) * 0.3).toFixed(1) });
+    diary[ago(i)] = [{ id: 'x' + i, name: 'Tag', meal: 'lunch', kcal: 2150, p: 170, c: 200, f: 70 }];
+  }
+  const p = await openApp(srv.url, baseState({ weights, diary }));
+  const e = await evalS(p, () => energyEstimate());
+  assert.equal(e.ready, true);
+  assert.ok(Math.abs(e.est - 2810) < 120, 'Schätzung nahe 2.810 kcal: ' + Math.round(e.est));
+  assert.ok(await p.$('.checkin'));
+  noErrors(p);
+});
+
+test('Kinderwunsch: Score, Phase und Spermiogramm', async () => {
+  const p = await openApp(srv.url, baseState({ profile: { ...baseState().profile, kw: { start: ago(30) } } }));
+  assert.match(await p.textContent('.card:has(.mini-ring)'), /Tag 31 von 74/);
+  await p.click('[data-action=semen-open]');
+  await p.fill('form[data-form=semen] input[name=conc]', '21'); await p.fill('form[data-form=semen] input[name=vol]', '2.8');
+  await p.click('form[data-form=semen] button.primary');
+  assert.match(await p.textContent('#sheet'), /Gesamtzahl.*59 Mio/s);
+  noErrors(p);
+});
+
+test('Module ausblenden', async () => {
+  const p = await openApp(srv.url, baseState());
+  assert.ok(await p.$('.card.quote'));
+  await p.click('#nav [data-nav=settings]'); await p.click('label.switch:has(input[data-id=quote])');
+  await p.click('#nav [data-nav=today]');
+  assert.equal(await p.$('.card.quote'), null);
+  noErrors(p);
+});
+
+test('Backup: Export-Inhalt lässt sich wieder laden', async () => {
+  const p = await openApp(srv.url, baseState({ diary: { [today()]: [{ id: 'a', name: 'Test', meal: 'lunch', kcal: 500, p: 30, c: 50, f: 10 }] } }));
+  const json = await evalS(p, () => JSON.stringify(S));
+  await evalS(p, () => { localStorage.clear(); });
+  await p.reload(); await p.waitForSelector('#main h1');
+  await p.setInputFiles('#import-file', { name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(json) }).catch(async () => {
+    await p.click('#nav [data-nav=settings]');
+    await p.setInputFiles('#import-file', { name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(json) });
+  });
+  await p.waitForFunction(() => S.diary && Object.keys(S.diary).length > 0);
+  assert.equal(await evalS(p, () => dayEntries(dayKey())[0].name), 'Test');
+  noErrors(p);
+});

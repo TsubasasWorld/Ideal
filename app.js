@@ -19,6 +19,7 @@ function fmtDay(k) {
   const t = dayKey();
   if (k === t) return 'Heute';
   if (k === addDays(t, -1)) return 'Gestern';
+  if (k === addDays(t, 1)) return 'Morgen';
   return keyToDate(k).toLocaleDateString('de-AT', { weekday: 'short', day: 'numeric', month: 'short' });
 }
 const fmtShort = (k) => keyToDate(k).toLocaleDateString('de-AT', { day: 'numeric', month: 'numeric' });
@@ -26,7 +27,7 @@ function weekStart(k = dayKey()) { const d = keyToDate(k); const wd = (d.getDay(
 
 // ---------------------------------------------------------------- Daten
 const STORE_KEY = 'ideal-v1';
-const APP_VERSION = '2026-12-07.1';
+const APP_VERSION = '2026-12-07.2';
 const MEALS = [['breakfast', 'Frühstück'], ['lunch', 'Mittagessen'], ['dinner', 'Abendessen'], ['snack', 'Snacks']];
 const ACTIVITY = [
   [1.3, 'Wenig Bewegung – Büro, < 5.000 Schritte'],
@@ -191,7 +192,7 @@ function energyEstimate(days = 21) {
   const intakes = [];
   for (let i = 0; i < days; i++) {
     const k = addDays(start, i); const t = dayTotals(k);
-    if (dayEntries(k).length && t.kcal >= 800) intakes.push(t.kcal);   // nur vollständig erfasste Tage
+    if (dayEntries(k).length && !plannedOf(k).length && t.kcal >= 800) intakes.push(t.kcal);   // nur vollständig erfasste, bestätigte Tage
   }
   // Gewichtsveränderung per Ausgleichsgerade durch alle Wiegungen im Zeitraum (robust, ohne Trend-Verzögerung)
   const ws = S.weights.filter((w) => w.date >= start && w.date <= dayKey());
@@ -1252,7 +1253,10 @@ const views = {
       ${mod('kw') ? kwCard() : ''}` : ''}
       <div class="card">
         <div class="daynav"><button data-action="day" data-d="-1" aria-label="Vortag">‹</button><b>${fmtDay(k)}</b>
-          <button data-action="day" data-d="1" ${isToday ? 'disabled' : ''} aria-label="Nächster Tag">›</button></div>
+          <button data-action="day" data-d="1" ${k > dayKey() ? 'disabled' : ''} aria-label="Nächster Tag">›</button></div>
+        ${k > dayKey() ? `<div class="hint" style="margin:0 0 10px">📝 <b>Plan für ${fmtDay(k).toLowerCase()}</b>: Was du jetzt einträgst, ist dein Plan. So siehst du vorab, wie viel Platz bleibt – auch fürs Nasch-Budget.</div>` : ''}
+        ${k <= dayKey() && plannedOf(k).length ? `<div class="hint plan-hint" style="margin:0 0 10px">🕒 ${plannedOf(k).length} geplante Einträge (${fmt(plannedOf(k).reduce((x, e) => x + e.kcal, 0))} kcal) – gegessen wie geplant?
+          <button class="sm" data-action="plan-confirm">Alle bestätigen ✓</button> <button class="sm ghost" data-nav="food">einzeln</button></div>` : ''}
         <div class="ring-wrap">${ring(d.kcal, T.kcal)}
           <div class="grow">
             ${bar('Eiweiß', d.p, T.protein, 'var(--protein)')}
@@ -1315,7 +1319,8 @@ const views = {
     const T = targets(); const d = dayTotals(foodDate); const entries = dayEntries(foodDate);
     return `<h1>Essen</h1>
       <div class="daynav"><button data-action="day" data-d="-1">‹</button><b>${fmtDay(foodDate)}</b>
-        <button data-action="day" data-d="1" ${foodDate >= dayKey() ? 'disabled' : ''}>›</button></div>
+        <button data-action="day" data-d="1" ${foodDate > dayKey() ? 'disabled' : ''}>›</button></div>
+      ${foodDate > dayKey() ? '<div class="hint" style="margin:-4px 0 12px">📝 <b>Plan für morgen</b> – trag ein, was du morgen essen willst. Morgen bestätigst du mit einem Tipp.</div>' : ''}
       <div class="card">
         <div class="stats">${stat(fmt(d.kcal), `von ${fmt(T.kcal)} kcal`)}${stat(fmt(d.p) + ' g', `von ${T.protein} g Eiweiß`)}${stat(fmt(T.kcal - d.kcal), 'kcal übrig')}</div>
       </div>
@@ -1326,14 +1331,15 @@ const views = {
           <div class="row between"><h2 style="margin:0">${label}</h2>
             <div class="row"><span class="muted small num">${fmt(sum)} kcal</span>
             <button class="ghost" data-action="add-food" data-meal="${id}" aria-label="${label} hinzufügen">＋</button></div></div>
-          ${es.length ? `<ul class="list">${es.map((e) => `<li class="tap" data-action="edit-entry" data-id="${e.id}">
-              <div class="grow"><div class="title">${esc(e.name)}</div>
-              <div class="sub">${e.grams ? fmt(e.grams) + ' g · ' : ''}E ${fmt(e.p)} · K ${fmt(e.c)} · F ${fmt(e.f)}</div></div>
-              <span class="num">${fmt(e.kcal)}</span></li>`).join('')}</ul>
+          ${es.length ? `<ul class="list">${es.map((e) => `<li class="tap ${e.planned ? 'planned' : ''}" data-action="edit-entry" data-id="${e.id}">
+              <div class="grow"><div class="title">${e.planned ? '🕒 ' : ''}${e.treat ? '🍬 ' : ''}${esc(e.name)}</div>
+              <div class="sub">${e.planned ? 'geplant · ' : ''}${e.grams ? fmt(e.grams) + ' g · ' : ''}E ${fmt(e.p)} · K ${fmt(e.c)} · F ${fmt(e.f)}</div></div>
+              <span class="num">${fmt(e.kcal)}</span>
+              ${e.planned && foodDate <= dayKey() ? `<button class="sm" data-action="plan-confirm" data-id="${e.id}" aria-label="Gegessen">✓</button><button class="ghost sm" data-action="plan-drop" data-id="${e.id}" aria-label="Nicht gegessen">✕</button>` : ''}</li>`).join('')}</ul>
             <button class="ghost sm" data-action="meal-save" data-meal="${id}">⭐ Als Mahlzeit speichern</button>` : ''}
         </div>`;
       }).join('')}
-      <button class="block" data-action="copy-day">Gestern übernehmen</button>
+      <button class="block" data-action="copy-day">${foodDate > dayKey() ? 'Heute als Plan übernehmen' : 'Gestern übernehmen'}</button>
       <div style="height:12px"></div>
       ${mod('micro') ? microCard(foodDate) : ''}`;
   },
@@ -1772,6 +1778,39 @@ let addMeal = 'breakfast';
 let searchResults = [];
 
 function mealTotals(m) { return m.items.reduce((t, i) => ({ kcal: t.kcal + i.kcal, p: t.p + i.p }), { kcal: 0, p: 0 }); }
+// Favoriten: häufigste Lebensmittel der letzten 30 Tage mit deiner üblichen Menge
+let favList = [];
+function favorites() {
+  const counts = {};
+  for (let i = 0; i < 30; i++) {
+    const k = addDays(dayKey(), -i);
+    for (const e of dayEntries(k)) {
+      if (!e.foodId || !e.grams) continue;
+      const c = counts[e.foodId] || (counts[e.foodId] = { n: 0, grams: [], e });
+      c.n++; c.grams.push(e.grams);
+    }
+  }
+  return Object.values(counts).filter((c) => c.n >= 2).sort((x, y) => y.n - x.n).slice(0, 8).map((c) => {
+    const g = c.grams.sort((x, y) => x - y)[Math.floor(c.grams.length / 2)];   // Median-Menge
+    const food = getFood(c.e.foodId) || { id: c.e.foodId, name: c.e.name, brand: c.e.brand, n: c.e.n, portion: c.e.portion, portionName: c.e.portionName };
+    return { food, grams: g, n: c.n, treat: !!c.e.treat };
+  });
+}
+function favoritesHtml() {
+  favList = favorites();
+  if (!favList.length) return '';
+  return `<div class="favs"><p class="muted small" style="margin:12px 0 6px">⚡ Mit einem Tipp – deine Häufigsten</p><div class="chips">${favList.map((f, i) =>
+    `<button class="chip fav" data-action="fav-add" data-i="${i}">${esc(f.food.name.length > 22 ? f.food.name.slice(0, 21) + '…' : f.food.name)} <span class="muted">${fmt(f.grams)} g</span></button>`).join('')}</div></div>`;
+}
+function addFavorite(i) {
+  const f = favList[i]; if (!f) return;
+  const m = macrosFor(f.food.n, f.grams);
+  const entry = { id: uid(), foodId: f.food.id, name: f.food.name, brand: f.food.brand, n: f.food.n, portion: f.food.portion, portionName: f.food.portionName,
+    grams: f.grams, meal: addMeal, treat: f.treat || isTreatFood(f.food), ...m };
+  addEntry(foodDate, entry); rememberFood(f.food);
+  save(); closeSheet(); render(); toast(`${f.food.name} · ${fmt(f.grams)} g · ${fmt(m.kcal)} kcal`);
+  if (entry.treat) afterTreat(foodDate);
+}
 function savedMealsHtml() {
   if (!S.meals.length) return '';
   return `<div id="saved-meals"><p class="muted small" style="margin:12px 0 0">⭐ Gespeicherte Mahlzeiten</p><ul class="list">${S.meals.map((m) => {
@@ -1972,6 +2011,7 @@ function openAddFood(meal) {
       <button class="sm" data-action="text-add">✍️ Text</button>
       <button class="sm" data-action="recipe">📖 Rezept</button>
     </div>
+    ${favoritesHtml()}
     ${savedMealsHtml()}
     <div id="food-results" style="margin-top:8px">${foodList(localMatches(''), 'Zuletzt & Favoriten')}</div>`);
   setTimeout(() => $('#food-q')?.focus(), 50);
@@ -2059,8 +2099,10 @@ function updateAmountPreview(food) {
 
 function addEntry(k, entry) {
   if (!S.diary[k]) S.diary[k] = [];
+  if (k > dayKey()) entry.planned = true; else delete entry.planned;   // Einträge für morgen = Plan
   S.diary[k].push(entry);
 }
+const plannedOf = (k) => dayEntries(k).filter((e) => e.planned);
 
 function openQuickAdd(entry) {
   openSheet(`<h2>${entry ? 'Eintrag bearbeiten' : 'Schnell eintragen'}</h2>
@@ -2348,7 +2390,14 @@ const actions = {
     await PhotoDB.del(el.dataset.id); closeSheet(); fillPhotos();
   },
   'add-food': (el) => openAddFood(el.dataset.meal),
-  'day': (el) => { const n = addDays(foodDate, Number(el.dataset.d)); if (n <= dayKey()) { foodDate = n; render(); } },
+  'day': (el) => { const n = addDays(foodDate, Number(el.dataset.d)); if (n <= addDays(dayKey(), 1)) { foodDate = n; render(); } },
+  'plan-confirm': (el) => {
+    const k = foodDate; const ids = el.dataset.id ? [el.dataset.id] : plannedOf(k).map((e) => e.id);
+    dayEntries(k).forEach((e) => { if (ids.includes(e.id)) delete e.planned; });
+    save(); render(); toast(ids.length > 1 ? `${ids.length} geplante Einträge bestätigt ✓` : 'Als gegessen bestätigt ✓');
+  },
+  'plan-drop': (el) => { S.diary[foodDate] = dayEntries(foodDate).filter((e) => e.id !== el.dataset.id); save(); render(); toast('Aus dem Plan entfernt'); },
+  'fav-add': (el) => addFavorite(Number(el.dataset.i)),
   'pick-food': async (el) => {
     const f = searchResults[Number(el.dataset.i)]; if (!f) return;
     if (!f.incomplete) return openAmount(f);
@@ -2569,7 +2618,7 @@ const forms = {
     const entry = { id: form.dataset.entry || uid(), foodId: food.id, name: food.name, brand: food.brand, n: food.n,
       portion: food.portion, portionName: food.portionName, pack: food.pack, grams, meal: fd.get('meal'), treat: !!fd.get('treat'), ...m };
     const k = form.dataset.entry ? foodDate : (foodDate);
-    if (form.dataset.entry) S.diary[k] = dayEntries(k).map((x) => (x.id === entry.id ? entry : x));
+    if (form.dataset.entry) { const old = dayEntries(k).find((x) => x.id === entry.id); if (old && old.planned) entry.planned = true; S.diary[k] = dayEntries(k).map((x) => (x.id === entry.id ? entry : x)); }
     else { addEntry(k, entry); if (food.id) rememberFood(food); }
     save(); closeSheet(); render(); toast(`${fmt(m.kcal)} kcal eingetragen`);
     if (entry.treat && !form.dataset.entry) afterTreat(k);
@@ -2578,7 +2627,7 @@ const forms = {
     const k = form.dataset.entry ? foodDate : (foodDate);
     const entry = { id: form.dataset.entry || uid(), name: fd.get('name') || 'Schnelleintrag', meal: fd.get('meal'),
       kcal: num(fd.get('kcal')), p: num(fd.get('p')), c: num(fd.get('c')), f: num(fd.get('f')), treat: !!fd.get('treat') };
-    if (form.dataset.entry) S.diary[k] = dayEntries(k).map((x) => (x.id === entry.id ? entry : x));
+    if (form.dataset.entry) { const old = dayEntries(k).find((x) => x.id === entry.id); if (old && old.planned) entry.planned = true; S.diary[k] = dayEntries(k).map((x) => (x.id === entry.id ? entry : x)); }
     else addEntry(k, entry);
     save(); closeSheet(); render(); toast('Eingetragen');
     if (entry.treat && !form.dataset.entry) afterTreat(k);
