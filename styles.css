@@ -407,3 +407,10 @@ body.timer-on main { padding-bottom: 84px; }
 .list li.planned { opacity: .75; }
 .list li.planned .title { font-style: italic; }
 .plan-hint .sm { margin-top: 6px; }
+
+/* Mahlzeiten-Empfehlung */
+.mr-types, .mr-styles { margin-top: 8px; }
+.mr-styles .chip { font-size: 13px; padding: 5px 10px; }
+.mr-card { background: var(--card-2); border-radius: 12px; padding: 12px; margin: 8px 0; }
+.mr-items { list-style: none; padding: 0; margin: 0; font-size: 14px; }
+.mr-items li { display: flex; justify-content: space-between; padding: 2px 0; }

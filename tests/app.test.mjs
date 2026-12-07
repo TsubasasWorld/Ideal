@@ -250,3 +250,26 @@ test('Backup: Export-Inhalt lässt sich wieder laden', async () => {
   assert.equal(await evalS(p, () => dayEntries(dayKey())[0].name), 'Test');
   noErrors(p);
 });
+
+// ---------------------------------------------------------------- Mahlzeiten-Empfehlung
+test('Mahlzeiten-Empfehlung: Typ & Stil, skaliert, eintragen und für morgen planen', async () => {
+  const p = await openApp(srv.url, baseState());
+  await p.waitForSelector('.mr-card');
+  await p.click('[data-action=mr-type][data-v=lunch]');
+  await p.click('[data-action=mr-style][data-v=at]');
+  const names = await p.$$eval('.mr-card > .row > b', (e) => e.map((x) => x.textContent));
+  assert.equal(names.length, 3);
+  const tplOk = await p.evaluate((ns) => ns.every((n) => MEAL_TEMPLATES.find((t) => t.name === n).styles.includes('at')), names);
+  assert.ok(tplOk, 'nur österreichische Vorlagen: ' + names);
+  const target = await p.evaluate(() => mealSlotTarget('lunch', targets().kcal));
+  const kcal = await p.evaluate(() => mrList[0].kcal);
+  assert.ok(Math.abs(kcal - target) / target < 0.25, `auf Ziel skaliert: ${Math.round(kcal)} vs ${Math.round(target)}`);
+  await p.click('[data-action=mr-add][data-i="0"]');
+  assert.ok(await p.evaluate(() => dayEntries(dayKey()).filter((e) => e.meal === 'lunch').length) >= 3);
+  await p.click('[data-action=mr-plan][data-i="1"]');
+  assert.ok(await p.evaluate(() => dayEntries(addDays(dayKey(), 1)).every((e) => e.planned)));
+  const before = await p.evaluate(() => mrList.map((m) => m.tpl.name).join());
+  await p.click('[data-action=mr-style][data-v=all]'); await p.click('[data-action=mr-more]');
+  assert.ok(await p.$$eval('.mr-card', (e) => e.length) === 3);
+  noErrors(p);
+});

@@ -27,7 +27,7 @@ function weekStart(k = dayKey()) { const d = keyToDate(k); const wd = (d.getDay(
 
 // ---------------------------------------------------------------- Daten
 const STORE_KEY = 'ideal-v1';
-const APP_VERSION = '2026-12-07.2';
+const APP_VERSION = '2026-12-07.3';
 const MEALS = [['breakfast', 'Frühstück'], ['lunch', 'Mittagessen'], ['dinner', 'Abendessen'], ['snack', 'Snacks']];
 const ACTIVITY = [
   [1.3, 'Wenig Bewegung – Büro, < 5.000 Schritte'],
@@ -398,12 +398,78 @@ function suggestHome(kLeft, pLeft) {
   out.sort((x, y) => y.score - x.score);
   const seen = new Set(); return out.filter((x) => { const key = x.name.split(/[ (]/)[0]; if (seen.has(key)) return false; seen.add(key); return true; }).slice(0, 5);
 }
+// ---- Mahlzeiten-Empfehlung: Vorlagen aus meals.js, skaliert auf deine restlichen kcal
+const MEAL_SHARE = { breakfast: 0.25, lunch: 0.35, dinner: 0.3, snack: 0.1 };
+const MR_STYLES = [['all', 'Alle'], ['quick', '⚡ Schnell'], ['warm', '🔥 Warm'], ['prep', '📦 Meal-Prep'], ['veggie', '🥦 Vegetarisch'], ['at', '🇦🇹 Österreichisch'], ['sweet', '🍓 Süß']];
+let mrType = null; let mrStyle = 'all'; let mrSeed = 0; let mrList = [];
+let suggestPlace = 'home';
+function mealSlotTarget(type, kLeft) {
+  const T = targets(); const share = T.kcal * MEAL_SHARE[type];
+  const h = new Date().getHours();
+  // Nur wenn es wirklich die letzte Mahlzeit ist (abends), darf sie den Tagesrest nutzen – gedeckelt
+  const lastOfDay = (type === 'dinner' && h >= 16) || (type === 'snack' && h >= 20);
+  const t = lastOfDay ? kLeft - (type === 'dinner' ? T.kcal * 0.05 : 0) : Math.min(share, kLeft);
+  return Math.max(150, Math.min(t, share * 1.4, kLeft));
+}
+function buildMeal(tpl, target) {
+  const items = tpl.items.map(([name, g]) => ({ food: allFoods().find((f) => f.name === name), g })).filter((x) => x.food);
+  const kcal0 = items.reduce((x, i) => x + (i.food.n.kcal * i.g) / 100, 0) || 1;
+  const fct = Math.min(1.5, Math.max(0.6, target / kcal0));
+  const rows = items.map(({ food, g }) => {
+    let grams = g * fct;
+    if (food.portion && g % food.portion === 0) grams = Math.max(1, Math.round(grams / food.portion)) * food.portion;   // ganze Eier, Bananen …
+    else grams = Math.max(5, Math.round(grams / 5) * 5);
+    return { food, grams, m: macrosFor(food.n, grams) };
+  });
+  const tot = rows.reduce((t, r) => ({ kcal: t.kcal + r.m.kcal, p: t.p + r.m.p }), { kcal: 0, p: 0 });
+  return { tpl, rows, ...tot };
+}
+// einfacher, wiederholbarer Zufall pro Durchlauf („Andere Vorschläge“)
+function jitter(s) { const x = Math.sin(s * 9301 + 49297) * 233280; return x - Math.floor(x); }
+function mealRecHtml(kLeft, pLeft) {
+  const type = mrType || mealNow();
+  const target = mealSlotTarget(type, kLeft);
+  const recent = new Set(S.recent);
+  const tpls = (window.MEAL_TEMPLATES || []).filter((t) => t.types.includes(type) && (mrStyle === 'all' || t.styles.includes(mrStyle)));
+  const scored = tpls.map((t, i) => {
+    const m = buildMeal(t, target);
+    const fits = m.kcal <= kLeft + 60;
+    const own = m.rows.filter((r) => recent.has(r.food.id)).length;
+    const score = (m.p / Math.max(m.kcal, 1)) * 100 + own * 0.4 + (fits ? 0 : -5) + Math.min(m.p, pLeft) / 50 + jitter(mrSeed * 31 + i) * 1.6;
+    return { ...m, score, fits };
+  }).sort((x, y) => y.score - x.score);
+  mrList = scored.slice(0, 3);
+  const typeLabel = { breakfast: 'Frühstück', lunch: 'Mittag', dinner: 'Abend', snack: 'Snack' };
+  return `<div class="chips mr-types">${Object.entries(typeLabel).map(([id, l]) => `<button class="chip ${type === id ? 'on' : ''}" data-action="mr-type" data-v="${id}">${l}</button>`).join('')}</div>
+    <div class="chips mr-styles">${MR_STYLES.map(([id, l]) => `<button class="chip ${mrStyle === id ? 'on' : ''}" data-action="mr-style" data-v="${id}">${l}</button>`).join('')}</div>
+    <p class="small" style="margin:10px 0 6px">Für dein <b>${typeLabel[type]}</b>: ca. <b>${fmt(target)} kcal</b>${pLeft > 5 ? ` · heute noch <b>${fmt(pLeft)} g Eiweiß</b> offen` : ''}</p>
+    ${mrList.length ? mrList.map((m, i) => `<div class="mr-card">
+      <div class="row between"><b>${esc(m.tpl.name)}</b><span class="muted small">⏱ ${m.tpl.min} Min</span></div>
+      <div class="small muted" style="margin:2px 0 6px">${fmt(m.kcal)} kcal · <b class="good">${fmt(m.p)} g Eiweiß</b>${m.fits ? '' : ' · <span class="warn">etwas über deinem Rest</span>'}</div>
+      <ul class="mr-items">${m.rows.map((r) => `<li><span>${esc(r.food.name.replace(/ \((roh oder gekocht|roh|gekocht)\)/, ''))}</span><span class="num muted">${fmt(r.grams)} g</span></li>`).join('')}</ul>
+      ${m.tpl.tip ? `<p class="small muted" style="margin:4px 0 0">💡 ${esc(m.tpl.tip)}</p>` : ''}
+      <div class="btns" style="margin-top:8px"><button class="sm primary" data-action="mr-add" data-i="${i}">Eintragen</button>
+        <button class="sm" data-action="mr-plan" data-i="${i}">📝 Für morgen</button></div>
+    </div>`).join('') + '<button class="block sm" data-action="mr-more">🔄 Andere Vorschläge</button>'
+      : '<div class="empty small">Für diese Kombination gibt es noch keine Vorlage – probier einen anderen Stil.</div>'}`;
+}
+function addMealRec(i, k, mealType) {
+  const m = mrList[i]; if (!m) return;
+  m.rows.forEach((r) => {
+    addEntry(k, { id: uid(), foodId: r.food.id, name: r.food.name, brand: r.food.brand, n: r.food.n, portion: r.food.portion, portionName: r.food.portionName,
+      grams: r.grams, meal: mealType, treat: isTreatFood(r.food), ...r.m });
+    rememberFood(r.food);
+  });
+  save();
+}
+
 function suggestHtml(place) {
   const T = targets(); const d = dayTotals(foodDate);
   const kLeft = Math.round(T.kcal - d.kcal); const pLeft = Math.max(0, Math.round(T.protein - d.p));
   if (kLeft < 80) return `<div class="hint">Für heute bist du am Ziel. Wenn der Hunger kommt: Gurke, Paradeiser, Suppe ohne Einlage, Tee oder ein großes Glas Wasser 💧 – fast 0 kcal.</div>`;
   const head = `<p class="small" style="margin:10px 0 4px">Noch <b>${fmt(kLeft)} kcal</b> frei${pLeft > 5 ? ` · <b>${fmt(pLeft)} g Eiweiß</b> offen – such dir was Eiweißreiches aus` : ''}:</p>`;
-  if (place === 'home') {
+  if (place === 'home') return mealRecHtml(kLeft, pLeft);
+  if (place === 'single') {
     suggestPlan = suggestHome(kLeft, pLeft);
     if (!suggestPlan.length) return head + '<div class="empty small">Trage ein paar Lebensmittel ein oder speichere Mahlzeiten – dann kommen hier passende Vorschläge.</div>';
   } else {
@@ -1289,8 +1355,8 @@ const views = {
       </div>
       ${isToday && mod('suggest') ? `<div class="card">
         <h2>🍽 Was soll ich essen?</h2>
-        <div class="chips">${[['home', '🏠 Zuhause'], ...Object.entries(PLACE_TIPS).filter(([, v]) => v).map(([id, v]) => [id, v.label])].map(([id, l]) => `<button class="chip" data-action="suggest" data-place="${id}">${l}</button>`).join('')}</div>
-        <div id="suggest"></div>
+        <div class="chips">${[['home', '🍳 Mahlzeit'], ['single', '🥄 Einzeln'], ...Object.entries(PLACE_TIPS).filter(([, v]) => v).map(([id, v]) => [id, v.label])].map(([id, l]) => `<button class="chip ${suggestPlace === id ? 'on' : ''}" data-action="suggest" data-place="${id}">${l}</button>`).join('')}</div>
+        <div id="suggest">${suggestHtml(suggestPlace)}</div>
       </div>` : ''}
       ${mod('supps') ? `<div class="card">
         <div class="row between"><h2>💊 Supplemente</h2>
@@ -2290,8 +2356,20 @@ const actions = {
   'sos-alt': (el) => { const f = sosList[Number(el.dataset.i)]; if (!f) return; logCraving('resisted', null); addMeal = 'snack'; openAmount(f); },
   'trigger': (el) => { logCraving('ate', el.dataset.id); closeSheet(); toast('Notiert – danke!'); },
   'suggest': (el) => {
+    suggestPlace = el.dataset.place;
     document.querySelectorAll('[data-action=suggest]').forEach((b) => b.classList.toggle('on', b === el));
     const box = $('#suggest'); if (box) box.innerHTML = suggestHtml(el.dataset.place);
+  },
+  'mr-type': (el) => { mrType = el.dataset.v; mrSeed = 0; const box = $('#suggest'); if (box) box.innerHTML = suggestHtml('home'); },
+  'mr-style': (el) => { mrStyle = el.dataset.v; mrSeed = 0; const box = $('#suggest'); if (box) box.innerHTML = suggestHtml('home'); },
+  'mr-more': () => { mrSeed++; const box = $('#suggest'); if (box) box.innerHTML = suggestHtml('home'); },
+  'mr-add': (el) => {
+    const m = mrList[Number(el.dataset.i)]; if (!m) return;
+    addMealRec(Number(el.dataset.i), foodDate, mrType || mealNow()); render(); toast(`${m.tpl.name} eingetragen · ${fmt(m.kcal)} kcal`);
+  },
+  'mr-plan': (el) => {
+    const m = mrList[Number(el.dataset.i)]; if (!m) return;
+    addMealRec(Number(el.dataset.i), addDays(dayKey(), 1), mrType || mealNow()); render(); toast(`📝 Für morgen geplant: ${m.tpl.name}`);
   },
   'suggest-add': (el) => {
     const s = suggestPlan[Number(el.dataset.i)]; if (!s) return;
