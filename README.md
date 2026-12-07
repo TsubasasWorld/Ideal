@@ -51,6 +51,8 @@ Persönliche iPhone-App ohne App Store und ohne Entwickler-Lizenz:
 
 **Mahlzeiten-Empfehlung** – 51 Vorlagen (`meals.js`, davon 14 „❤️ Für dich“ nach deinem Geschmack) nach Mahlzeit (Frühstück/Mittag/Abend/Snack) und Stil (schnell, warm, Meal-Prep, vegetarisch, österreichisch, süß), Mengen automatisch auf deine restlichen kcal skaliert; eintragen oder für morgen planen. **⭐ Meine**: Kombinationen, die du im letzten Jahr mindestens 3× gegessen hast (z. B. aus dem Yazio-Import), kommen zuerst – sortiert nach Häufigkeit.
 
+**Meal-Prep-Woche & Einkaufsliste** – pro Mahlzeit ein Gericht für 3/5/7 Tage (eigene ⭐ oder ❤️-Vorlagen), Mengen passend zum Ziel, als Plan eingetragen; Kochanleitung mit Gesamtmengen und Haltbarkeits-Tipp; Einkaufsliste nach Supermarkt-Bereichen zum Abhaken und Teilen.
+
 **Deine Muster** – Auswertung des Verlaufs (30 Tage bis alles): Kalorien nach Wochentag, Wochenend-Effekt, größte Kalorienquellen, wie oft das Eiweißziel erreicht wurde, an wie vielen Tagen Gemüse dabei war – plus 1–3 konkrete Tipps. Verlauf aus Yazio lässt sich über den Apple-Health-Export importieren.
 
 **Backup-Erinnerung** – einmal pro Woche auf „Heute“, mit einem Tipp sichern.
@@ -84,7 +86,7 @@ Sprüche anpassen: `quotes.json` bearbeiten (gilt für App und Widget). Ohne `AP
 
 ## Tests
 
-26 automatische Tests prüfen die Hauptabläufe (Essen, Suche, Etiketten-Parser, Favoriten, Plan für morgen, Naschen, Supplemente, Schritte, Training, Check-in, Kinderwunsch, Module, Backup, Yazio-Import, Muster, Backup-Erinnerung) in einem simulierten iPhone:
+27 automatische Tests prüfen die Hauptabläufe (Essen, Suche, Etiketten-Parser, Favoriten, Plan für morgen, Naschen, Supplemente, Schritte, Training, Check-in, Kinderwunsch, Module, Backup, Yazio-Import, Muster, Backup-Erinnerung, Meal-Prep) in einem simulierten iPhone:
 
 ```bash
 npm install

@@ -428,3 +428,14 @@ body.timer-on main { padding-bottom: 84px; }
 .pat-top li > span:first-child { display: inline-block; max-width: 62%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 .pat-top li > span:last-child { float: right; font-size: 14px; }
 .backup-hint { border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); }
+
+/* Meal-Prep & Einkaufsliste */
+.prep-slot { background: var(--card-2); border-radius: 14px; padding: 10px 12px; margin: 8px 0; }
+.prep-slot.off { opacity: .7; }
+.prep-slot .row { gap: 6px; }
+.prep-name { font-weight: 600; margin-top: 4px; }
+.prep-guide { background: var(--card-2); border-radius: 14px; padding: 10px 12px; margin: 10px 0; }
+.list.shop li { gap: 10px; }
+.list.shop .check { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--muted); display: inline-flex; align-items: center; justify-content: center; font-size: 13px; color: #fff; flex: none; }
+.list.shop li.done .check { background: var(--good); border-color: var(--good); }
+.list.shop li.done .title { text-decoration: line-through; color: var(--muted); }

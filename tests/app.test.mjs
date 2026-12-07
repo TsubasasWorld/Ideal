@@ -320,6 +320,47 @@ test('Vorlagen: alle Zutaten sind bekannte Lebensmittel, „Für dich“ hat Vor
   noErrors(p);
 });
 
+test('Meal-Prep-Woche: ein Gericht für 5 Tage planen, Einkaufsliste, Abhaken, Kochanleitung', async () => {
+  const p = await openApp(srv.url, baseState());
+  await p.click('#nav [data-nav=food]');
+  await p.click('[data-action=prep-open]');
+  await p.waitForSelector('.prep-slot');
+  await p.click('[data-action=prep-next][data-slot=dinner]');   // Abend dazunehmen
+  await p.click('[data-action=prep-days][data-v="5"]');
+  await p.click('[data-action=prep-apply]');
+  await p.waitForSelector('.list.shop');
+  const r = await evalS(p, () => {
+    const days = S.prep.days;
+    return { n: days.length, first: days[0], planned: days.every((k) => ['breakfast', 'lunch', 'dinner'].every((m) => dayEntries(k).some((e) => e.meal === m && e.planned))),
+      same: new Set(days.map((k) => dayEntries(k).filter((e) => e.meal === 'lunch').map((e) => e.name).join())).size,
+      items: S.shop.items.length, cats: S.shop.items.map((x) => x.cat) };
+  });
+  assert.equal(r.n, 5);
+  assert.equal(r.first, await evalS(p, () => addDays(dayKey(), 1)));
+  assert.ok(r.planned);
+  assert.equal(r.same, 1);                     // jeden Tag dasselbe Gericht
+  assert.ok(r.items >= 4);
+  assert.ok(!r.cats.every((c) => c === 'other'));
+  // Abhaken + eigener Eintrag
+  await p.click('.list.shop li:first-child');
+  assert.equal(await evalS(p, () => S.shop.items.filter((x) => x.done).length), 1);
+  await p.fill('form[data-form=shop-add] input', 'Küchenrolle');
+  await p.click('form[data-form=shop-add] button');
+  assert.ok(await evalS(p, () => S.shop.items.some((x) => x.name === 'Küchenrolle' && x.manual)));
+  // nochmal planen erzeugt keine doppelten Einträge
+  await p.click('[data-action=close-sheet]');
+  await p.click('[data-action=prep-open]'); await p.click('[data-action=prep-next][data-slot=dinner]'); await p.click('[data-action=prep-apply]');
+  assert.equal(await evalS(p, () => new Set(dayEntries(addDays(dayKey(), 1)).map((e) => e.meal + e.name)).size === dayEntries(addDays(dayKey(), 1)).length), true);
+  await p.click('[data-action=close-sheet]');
+  await p.click('[data-action=prep-guide]');
+  await p.waitForSelector('.prep-guide');
+  // in geplante Tage blättern
+  await p.click('[data-action=close-sheet]');
+  for (let i = 0; i < 3; i++) await p.click('.daynav [data-d="1"]');
+  assert.equal(await evalS(p, () => foodDate), await evalS(p, () => addDays(dayKey(), 3)));
+  noErrors(p);
+});
+
 test('Backup-Erinnerung: erscheint, „Später“ blendet aus, Export setzt Datum', async () => {
   const diary = {}; for (let i = 1; i <= 8; i++) diary[ago(i)] = [{ id: 'x' + i, name: 'T', meal: 'lunch', kcal: 1500, p: 100, c: 100, f: 50 }];
   const p = await openApp(srv.url, baseState({ diary }));
