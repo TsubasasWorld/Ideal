@@ -268,6 +268,42 @@ test('Import (Yazio über Health): fügt nur Fehlendes hinzu', async () => {
   noErrors(p);
 });
 
+test('Deine Muster: Wochenend-Effekt, Kalorienquellen, Eiweiß-Tipp', async () => {
+  const diary = {};
+  for (let i = 1; i <= 28; i++) {
+    const k = ago(i); const wd = (new Date(k + 'T12:00').getDay() + 6) % 7; const we = wd >= 4;
+    diary[k] = [{ id: 'a' + i, name: 'Semmel', meal: 'breakfast', kcal: 1200, p: 30, c: 200, f: 20 },
+      { id: 'b' + i, name: 'Pizza', meal: 'dinner', kcal: we ? 1300 : 600, p: 20, c: 100, f: 40 }];
+  }
+  const p = await openApp(srv.url, baseState({ diary }));
+  await p.click('#nav [data-nav=progress]');
+  await p.waitForSelector('#patterns .pat-week');
+  const st = await evalS(p, () => { const s = patternStats(30); return { n: s.n, weekend: Math.round(s.weekend), top: s.topKcal[0].name, tips: patternTips(s).join(' ') }; });
+  assert.equal(st.n, 28);
+  assert.equal(st.weekend, 700);
+  assert.equal(st.top, 'Semmel');
+  assert.match(st.tips, /Fr–So/);
+  assert.match(st.tips, /Eiweißziel/);
+  await p.click('[data-action=pat-range][data-v=all]');
+  assert.equal(await p.$eval('[data-action=pat-range].on', (e) => e.dataset.v), 'all');
+  noErrors(p);
+});
+
+test('Backup-Erinnerung: erscheint, „Später“ blendet aus, Export setzt Datum', async () => {
+  const diary = {}; for (let i = 1; i <= 8; i++) diary[ago(i)] = [{ id: 'x' + i, name: 'T', meal: 'lunch', kcal: 1500, p: 100, c: 100, f: 50 }];
+  const p = await openApp(srv.url, baseState({ diary }));
+  await p.waitForSelector('.backup-hint');
+  await p.click('[data-action=backup-later]');
+  assert.equal(await p.$('.backup-hint'), null);
+  await evalS(p, () => { delete S.settings.backupSnooze; render(); });
+  await p.waitForSelector('.backup-hint');
+  await p.evaluate(() => { navigator.canShare = () => false; });
+  await p.click('.backup-hint [data-action=export]');
+  await p.waitForFunction(() => S.settings.lastBackup === dayKey());
+  assert.equal(await p.$('.backup-hint'), null);
+  noErrors(p);
+});
+
 // ---------------------------------------------------------------- Mahlzeiten-Empfehlung
 test('Mahlzeiten-Empfehlung: Typ & Stil, skaliert, eintragen und für morgen planen', async () => {
   const p = await openApp(srv.url, baseState());

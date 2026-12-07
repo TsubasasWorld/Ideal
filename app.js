@@ -27,7 +27,7 @@ function weekStart(k = dayKey()) { const d = keyToDate(k); const wd = (d.getDay(
 
 // ---------------------------------------------------------------- Daten
 const STORE_KEY = 'ideal-v1';
-const APP_VERSION = '2026-12-07.4';
+const APP_VERSION = '2026-12-07.5';
 const MEALS = [['breakfast', 'Frühstück'], ['lunch', 'Mittagessen'], ['dinner', 'Abendessen'], ['snack', 'Snacks']];
 const ACTIVITY = [
   [1.3, 'Wenig Bewegung – Büro, < 5.000 Schritte'],
@@ -1076,10 +1076,90 @@ const activeNonSupps = () => activeHabits().filter((h) => h.cat !== 'Supplemente
 // ---- Naschen: Budget, Heißhunger-Hilfe, Auslöser
 const TREAT_RE = /fruchtgummi|gummib|goldb|haribo|schaumgummi|lakritz|marshmallow|schaumzucker|schoko|praline|mozartkugel|nougat|nutella|riegel(?!.*protein)|waffel|keks|biskuit|kuchen|torte|krapfen|strudel|golatsche|kaiserschmarrn|eis\b|speiseeis|chips|flips|salzstang|soletti|popcorn|bonbon|zuckerl|kaugummi(?!.*ohne)|smarties|m&m|snickers|mars\b|twix|kitkat|milka|manner|kinder|cola(?!.*zero|.*light)|limonade|eistee|energydrink/i;
 const isTreatFood = (f) => !!f && TREAT_RE.test(`${f.name || ''} ${f.brand || ''}`) && !/protein|zero|light|ohne zucker/i.test(f.name || '');
+// ---------------------------------------------------------------- Deine Muster (aus dem Verlauf)
+let patRange = 90;
+function patternStats(range = patRange) {
+  const today = dayKey(); const from = range === 'all' ? '0000' : addDays(today, -range);
+  const days = Object.keys(S.diary).filter((k) => k < today && k >= from)
+    .filter((k) => { const es = dayEntries(k).filter((e) => !e.planned); return es.length && es.reduce((x, e) => x + e.kcal, 0) >= 800; }).sort();
+  if (days.length < 14) return null;
+  const T = targets(); const wd = Array.from({ length: 7 }, () => ({ n: 0, k: 0 }));
+  const foods = {}; const meals = {}; const treatMeal = {}; let kcal = 0; let p = 0; let pHit = 0; let over = 0; let treat = 0;
+  for (const k of days) {
+    const es = dayEntries(k).filter((e) => !e.planned); const d = es.reduce((a, e) => ({ k: a.k + e.kcal, p: a.p + e.p }), { k: 0, p: 0 });
+    const w = (keyToDate(k).getDay() + 6) % 7; wd[w].n++; wd[w].k += d.k;
+    kcal += d.k; p += d.p; if (d.p >= T.protein * 0.9) pHit++; if (d.k > T.kcal + 100) over++;
+    for (const e of es) {
+      const f = foods[e.name] || (foods[e.name] = { name: e.name, kcal: 0, p: 0, n: 0, treat: false }); f.kcal += e.kcal; f.p += e.p; f.n++; f.treat = f.treat || !!e.treat;
+      meals[e.meal] = (meals[e.meal] || 0) + e.kcal;
+      if (e.treat) { treat += e.kcal; treatMeal[e.meal] = (treatMeal[e.meal] || 0) + e.kcal; }
+    }
+  }
+  const n = days.length; const avg = kcal / n;
+  const wdAvg = wd.map((x) => (x.n ? x.k / x.n : 0));
+  const avgOf = (ix) => { const a = ix.filter((i) => wd[i].n); return a.length ? a.reduce((x, i) => x + wd[i].k, 0) / a.reduce((x, i) => x + wd[i].n, 0) : 0; };
+  const fl = Object.values(foods);
+  return { n, from: days[0], avg, avgP: p / n, T, pHit: pHit / n, over: over / n, treatPerDay: treat / n, wdAvg,
+    weekend: avgOf([4, 5, 6]) - avgOf([0, 1, 2, 3]),
+    topKcal: [...fl].sort((a, b) => b.kcal - a.kcal).slice(0, 8), topP: [...fl].sort((a, b) => b.p - a.p).slice(0, 5),
+    meals: MEALS.map(([id, l]) => ({ id, l, share: (meals[id] || 0) / kcal, perDay: (meals[id] || 0) / n })),
+    treatMeal: Object.entries(treatMeal).sort((a, b) => b[1] - a[1])[0] };
+}
+function patternTips(st) {
+  const tips = []; const WD = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
+  if (st.weekend > 200) tips.push(`🗓 Fr–So isst du im Schnitt <b>${fmt(st.weekend)} kcal mehr</b> als Mo–Do. Das sind ≈ ${fmt(st.weekend * 3 / 7700 * 52, 1)} kg Fett im Jahr. Plan das Wochenende vor (Morgen vorplanen) oder spar unter der Woche ein bisschen ein.`);
+  const worst = st.wdAvg.indexOf(Math.max(...st.wdAvg));
+  if (st.wdAvg[worst] > st.avg + 250 && !(st.weekend > 200 && worst >= 4)) tips.push(`📌 Der <b>${WD[worst]}</b> ist dein schwierigster Tag (Ø ${fmt(st.wdAvg[worst])} kcal). Was ist da anders? Genau den Tag vorplanen.`);
+  if (st.pHit < 0.6) {
+    const ideas = st.topP.filter((f) => f.kcal > 0 && f.p * 4 / f.kcal > 0.3).slice(0, 3).map((f) => esc(f.name));
+    tips.push(`💪 Nur an <b>${fmt(st.pHit * 100)} %</b> der Tage hast du dein Eiweißziel (${st.T.protein} g) erreicht – Ø ${fmt(st.avgP)} g.${ideas.length ? ` Deine besten Eiweißquellen: ${ideas.join(', ')} – davon öfter.` : ''}`);
+  }
+  const big = st.topKcal.find((f) => f.kcal / (st.avg * st.n) >= 0.04 && (f.treat || (f.kcal > 0 && f.p * 4 / f.kcal < 0.12)));
+  if (big) tips.push(`🔎 <b>${esc(big.name)}</b> bringt dir ${fmt(big.kcal / st.n)} kcal pro Tag (${fmt(big.kcal / (st.avg * st.n) * 100)} % von allem) und wenig Eiweiß. Kleinere Portion oder seltener = einfachster Hebel.`);
+  if (st.treatPerDay > snackBudget() && st.treatMeal) tips.push(`🍬 Naschen: Ø ${fmt(st.treatPerDay)} kcal/Tag, am meisten bei <b>${(MEALS.find((m) => m[0] === st.treatMeal[0]) || [, 'Snacks'])[1]}</b>. Genau dafür eine fixe Alternative bereitlegen.`);
+  const dinner = st.meals.find((m) => m.id === 'dinner');
+  if (dinner && dinner.share > 0.42) tips.push(`🌙 ${fmt(dinner.share * 100)} % deiner Kalorien kommen am Abend. Ein eiweißreicheres Mittagessen macht den Abend leichter.`);
+  if (!tips.length) tips.push('✅ Kein klares Problem-Muster – du bist sehr gleichmäßig. Weiter so!');
+  return tips.slice(0, 3);
+}
+function patternsCard() {
+  if (!S.profile) return '';
+  const st = patternStats();
+  const head = `<div class="row between"><h2>🔍 Deine Muster</h2></div>
+    <div class="chips">${[[30, '30 Tage'], [90, '90 Tage'], [365, '1 Jahr'], ['all', 'Alles']].map(([v, l]) => `<button class="chip ${patRange === v ? 'on' : ''}" data-action="pat-range" data-v="${v}">${l}</button>`).join('')}</div>`;
+  if (!st) return `<div class="card" id="patterns">${head}<p class="muted small" style="margin-top:8px">Mindestens 14 erfasste Tage in diesem Zeitraum nötig (oder Verlauf aus Yazio importieren: Profil → Backup / Import laden).</p></div>`;
+  const WD = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']; const mx = Math.max(...st.wdAvg) || 1; const mn = Math.min(...st.wdAvg.filter((v) => v)) * 0.8;
+  const bars = st.wdAvg.map((v, i) => `<div class="pat-col"><div class="pat-bar"><i style="height:${v ? Math.max(8, Math.round((v - mn) / (mx - mn || 1) * 100)) : 0}%;background:${v > st.T.kcal + 100 ? 'var(--warn)' : 'var(--accent)'}"></i></div><span>${WD[i]}</span><small class="num">${v ? (v / 1000).toFixed(1).replace('.', ',') + 'k' : '–'}</small></div>`).join('');
+  const top = st.topKcal.map((f) => `<li><span>${esc(f.name)}${f.treat ? ' 🍬' : ''}</span><span class="num muted">${fmt(f.kcal / st.n)} kcal/Tag</span></li>`).join('');
+  return `<div class="card" id="patterns">${head}
+    <p class="muted small" style="margin-top:8px">${st.n} Tage seit ${fmtDay(st.from)} · Ø <b>${fmt(st.avg)} kcal</b> · Ø ${fmt(st.avgP)} g Eiweiß</p>
+    <div class="stats">${stat(fmt(st.pHit * 100) + ' %', 'Tage Eiweiß erreicht')}${stat(fmt(st.over * 100) + ' %', 'Tage über Ziel')}${stat((st.weekend > 0 ? '+' : '') + fmt(st.weekend), 'kcal Wochenende')}</div>
+    <h3 style="margin-top:14px">Kalorien nach Wochentag</h3><div class="pat-week">${bars}</div>
+    <p class="muted small">Orange = über deinem heutigen Ziel (${fmt(st.T.kcal)} kcal). Balken zeigen die Unterschiede vergrößert.</p>
+    <h3 style="margin-top:14px">Größte Kalorienquellen</h3><ol class="pat-top">${top}</ol>
+    <h3 style="margin-top:14px">Was du daraus machen kannst</h3>${patternTips(st).map((t) => `<div class="hint" style="margin:6px 0">${t}</div>`).join('')}
+  </div>`;
+}
+
+// ---------------------------------------------------------------- Backup-Erinnerung
+function backupDue() {
+  const st = S.settings || {}; const today = dayKey();
+  if (Object.keys(S.diary).length < 7) return false;
+  if (st.backupSnooze && st.backupSnooze > today) return false;
+  return !st.lastBackup || daysBetween(st.lastBackup, today) >= 7;
+}
+function backupHint() {
+  if (!backupDue()) return '';
+  const last = S.settings.lastBackup;
+  return `<div class="card flat backup-hint"><b>💾 Zeit für ein Backup</b>
+    <p class="small muted" style="margin:4px 0 8px">${last ? `Letztes Backup vor ${daysBetween(last, dayKey())} Tagen.` : 'Noch kein Backup gemacht.'} Deine ${Object.keys(S.diary).length} Tage liegen nur auf diesem iPhone – sichere sie in iCloud Drive (Teilen → In Dateien sichern).</p>
+    <div class="btns"><button class="primary sm" data-action="export">Jetzt sichern</button><button class="sm" data-action="backup-later">Später</button></div></div>`;
+}
+
 const MODULES = [['quote', '💬 Spruch des Tages'], ['checkin', '📊 Wochen-Check-in'], ['morning', '🌅 Morgen-Check'], ['kw', '👶 Kinderwunsch-Karte'],
   ['snack', '🍬 Naschen & Heißhunger'], ['suggest', '🍽 Was soll ich essen?'], ['supps', '💊 Supplemente'], ['habits', '✅ Gewohnheiten'],
   ['trainingCard', '🏋 Training auf „Heute“'], ['report', '📅 Wochenbericht'], ['micro', '🧬 Mikronährstoffe'], ['muscles', '🗺 Muskelkarte'],
-  ['balance', '⚖️ Bilanz'], ['craving', '🍬 Nasch-Muster'], ['measures', '📏 Körpermaße'], ['photos', '📸 Fortschrittsfotos'], ['year', '📆 Jahres-Übersicht']];
+  ['balance', '⚖️ Bilanz'], ['craving', '🍬 Nasch-Muster'], ['measures', '📏 Körpermaße'], ['photos', '📸 Fortschrittsfotos'], ['year', '📆 Jahres-Übersicht'], ['patterns', '🔍 Deine Muster']];
 function mod(id) { return !((S.settings && S.settings.mods) || {})[id]; }
 function snackBudget() { return S.settings && S.settings.snackBudget !== undefined ? S.settings.snackBudget : 150; }
 function treatKcal(k) { return dayEntries(k).filter((e) => e.treat).reduce((x, e) => x + e.kcal, 0); }
@@ -1314,6 +1394,7 @@ const views = {
     return `<h1>${isToday ? greeting() : fmtDay(k)}</h1>
       ${isToday ? `${mod('quote') ? `<div class="card quote">${esc(q.t)}${q.a ? `<div class="by">— ${esc(q.a)}</div>` : ''}</div>` : ''}
       ${pauseBanner()}
+      ${backupHint()}
       ${mod('checkin') ? checkinCard() : ''}
       ${mod('morning') ? morningCard() : ''}
       ${mod('kw') ? kwCard() : ''}` : ''}
@@ -1464,6 +1545,7 @@ const views = {
         <form data-form="weight" style="margin-top:12px"><div class="grid2"><input name="kg" inputmode="decimal" placeholder="Gewicht (kg)" required>
           <input name="date" type="date" value="${dayKey()}" max="${dayKey()}"></div><button class="primary block" style="margin-top:8px">Gewicht eintragen</button></form>
       </div>
+      ${mod('patterns') ? patternsCard() : ''}
       ${mod('year') ? yearCard() : ''}
       ${mod('report') ? reportCard() : ''}
       ${mod('balance') ? balanceCard() : ''}
@@ -2633,7 +2715,11 @@ const actions = {
   'timer-add': () => { if (timerEnd) { timerEnd = Math.max(timerEnd, Date.now()) + 15000; timerDone = false; tickTimer(); } },
   'timer-stop': () => stopTimer(),
 
+  'pat-range': (el) => { patRange = el.dataset.v === 'all' ? 'all' : Number(el.dataset.v); const c = $('#patterns'); if (c) c.outerHTML = patternsCard(); },
+  'backup-later': () => { S.settings.backupSnooze = addDays(dayKey(), 2); save(); render(); },
   'export': async () => {
+    S.settings.lastBackup = dayKey(); delete S.settings.backupSnooze; save();
+    if (view === 'today') render();
     const json = JSON.stringify(S, null, 1);
     const name = `ideal-backup-${dayKey()}.json`;
     const file = new File([json], name, { type: 'application/json' });

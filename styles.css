@@ -414,3 +414,16 @@ body.timer-on main { padding-bottom: 84px; }
 .mr-card { background: var(--card-2); border-radius: 12px; padding: 12px; margin: 8px 0; }
 .mr-items { list-style: none; padding: 0; margin: 0; font-size: 14px; }
 .mr-items li { display: flex; justify-content: space-between; padding: 2px 0; }
+
+/* Deine Muster */
+.pat-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
+.pat-col { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 12px; }
+.pat-col small { color: var(--muted); font-size: 11px; }
+.pat-bar { width: 100%; height: 80px; background: var(--card-2); border-radius: 6px; display: flex; align-items: flex-end; overflow: hidden; }
+.pat-bar i { display: block; width: 100%; border-radius: 6px; }
+.pat-top { margin: 6px 0 0; padding-left: 20px; }
+.pat-top li { padding: 4px 0; }
+.pat-top li { display: list-item; }
+.pat-top li > span:first-child { display: inline-block; max-width: 62%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.pat-top li > span:last-child { float: right; font-size: 14px; }
+.backup-hint { border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); }

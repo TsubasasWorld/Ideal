@@ -51,6 +51,10 @@ Persönliche iPhone-App ohne App Store und ohne Entwickler-Lizenz:
 
 **Mahlzeiten-Empfehlung** – 37 Vorlagen (`meals.js`) nach Mahlzeit (Frühstück/Mittag/Abend/Snack) und Stil (schnell, warm, Meal-Prep, vegetarisch, österreichisch, süß), Mengen automatisch auf deine restlichen kcal skaliert; eintragen oder für morgen planen.
 
+**Deine Muster** – Auswertung des Verlaufs (30 Tage bis alles): Kalorien nach Wochentag, Wochenend-Effekt, größte Kalorienquellen, wie oft das Eiweißziel erreicht wurde – plus 1–3 konkrete Tipps. Verlauf aus Yazio lässt sich über den Apple-Health-Export importieren.
+
+**Backup-Erinnerung** – einmal pro Woche auf „Heute“, mit einem Tipp sichern.
+
 **Verlauf** – geglätteter Gewichtstrend, Tempo-Check („zu schnell → mehr essen“), Kalorien der letzten 7 Tage, Kraftkurve pro Übung (Muskelerhalt im Blick).
 
 Alle Daten bleiben **lokal am iPhone**. Backup unter *Profil → Backup exportieren*.
@@ -80,7 +84,7 @@ Sprüche anpassen: `quotes.json` bearbeiten (gilt für App und Widget). Ohne `AP
 
 ## Tests
 
-22 automatische Tests prüfen die Hauptabläufe (Essen, Suche, Etiketten-Parser, Favoriten, Plan für morgen, Naschen, Supplemente, Schritte, Training, Check-in, Kinderwunsch, Module, Backup, Yazio-Import) in einem simulierten iPhone:
+24 automatische Tests prüfen die Hauptabläufe (Essen, Suche, Etiketten-Parser, Favoriten, Plan für morgen, Naschen, Supplemente, Schritte, Training, Check-in, Kinderwunsch, Module, Backup, Yazio-Import, Muster, Backup-Erinnerung) in einem simulierten iPhone:
 
 ```bash
 npm install
