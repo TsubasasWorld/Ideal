@@ -284,6 +284,7 @@ test('Deine Muster: Wochenend-Effekt, Kalorienquellen, Eiweiß-Tipp', async () =
   assert.equal(st.top, 'Semmel');
   assert.match(st.tips, /Fr–So/);
   assert.match(st.tips, /Eiweißziel/);
+  assert.match(st.tips, /Gemüse nur an/);
   await p.click('[data-action=pat-range][data-v=all]');
   assert.equal(await p.$eval('[data-action=pat-range].on', (e) => e.dataset.v), 'all');
   noErrors(p);

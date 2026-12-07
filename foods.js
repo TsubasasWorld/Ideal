@@ -123,6 +123,7 @@ window.BASIC_FOODS = [
   ['Zwiebel', 33, 1.2, 6, 0.1, 80, '1 Stück'],
   ['Zucchini', 20, 1.6, 2.2, 0.4],
   ['Champignons', 22, 3, 1, 0.3],
+  ['Kaisergemüse (TK)', 30, 2.3, 3.5, 0.3, 150, '1 Portion'],
   ['Melanzani', 24, 1, 3.5, 0.2],
   ['Weißkraut', 25, 1.4, 4, 0.2],
   ['Sauerkraut', 20, 1.5, 0.8, 0.3],

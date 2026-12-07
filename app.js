@@ -27,7 +27,7 @@ function weekStart(k = dayKey()) { const d = keyToDate(k); const wd = (d.getDay(
 
 // ---------------------------------------------------------------- Daten
 const STORE_KEY = 'ideal-v1';
-const APP_VERSION = '2026-12-07.7';
+const APP_VERSION = '2026-12-07.8';
 const MEALS = [['breakfast', 'Frühstück'], ['lunch', 'Mittagessen'], ['dinner', 'Abendessen'], ['snack', 'Snacks']];
 const ACTIVITY = [
   [1.3, 'Wenig Bewegung – Büro, < 5.000 Schritte'],
@@ -1122,17 +1122,22 @@ const TREAT_RE = /fruchtgummi|gummib|goldb|haribo|schaumgummi|lakritz|marshmallo
 const isTreatFood = (f) => !!f && TREAT_RE.test(`${f.name || ''} ${f.brand || ''}`) && !/protein|zero|light|ohne zucker/i.test(f.name || '');
 // ---------------------------------------------------------------- Deine Muster (aus dem Verlauf)
 let patRange = 90;
+const VEG_RE = /brokkoli|karfiol|blumenkohl|kaisergem|gemüse|tomate|paradeis|gurke|paprika|zucchini|salat|spinat|karotte|möhre|zwiebel|champignon|pilz|bohne|fisole|erbse|kraut|kürbis|lauch|sellerie|radieschen|romanesco|melanzani|aubergine|spargel|rucola|kohl|mangold|fenchel|rote rübe/i;
+const NOT_VEG_RE = /chips|ketchup|ajvar|sauce|soße|dip|pesto|mark|knoblauchschinken|spätzle|kartoffelsalat|erdäpfelsalat|wurst|nudel|pizza|strudel|kuchen|chips/i;
+function isVeg(e) { return VEG_RE.test(e.name || '') && !NOT_VEG_RE.test(e.name || ''); }
 function patternStats(range = patRange) {
   const today = dayKey(); const from = range === 'all' ? '0000' : addDays(today, -range);
   const days = Object.keys(S.diary).filter((k) => k < today && k >= from)
     .filter((k) => { const es = dayEntries(k).filter((e) => !e.planned); return es.length && es.reduce((x, e) => x + e.kcal, 0) >= 800; }).sort();
   if (days.length < 14) return null;
   const T = targets(); const wd = Array.from({ length: 7 }, () => ({ n: 0, k: 0 }));
-  const foods = {}; const meals = {}; const treatMeal = {}; let kcal = 0; let p = 0; let pHit = 0; let over = 0; let treat = 0;
+  const foods = {}; const meals = {}; const treatMeal = {}; let kcal = 0; let p = 0; let pHit = 0; let over = 0; let treat = 0; let vegDays = 0; let veg3 = 0; const vegFoods = {};
   for (const k of days) {
     const es = dayEntries(k).filter((e) => !e.planned); const d = es.reduce((a, e) => ({ k: a.k + e.kcal, p: a.p + e.p }), { k: 0, p: 0 });
     const w = (keyToDate(k).getDay() + 6) % 7; wd[w].n++; wd[w].k += d.k;
     kcal += d.k; p += d.p; if (d.p >= T.protein * 0.9) pHit++; if (d.k > T.kcal + 100) over++;
+    const vegEs = es.filter(isVeg); if (vegEs.length) vegDays++; if (new Set(vegEs.map((e) => e.meal)).size >= 2) veg3++;
+    for (const e of vegEs) vegFoods[e.name] = (vegFoods[e.name] || 0) + 1;
     for (const e of es) {
       const f = foods[e.name] || (foods[e.name] = { name: e.name, kcal: 0, p: 0, n: 0, treat: false }); f.kcal += e.kcal; f.p += e.p; f.n++; f.treat = f.treat || !!e.treat;
       meals[e.meal] = (meals[e.meal] || 0) + e.kcal;
@@ -1143,7 +1148,7 @@ function patternStats(range = patRange) {
   const wdAvg = wd.map((x) => (x.n ? x.k / x.n : 0));
   const avgOf = (ix) => { const a = ix.filter((i) => wd[i].n); return a.length ? a.reduce((x, i) => x + wd[i].k, 0) / a.reduce((x, i) => x + wd[i].n, 0) : 0; };
   const fl = Object.values(foods);
-  return { n, from: days[0], avg, avgP: p / n, T, pHit: pHit / n, over: over / n, treatPerDay: treat / n, wdAvg,
+  return { n, from: days[0], avg, avgP: p / n, veg: vegDays / n, veg2: veg3 / n, vegTop: Object.entries(vegFoods).sort((a, b) => b[1] - a[1]).slice(0, 3).map((x) => x[0]), T, pHit: pHit / n, over: over / n, treatPerDay: treat / n, wdAvg,
     weekend: avgOf([4, 5, 6]) - avgOf([0, 1, 2, 3]),
     topKcal: [...fl].sort((a, b) => b.kcal - a.kcal).slice(0, 8), topP: [...fl].sort((a, b) => b.p - a.p).slice(0, 5),
     meals: MEALS.map(([id, l]) => ({ id, l, share: (meals[id] || 0) / kcal, perDay: (meals[id] || 0) / n })),
@@ -1158,6 +1163,8 @@ function patternTips(st) {
     const ideas = st.topP.filter((f) => f.kcal > 0 && f.p * 4 / f.kcal > 0.3).slice(0, 3).map((f) => esc(f.name));
     tips.push(`💪 Nur an <b>${fmt(st.pHit * 100)} %</b> der Tage hast du dein Eiweißziel (${st.T.protein} g) erreicht – Ø ${fmt(st.avgP)} g.${ideas.length ? ` Deine besten Eiweißquellen: ${ideas.join(', ')} – davon öfter.` : ''}`);
   }
+  if (st.veg < 0.6) tips.push(`🥦 Gemüse nur an <b>${fmt(st.veg * 100)} %</b> der Tage${st.vegTop.length ? ` (meist ${st.vegTop.map(esc).join(', ')})` : ''}. Gemüse macht satt fast ohne kcal: 300 g Brokkoli ≈ 100 kcal. Einfachster Start: TK-Gemüse in die Pfanne zu Faschiertem oder Gnocchi, Paprika/Gurke zur Jause – Ideen unter <b>❤️ Für dich</b>.`);
+  else if (st.veg2 < 0.4) tips.push(`🥦 An ${fmt(st.veg * 100)} % der Tage isst du Gemüse – meist aber nur zu einer Mahlzeit. Ziel ≈ 400 g am Tag: zur Jause Gemüse-Sticks dazu.`);
   const big = st.topKcal.find((f) => f.kcal / (st.avg * st.n) >= 0.04 && (f.treat || (f.kcal > 0 && f.p * 4 / f.kcal < 0.12)));
   if (big) tips.push(`🔎 <b>${esc(big.name)}</b> bringt dir ${fmt(big.kcal / st.n)} kcal pro Tag (${fmt(big.kcal / (st.avg * st.n) * 100)} % von allem) und wenig Eiweiß. Kleinere Portion oder seltener = einfachster Hebel.`);
   if (st.treatPerDay > snackBudget() && st.treatMeal) tips.push(`🍬 Naschen: Ø ${fmt(st.treatPerDay)} kcal/Tag, am meisten bei <b>${(MEALS.find((m) => m[0] === st.treatMeal[0]) || [, 'Snacks'])[1]}</b>. Genau dafür eine fixe Alternative bereitlegen.`);
@@ -1176,7 +1183,7 @@ function patternsCard() {
   const bars = st.wdAvg.map((v, i) => `<div class="pat-col"><div class="pat-bar"><i style="height:${v ? Math.max(8, Math.round((v - mn) / (mx - mn || 1) * 100)) : 0}%;background:${v > st.T.kcal + 100 ? 'var(--warn)' : 'var(--accent)'}"></i></div><span>${WD[i]}</span><small class="num">${v ? (v / 1000).toFixed(1).replace('.', ',') + 'k' : '–'}</small></div>`).join('');
   const top = st.topKcal.map((f) => `<li><span>${esc(f.name)}${f.treat ? ' 🍬' : ''}</span><span class="num muted">${fmt(f.kcal / st.n)} kcal/Tag</span></li>`).join('');
   return `<div class="card" id="patterns">${head}
-    <p class="muted small" style="margin-top:8px">${st.n} Tage seit ${fmtDay(st.from)} · Ø <b>${fmt(st.avg)} kcal</b> · Ø ${fmt(st.avgP)} g Eiweiß</p>
+    <p class="muted small" style="margin-top:8px">${st.n} Tage seit ${fmtDay(st.from)} · Ø <b>${fmt(st.avg)} kcal</b> · Ø ${fmt(st.avgP)} g Eiweiß · 🥦 Gemüse an ${fmt(st.veg * 100)} % der Tage</p>
     <div class="stats">${stat(fmt(st.pHit * 100) + ' %', 'Tage Eiweiß erreicht')}${stat(fmt(st.over * 100) + ' %', 'Tage über Ziel')}${stat((st.weekend > 0 ? '+' : '') + fmt(st.weekend), 'kcal Wochenende')}</div>
     <h3 style="margin-top:14px">Kalorien nach Wochentag</h3><div class="pat-week">${bars}</div>
     <p class="muted small">Orange = über deinem heutigen Ziel (${fmt(st.T.kcal)} kcal). Balken zeigen die Unterschiede vergrößert.</p>
