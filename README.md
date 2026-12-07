@@ -45,6 +45,8 @@ Persönliche iPhone-App ohne App Store und ohne Entwickler-Lizenz:
 
 **Naschen im Griff** – Nasch-Budget (Süßes wird automatisch erkannt), 🆘 Heißhunger-Knopf mit 10-Minuten-Timer und eiweißreichen Alternativen, Auslöser-Tagebuch mit Muster-Erkennung.
 
+**Training+ (nach openGym-Ideen)** – Körper-Grafik der Muskeln (Volumen / Erholung / Vernachlässigt), Zeit- und Körpergewichts-Übungen, Pause pro Übung, Supersätze, Drop-Sätze, Bildschirm bleibt im Training an, Kraft relativ zum Körpergewicht, Jahres-Übersicht, Module ein-/ausblenden.
+
 **Verlauf** – geglätteter Gewichtstrend, Tempo-Check („zu schnell → mehr essen“), Kalorien der letzten 7 Tage, Kraftkurve pro Übung (Muskelerhalt im Blick).
 
 Alle Daten bleiben **lokal am iPhone**. Backup unter *Profil → Backup exportieren*.
@@ -79,3 +81,5 @@ python3 -m http.server 8000
 ```
 
 Lebensmitteldaten: © Open Food Facts, Lizenz ODbL (Auszug österreichischer Produkte in `data/off_at.json`) · Bundeslebensmittelschlüssel (BLS), Version 4.0, Max Rubner-Institut (2025), DOI 10.25826/Data20251217-134202-0, Lizenz [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) – Auszug (Energie, Eiweiß, verfügbare Kohlenhydrate, Fett), gerundet, in `data/bls.json`. Nährwerte und Empfehlungen ohne Gewähr – kein Ersatz für ärztliche Beratung.
+
+Körper-Grafik: [MuscleMap](https://github.com/melihcolpan/MuscleMap) von Melih Colpan, MIT-Lizenz (siehe `data/bodymap.LICENSE.txt`); Pfade unverändert, Untergruppen entfernt.
