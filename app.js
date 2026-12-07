@@ -27,7 +27,7 @@ function weekStart(k = dayKey()) { const d = keyToDate(k); const wd = (d.getDay(
 
 // ---------------------------------------------------------------- Daten
 const STORE_KEY = 'ideal-v1';
-const APP_VERSION = '2026-12-07.3';
+const APP_VERSION = '2026-12-07.4';
 const MEALS = [['breakfast', 'Frühstück'], ['lunch', 'Mittagessen'], ['dinner', 'Abendessen'], ['snack', 'Snacks']];
 const ACTIVITY = [
   [1.3, 'Wenig Bewegung – Büro, < 5.000 Schritte'],
@@ -1539,7 +1539,8 @@ const views = {
       <div class="card">
         <h2>Daten</h2>
         <p class="small muted">Deine Daten liegen nur auf diesem iPhone. Mach ab und zu ein Backup (z. B. in die Dateien-App oder iCloud Drive).</p>
-        <div class="btns"><button data-action="export">Backup exportieren</button><button data-action="import">Backup laden</button></div>
+        <div class="btns"><button data-action="export">Backup exportieren</button><button data-action="import">Backup / Import laden</button></div>
+        <p class="small muted">Import aus Yazio: Apple-Health-Export → umgewandelte Datei hier laden. Wird <b>dazugefügt</b>, nichts wird überschrieben.</p>
         <input type="file" id="import-file" accept="application/json,.json" hidden>
         <button class="danger block" style="margin-top:8px" data-action="reset">Alle Daten löschen</button>
       </div>
@@ -2851,6 +2852,7 @@ document.addEventListener('change', (e) => {
   if (t.id === 'import-file' && t.files[0]) {
     t.files[0].text().then((txt) => {
       const data = JSON.parse(txt);
+      if (data && data.kind === 'ideal-import') return mergeImport(data);
       if (!data || typeof data !== 'object' || !('diary' in data)) throw new Error('Format');
       if (!confirm('Backup laden? Die aktuellen Daten werden ersetzt.')) return;
       S = Object.assign(defaultState(), data); save(); go('today'); toast('Backup geladen');
@@ -2858,6 +2860,24 @@ document.addEventListener('change', (e) => {
     t.value = '';
   }
 });
+// Fremddaten (z. B. Yazio über Apple Health) zusammenführen – nichts Bestehendes wird überschrieben.
+function mergeImport(data) {
+  const diary = data.diary || {}, foods = data.foods || {}, steps = data.steps || {};
+  const days = Object.keys(diary).filter((k) => k < dayKey() && !dayEntries(k).length);
+  const weights = (data.weights || []).filter((w) => w && w.date && w.kg > 0 && !S.weights.some((x) => x.date === w.date));
+  const stepsH = S.habits.find((x) => x.id === 'steps');
+  const stepDays = stepsH ? Object.keys(steps).filter((k) => k < dayKey() && !num(habitRaw(stepsH, k))) : [];
+  if (!days.length && !weights.length && !stepDays.length) { toast('Nichts Neues – alles schon vorhanden'); return; }
+  if (!confirm(`${data.source || 'Import'} übernehmen?\n\n• ${days.length} Tage Tagebuch\n• ${weights.length} Gewichtsmessungen\n• ${stepDays.length} Tage Schritte\n\nVorhandene Einträge bleiben unverändert.`)) return;
+  for (const f of Object.values(foods)) if (f && f.id && f.n && !S.foods[f.id]) S.foods[f.id] = f;
+  for (const k of days) {
+    S.diary[k] = diary[k].map((e) => ({ ...e, id: e.id || uid(), treat: e.treat ?? isTreatFood(e) }));
+  }
+  S.weights.push(...weights.map((w) => ({ date: w.date, kg: Math.round(w.kg * 10) / 10 })));
+  S.weights.sort((a, b) => a.date.localeCompare(b.date));
+  for (const k of stepDays) { if (!S.habitLog[k]) S.habitLog[k] = {}; S.habitLog[k].steps = Math.round(steps[k]); }
+  save(); go('today'); toast(`Importiert: ${days.length} Tage, ${weights.length} Gewichte`);
+}
 let lastDay = dayKey();
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) return;

@@ -251,6 +251,23 @@ test('Backup: Export-Inhalt lässt sich wieder laden', async () => {
   noErrors(p);
 });
 
+test('Import (Yazio über Health): fügt nur Fehlendes hinzu', async () => {
+  const p = await openApp(srv.url, baseState({ diary: { [ago(2)]: [{ id: 'own', name: 'Meins', meal: 'lunch', kcal: 300, p: 20, c: 30, f: 5 }] }, weights: [{ date: ago(2), kg: 90 }] }));
+  const imp = { kind: 'ideal-import', source: 'Test', foods: { 'yz:x': { id: 'yz:x', name: 'Rauchschinken', brand: 'aus Yazio', n: { kcal: 120, p: 18, c: 1, f: 5 }, portion: 100, portionName: '1 Portion' } },
+    diary: { [ago(2)]: [{ id: 'y1', name: 'Fremd', meal: 'lunch', kcal: 999, p: 1, c: 1, f: 1 }], [ago(3)]: [{ id: 'y2', name: 'Rauchschinken', foodId: 'yz:x', meal: 'breakfast', kcal: 120, p: 18, c: 1, f: 5 }, { id: 'y3', name: 'Milka Schokolade', meal: 'snack', kcal: 250, p: 3, c: 28, f: 14 }] },
+    weights: [{ date: ago(2), kg: 70 }, { date: ago(3), kg: 91 }], steps: { [ago(3)]: 9500 } };
+  await p.click('#nav [data-nav=settings]');
+  await p.setInputFiles('#import-file', { name: 'i.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(imp)) });
+  await p.waitForFunction((k) => dayEntries(k).length === 2, ago(3));
+  const r = await p.evaluate(([a, b]) => ({ own: dayEntries(a).map((e) => e.name), w: S.weights.map((w) => w.kg), steps: stepsOf(b), treat: dayEntries(b)[1].treat, food: !!S.foods['yz:x'] }), [ago(2), ago(3)]);
+  assert.deepEqual(r.own, ['Meins']);
+  assert.deepEqual(r.w, [91, 90]);
+  assert.equal(r.steps, 9500);
+  assert.equal(r.treat, true);
+  assert.equal(r.food, true);
+  noErrors(p);
+});
+
 // ---------------------------------------------------------------- Mahlzeiten-Empfehlung
 test('Mahlzeiten-Empfehlung: Typ & Stil, skaliert, eintragen und für morgen planen', async () => {
   const p = await openApp(srv.url, baseState());
