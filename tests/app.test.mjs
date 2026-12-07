@@ -361,6 +361,47 @@ test('Meal-Prep-Woche: ein Gericht für 5 Tage planen, Einkaufsliste, Abhaken, K
   noErrors(p);
 });
 
+test('Yazio-Portionen in Gramm: Vorschlag übernehmen rechnet Lebensmittel und Tagebuch um', async () => {
+  const yz = { id: 'yz:bauernschinken', name: 'Bauernschinken', brand: 'aus Yazio', n: { kcal: 288, p: 43, c: 1, f: 12 }, unit: 'portion', portion: 100, portionName: '1 Portion' };
+  const e = { id: 'e1', foodId: yz.id, name: yz.name, brand: yz.brand, n: yz.n, portion: 100, portionName: '1 Portion', grams: 150, meal: 'breakfast', kcal: 432, p: 64.5, c: 1.5, f: 18 };
+  const p = await openApp(srv.url, baseState({ foods: { [yz.id]: yz }, diary: { [ago(1)]: [e] } }));
+  await p.click('#nav [data-nav=settings]');
+  await p.click('[data-action=portions-open]');
+  await p.waitForSelector('.list.portions input.pg');
+  await p.fill('.list.portions input.pg', '120');
+  await p.click('[data-action=portion-set]');
+  const r = await evalS(p, (k) => ({ f: S.foods['yz:bauernschinken'], e: dayEntries(k)[0], todo: portionFoods().length }), ago(1));
+  assert.equal(r.f.n.kcal, 240);                // 288 kcal pro 120 g → 240 kcal / 100 g
+  assert.equal(r.f.portion, 120);
+  assert.equal(r.e.grams, 180);                 // 1,5 Portionen = 180 g
+  assert.equal(Math.round(r.e.kcal), 432);      // kcal bleiben gleich
+  assert.equal(r.todo, 0);
+  assert.equal(await evalS(p, () => shopAmount(S.foods['yz:bauernschinken'], 600)), '600 g');
+  noErrors(p);
+});
+
+test('Gerichte bewerten: Karte nach dem Essen, 🤩 zuerst, 👎 nie wieder', async () => {
+  const p = await openApp(srv.url, baseState());
+  // Mahlzeit aus der Empfehlung eintragen → Bewertungskarte erscheint
+  await p.waitForSelector('.mr-card');
+  const name = await p.$eval('.mr-card > .row > b', (x) => x.textContent.replace(/^[⭐🤩👍 ]+/u, ''));
+  await p.click('.mr-card [data-action=mr-add]');
+  await p.waitForSelector('.rate-card');
+  assert.match(await p.$eval('.rate-card', (x) => x.textContent), new RegExp(name.slice(0, 10)));
+  await p.click('.rate-card [data-action=rate][data-v="2"]');
+  assert.equal(await p.$('.rate-card'), null);
+  const key = await evalS(p, () => Object.keys(S.ratings)[0]);
+  assert.equal(await evalS(p, (k) => ratingOf(k), key), 2);
+  // 🤩 steht beim Meal-Prep in der passenden Mahlzeit vorne
+  const top = await evalS(p, (k) => { const t = findTpl(k); return t.types.map((m) => tplKey(prepCandidates(m)[0]) === k).some(Boolean); }, key);
+  assert.ok(top);
+  // 👎 → taucht nirgends mehr auf
+  await evalS(p, (k) => { S.ratings[k] = { v: -1, date: dayKey() }; }, key);
+  const gone = await evalS(p, (k) => ['breakfast', 'lunch', 'dinner', 'snack'].every((m) => !prepCandidates(m).some((t) => tplKey(t) === k)), key);
+  assert.ok(gone);
+  noErrors(p);
+});
+
 test('Backup-Erinnerung: erscheint, „Später“ blendet aus, Export setzt Datum', async () => {
   const diary = {}; for (let i = 1; i <= 8; i++) diary[ago(i)] = [{ id: 'x' + i, name: 'T', meal: 'lunch', kcal: 1500, p: 100, c: 100, f: 50 }];
   const p = await openApp(srv.url, baseState({ diary }));

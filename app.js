@@ -27,7 +27,7 @@ function weekStart(k = dayKey()) { const d = keyToDate(k); const wd = (d.getDay(
 
 // ---------------------------------------------------------------- Daten
 const STORE_KEY = 'ideal-v1';
-const APP_VERSION = '2026-12-07.9';
+const APP_VERSION = '2026-12-07.10';
 const MEALS = [['breakfast', 'Frühstück'], ['lunch', 'Mittagessen'], ['dinner', 'Abendessen'], ['snack', 'Snacks']];
 const ACTIVITY = [
   [1.3, 'Wenig Bewegung – Büro, < 5.000 Schritte'],
@@ -443,7 +443,7 @@ function ownMeals() {
   ownMealsCache = { sig, list };
   return list;
 }
-function isPortionFood(f) { return f && f.brand === 'aus Yazio' && f.portion === 100; }
+function isPortionFood(f) { return !!f && f.brand === 'aus Yazio' && f.portion === 100 && !f.gpp; }
 function amountText(food, grams) { return isPortionFood(food) ? `${fmt(grams / 100, grams % 100 ? 1 : 0)} Port.` : `${fmt(grams)} g`; }
 function buildMeal(tpl, target) {
   const items = tpl.own ? tpl.items.map(([food, g]) => ({ food, g })).filter((x) => x.food && x.food.n)
@@ -472,14 +472,14 @@ function mealRecHtml(kLeft, pLeft) {
   const noOwn = style === 'mine' && !own.length;
   const tpls = style === 'mine' && own.length ? own
     : [...(style === 'all' ? own : []), ...(window.MEAL_TEMPLATES || []).filter((t) => t.types.includes(type) && (style === 'all' || t.styles.includes(noOwn ? 'fav' : style)))];
-  const scored = tpls.map((t, i) => {
+  const scored = tpls.filter((t) => ratingOf(tplKey(t)) !== -1).map((t, i) => {
     const m = buildMeal(t, target);
     const fits = m.kcal <= kLeft + 60;
     const known = m.rows.filter((r) => recent.has(r.food.id)).length;
     const score = t.own   // eigene: vor allem wie oft & wie kürzlich, Eiweiß als Zweites
       ? Math.log2(t.n) * 4 + (m.p / Math.max(m.kcal, 1)) * 40 + (daysBetween(t.last, dayKey()) < 60 ? 2 : 0) + (fits ? 0 : -5) + jitter(mrSeed * 31 + i) * 4
       : (m.p / Math.max(m.kcal, 1)) * 100 + known * 0.4 + (fits ? 0 : -5) + Math.min(m.p, pLeft) / 50 + jitter(mrSeed * 31 + i) * 1.6;
-    return { ...m, score, fits };
+    return { ...m, score: score + rateBonus(tplKey(t)), fits };
   }).sort((x, y) => y.score - x.score);
   mrList = scored.slice(0, 3);
   const typeLabel = { breakfast: 'Frühstück', lunch: 'Mittag', dinner: 'Abend', snack: 'Snack' };
@@ -488,7 +488,7 @@ function mealRecHtml(kLeft, pLeft) {
     ${noOwn ? `<p class="small muted" style="margin:8px 0 0">Fürs ${typeLabel[type]} hast du noch keine Mahlzeit, die du öfter gleich isst – hier Ideen nach deinem Geschmack.</p>` : ''}
     <p class="small" style="margin:10px 0 6px">Für dein <b>${typeLabel[type]}</b>: ca. <b>${fmt(target)} kcal</b>${pLeft > 5 ? ` · heute noch <b>${fmt(pLeft)} g Eiweiß</b> offen` : ''}</p>
     ${mrList.length ? mrList.map((m, i) => `<div class="mr-card">
-      <div class="row between"><b>${m.tpl.own ? '⭐ ' : ''}${esc(m.tpl.name)}</b>${m.tpl.own ? '' : `<span class="muted small">⏱ ${m.tpl.min} Min</span>`}</div>
+      <div class="row between"><b>${m.tpl.own ? '⭐ ' : ''}${rateBadge(tplKey(m.tpl))}${esc(m.tpl.name)}</b>${m.tpl.own ? '' : `<span class="muted small">⏱ ${m.tpl.min} Min</span>`}</div>
       <div class="small muted" style="margin:2px 0 6px">${fmt(m.kcal)} kcal · <b class="good">${fmt(m.p)} g Eiweiß</b>${m.fits ? '' : ' · <span class="warn">etwas über deinem Rest</span>'}</div>
       <ul class="mr-items">${m.rows.map((r) => `<li><span>${esc(r.food.name.replace(/ \((roh oder gekocht|roh|gekocht)\)/, ''))}</span><span class="num muted">${amountText(r.food, r.grams)}</span></li>`).join('')}</ul>
       ${m.tpl.tip ? `<p class="small muted" style="margin:4px 0 0">${m.tpl.own ? '🔁' : '💡'} ${esc(m.tpl.tip)}</p>` : ''}
@@ -501,7 +501,7 @@ function addMealRec(i, k, mealType) {
   const m = mrList[i]; if (!m) return;
   m.rows.forEach((r) => {
     addEntry(k, { id: uid(), foodId: r.food.id, name: r.food.name, brand: r.food.brand, n: r.food.n, portion: r.food.portion, portionName: r.food.portionName,
-      grams: r.grams, meal: mealType, treat: isTreatFood(r.food), ...r.m });
+      grams: r.grams, meal: mealType, treat: isTreatFood(r.food), tpl: tplKey(m.tpl), ...r.m });
     rememberFood(r.food);
   });
   save();
@@ -1448,7 +1448,8 @@ const views = {
       ${backupHint()}
       ${mod('checkin') ? checkinCard() : ''}
       ${mod('morning') ? morningCard() : ''}
-      ${mod('kw') ? kwCard() : ''}` : ''}
+      ${mod('kw') ? kwCard() : ''}
+      ${rateCard()}` : ''}
       <div class="card">
         <div class="daynav"><button data-action="day" data-d="-1" aria-label="Vortag">‹</button><b>${fmtDay(k)}</b>
           <button data-action="day" data-d="1" ${k > dayKey() ? 'disabled' : ''} aria-label="Nächster Tag">›</button></div>
@@ -1674,6 +1675,7 @@ const views = {
         <h2>Daten</h2>
         <p class="small muted">Deine Daten liegen nur auf diesem iPhone. Mach ab und zu ein Backup (z. B. in die Dateien-App oder iCloud Drive).</p>
         <div class="btns"><button data-action="export">Backup exportieren</button><button data-action="import">Backup / Import laden</button></div>
+        ${portionHint() ? `<div class="btns" style="margin-top:8px">${portionHint()}</div>` : ''}
         <p class="small muted">Import aus Yazio: Apple-Health-Export → umgewandelte Datei hier laden. Wird <b>dazugefügt</b>, nichts wird überschrieben.</p>
         <input type="file" id="import-file" accept="application/json,.json" hidden>
         <button class="danger block" style="margin-top:8px" data-action="reset">Alle Daten löschen</button>
@@ -2424,6 +2426,7 @@ function loadScript(src) {
 async function onBarcode(code) {
   code = String(code).replace(/\D/g, '');
   if (!code) return;
+  if (barcodeHook) { const h = barcodeHook; barcodeHook = null; return h(code); }
   const known = Object.values(S.foods).find((f) => f.code === code);
   if (known) return openAmount(known);
   if (!OFFAT) await loadOffAt();
@@ -2642,7 +2645,7 @@ const actions = {
   'quick-add': () => openQuickAdd(),
   'custom-food': () => openCustomFood({ name: $('#food-q')?.value || '' }),
   'label-scan': () => openCustomFood({}, true),
-  'scan': () => openScanner(),
+  'scan': () => { barcodeHook = null; openScanner(); },
 
   'start-workout': (el) => {
     if (S.active && !confirm('Es läuft bereits ein Training. Verwerfen und neu starten?')) return;
@@ -3033,7 +3036,7 @@ function prepCandidates(slot) {
   const list = slot === 'lunch' || slot === 'dinner'
     ? [...prepFirst(tpls.filter((t) => t.styles.includes('fav'))), ...own, ...prepFirst(tpls.filter((t) => !t.styles.includes('fav')))]
     : [...own, ...tpls.filter((t) => t.styles.includes('fav')), ...tpls.filter((t) => !t.styles.includes('fav'))];
-  const seen = new Set(); return list.filter((t) => { const k = tplKey(t); if (seen.has(k)) return false; seen.add(k); return true; });
+  const seen = new Set(); return rateSort(list.filter((t) => { const k = tplKey(t); if (seen.has(k)) return false; seen.add(k); return true; }));
 }
 function nextMonday() { const t = dayKey(); const wd = (keyToDate(t).getDay() + 6) % 7; return addDays(t, 7 - wd); }
 function prepDays(d = prepDraft) { const start = d.start === 'mon' ? nextMonday() : addDays(dayKey(), 1); return Array.from({ length: d.days }, (_, i) => addDays(start, i)); }
@@ -3052,7 +3055,7 @@ function openPrep() {
     return `<div class="prep-slot ${m ? '' : 'off'}"><div class="row between"><b>${SLOT_LABEL[slot]}</b>
       <div class="row">${m ? `<button class="sm" data-action="prep-next" data-slot="${slot}">🔄 Anderes</button><button class="sm ghost" data-action="prep-off" data-slot="${slot}">frei</button>`
         : `<button class="sm" data-action="prep-next" data-slot="${slot}">+ Gericht</button>`}</div></div>
-      ${m ? `<div class="prep-name">${m.tpl.own ? '⭐ ' : m.tpl.styles.includes('fav') ? '❤️ ' : ''}${esc(m.tpl.name)}</div>
+      ${m ? `<div class="prep-name">${m.tpl.own ? '⭐ ' : m.tpl.styles.includes('fav') ? '❤️ ' : ''}${rateBadge(tplKey(m.tpl))}${esc(m.tpl.name)}</div>
         <div class="small muted">${fmt(m.kcal)} kcal · <b class="good">${fmt(m.p)} g Eiweiß</b> pro Portion${m.tpl.styles && m.tpl.styles.includes('prep') ? ' · 📦 gut vorzukochen' : ''}</div>`
         : '<div class="small muted">frei – isst du spontan</div>'}</div>`;
   }).join('');
@@ -3126,6 +3129,7 @@ function openShop() {
     ${groups.length ? groups.map(([, label, xs]) => `<h3 style="margin:14px 0 4px">${label}</h3><ul class="list shop">${xs.map((x) => `<li class="tap ${x.done ? 'done' : ''}" data-action="shop-toggle" data-id="${x.id}">
         <span class="check">${x.done ? '✓' : ''}</span><div class="grow"><div class="title">${esc(x.name)}</div></div><span class="num muted">${esc(x.amount || '')}</span></li>`).join('')}</ul>`).join('')
       : '<div class="empty small">Noch leer. Plane eine Meal-Prep-Woche oder trag etwas für morgen ein – dann entsteht die Liste automatisch.</div>'}
+    ${sh.items.some((x) => /Port\.$/.test(x.amount || '')) && portionHint() ? `<div class="hint" style="margin-top:10px">„Port.“ = Yazio-Portion. ${portionHint()}</div>` : ''}
     <form data-form="shop-add" class="row" style="margin-top:12px;gap:8px"><input name="name" placeholder="Eigener Eintrag (z. B. Küchenrolle)" style="flex:1"><button class="sm">+</button></form>
     <div class="btns" style="margin-top:10px"><button class="sm" data-action="shop-share">📤 Teilen</button><button class="sm" data-action="shop-refresh">🔄 Neu aus Plan</button>
       ${sh.items.some((x) => x.done) ? '<button class="sm ghost" data-action="shop-clear">Erledigte weg</button>' : ''}</div>`);
@@ -3154,14 +3158,14 @@ Object.assign(actions, {
       if (!key || dayEntries(k).some((e) => e.meal === slot)) continue;   // schon Geplantes/Gegessenes bleibt
       const m = prepMeal(slot, key); if (!m) continue;
       m.rows.forEach((r) => addEntry(k, { id: uid(), foodId: r.food.id, name: r.food.name, brand: r.food.brand, n: r.food.n, portion: r.food.portion, portionName: r.food.portionName,
-        grams: r.grams, meal: slot, treat: isTreatFood(r.food), prep: true, ...r.m }));
+        grams: r.grams, meal: slot, treat: isTreatFood(r.food), prep: true, tpl: key, ...r.m }));
       n++;
     }
     S.prep = { days, slots: { ...prepDraft.slots } };
     buildShop(days[0], days[days.length - 1]); save(); render();
     toast(`📦 ${n} Mahlzeiten geplant`); openShop();
   },
-  'prep-guide': () => openSheet(`<h2>🍳 Kochanleitung</h2><p class="small muted">Gesamtmengen für ${S.prep.days.length} Tage.</p>${prepGuide(S.prep)}`),
+  'prep-guide': () => openSheet(`<h2>🍳 Kochanleitung</h2><p class="small muted">Gesamtmengen für ${S.prep.days.length} Tage.</p>${prepGuide(S.prep)}${/Port\./.test(prepGuide(S.prep)) && portionHint() ? `<div class="hint">${portionHint()}</div>` : ''}`),
   'shop-open': () => openShop(),
   'shop-toggle': (el) => { const x = S.shop.items.find((i) => i.id === el.dataset.id); if (x) { x.done = !x.done; save(); openShop(); } },
   'shop-clear': () => { S.shop.items = S.shop.items.filter((x) => !x.done); save(); openShop(); },
@@ -3177,6 +3181,117 @@ Object.assign(forms, {
     const name = String(fd.get('name') || '').trim(); if (!name) return;
     S.shop = S.shop || { items: [] }; S.shop.items.push({ id: uid(), name, amount: '', cat: shopCat(name), done: false, manual: true }); save(); openShop();
   },
+});
+
+// ---------------------------------------------------------------- Yazio-Portionen in Gramm umrechnen
+// Yazio exportiert nur Werte pro Portion. Einmal „1 Portion = x g“ angeben → überall Gramm, auch rückwirkend.
+let portionLimit = 20; let barcodeHook = null;
+function portionFoods() {
+  const use = {};
+  for (const es of Object.values(S.diary)) for (const e of es) if (e.foodId) use[e.foodId] = (use[e.foodId] || 0) + 1;
+  return Object.values(S.foods).filter(isPortionFood).map((f) => ({ f, n: use[f.id] || 0 })).sort((a, b) => b.n - a.n);
+}
+function portionGuess(f) {
+  const ok = (x) => x.n && x.n.kcal > 20 && x.brand !== 'aus Yazio' && !x.incomplete;
+  const words = f.name.replace(/\(.*?\)/g, ' ').split(/[^A-Za-zÄÖÜäöüß]+/).filter((w) => w.length >= 4 && !/^(bio|clever|stk|mit|und|frisch)$/i.test(w)).sort((a, b) => b.length - a.length);
+  let hit = localMatches(f.name.replace(/\(.*?\)/g, ' ')).find(ok);
+  for (const w of words) { if (hit) break; hit = localMatches(w).find(ok); }
+  if (!hit || !f.n.kcal) return null;
+  const g = Math.round(f.n.kcal * 100 / hit.n.kcal / 5) * 5;
+  return g >= 5 && g <= 1500 ? { g, from: hit.name } : null;
+}
+function convertPortion(id, G, extra = {}) {
+  const f = S.foods[id]; if (!f || !isPortionFood(f) || !(G > 0)) return false;
+  const k = 100 / G; const r1 = (x) => Math.round(x * k * 10) / 10;
+  f.n = { ...f.n, kcal: Math.round(f.n.kcal * k), p: r1(f.n.p), c: r1(f.n.c), f: r1(f.n.f) };
+  f.portion = G; f.portionName = '1 Portion'; f.gpp = G; Object.assign(f, extra);
+  for (const es of Object.values(S.diary)) for (const e of es) {
+    if (e.foodId !== id) continue;
+    e.grams = Math.round(e.grams * G / 100); e.n = f.n; e.portion = G; e.portionName = f.portionName;
+  }
+  ownMealsCache = null;
+  if (S.shop && S.shop.from) {   // Einkaufsliste neu rechnen, Abgehaktes bleibt abgehakt
+    const done = new Set(S.shop.items.filter((x) => x.done).map((x) => x.name));
+    buildShop(S.shop.from, S.shop.to); S.shop.items.forEach((x) => { if (done.has(x.name)) x.done = true; });
+  }
+  save(); return true;
+}
+function openPortions() {
+  const all = portionFoods(); const list = all.slice(0, portionLimit);
+  openSheet(`<h2>⚖️ Portionen in Gramm</h2>
+    <p class="small muted">Yazio hat nur „1 Portion“ exportiert. Gib einmal an, wie viel Gramm deine übliche Portion hat – oder scanne die Packung, dann rechnet Ideal es selbst aus. Gilt auch rückwirkend für dein Tagebuch.</p>
+    ${list.length ? `<ul class="list portions">${list.map(({ f, n }) => { const gs = portionGuess(f); return `<li><div class="grow"><div class="title">${esc(f.name)}</div>
+        <div class="sub">1 Port. = ${fmt(f.n.kcal)} kcal · ${fmt(f.n.p)} g E · ${n}× gegessen${gs ? `<br>Vorschlag ≈ <b>${gs.g} g</b> (wie ${esc(gs.from)})` : ''}</div></div>
+        <input class="pg" data-id="${esc(f.id)}" inputmode="numeric" placeholder="${gs ? gs.g : 'g'}" aria-label="Gramm pro Portion">
+        <button class="sm primary" data-action="portion-set" data-id="${esc(f.id)}" aria-label="Übernehmen">✓</button>
+        <button class="sm" data-action="portion-scan" data-id="${esc(f.id)}" aria-label="Packung scannen">📷</button></li>`; }).join('')}</ul>
+      ${all.length > list.length ? `<button class="block sm" data-action="portion-more">${all.length - list.length} weitere anzeigen</button>` : ''}`
+      : '<div class="empty small">Alles in Gramm ✓</div>'}`);
+}
+function portionHint() {
+  const n = portionFoods().length;
+  return n ? `<button class="sm" data-action="portions-open">⚖️ ${n} Yazio-Portionen in Gramm umrechnen</button>` : '';
+}
+Object.assign(actions, {
+  'portions-open': () => { portionLimit = 20; openPortions(); },
+  'portion-more': () => { portionLimit += 30; openPortions(); },
+  'portion-set': (el) => {
+    const inp = document.querySelector(`input.pg[data-id="${CSS.escape(el.dataset.id)}"]`);
+    const g = num(inp && (inp.value || inp.placeholder));
+    if (!(g >= 5 && g <= 2000)) return toast('Bitte Gramm eingeben (5–2000)');
+    const name = S.foods[el.dataset.id].name;
+    if (convertPortion(el.dataset.id, g)) { toast(`${name}: 1 Portion = ${fmt(g)} g ✓`); openPortions(); render(); }
+  },
+  'portion-scan': (el) => {
+    const id = el.dataset.id;
+    barcodeHook = async (code) => {
+      try {
+        if (!OFFAT) await loadOffAt();
+        const p = (OFFAT_BY_CODE && OFFAT_BY_CODE[code]) || await offBarcode(code);
+        const f = S.foods[id];
+        if (!p || !p.n || !(p.n.kcal > 0)) { toast('Produkt nicht gefunden – Gramm bitte eintippen'); return openPortions(); }
+        const g = Math.round(f.n.kcal * 100 / p.n.kcal);
+        if (!(g >= 5 && g <= 2000)) { toast('Passt nicht zusammen – Gramm bitte eintippen'); return openPortions(); }
+        convertPortion(id, g, { code }); toast(`${f.name}: 1 Portion ≈ ${fmt(g)} g (laut Packung) ✓`); openPortions(); render();
+      } catch (e) { toast('Keine Verbindung – Gramm bitte eintippen'); openPortions(); }
+    };
+    openScanner();
+  },
+});
+
+// ---------------------------------------------------------------- Gerichte bewerten
+// Nach dem Essen kurz bewerten → 🤩/👍 kommen bei Empfehlung & Meal-Prep zuerst, 👎 nie wieder.
+const TASTE = [[-1, '👎', 'Nicht meins'], [0, '😐', 'Geht so'], [1, '👍', 'Gut'], [2, '🤩', 'Extrem gut']];
+function ratingOf(key) { const r = (S.ratings || {})[key]; return r ? r.v : null; }
+function rateBadge(key) { const v = ratingOf(key); return v === 2 ? '🤩 ' : v === 1 ? '👍 ' : ''; }
+function rateBonus(key) { return { 2: 8, 1: 4, 0: -3 }[ratingOf(key)] || 0; }
+function rateSort(list) {
+  const rank = (t) => ({ 2: 0, 1: 1, 0: 3 }[ratingOf(tplKey(t))] ?? 2);
+  return list.filter((t) => ratingOf(tplKey(t)) !== -1).map((t, i) => [t, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map((x) => x[0]);
+}
+function rateTodo() {
+  const days = [dayKey(), addDays(dayKey(), -1)]; const skip = S.rateSkip || {};
+  for (const k of days) for (const e of dayEntries(k)) {
+    if (!e.tpl || e.planned) continue;
+    const r = (S.ratings || {})[e.tpl];
+    if ((r && daysBetween(r.date, k) < 21) || (skip[e.tpl] && skip[e.tpl] >= k)) continue;
+    return { key: e.tpl, k, name: (findTpl(e.tpl) || { name: e.tpl.slice(2) }).name };
+  }
+  return null;
+}
+function rateCard() {
+  const t = rateTodo(); if (!t) return '';
+  return `<div class="card rate-card"><div class="row between"><b>😋 Wie hat's geschmeckt?</b><button class="ghost sm" data-action="rate-skip" data-key="${esc(t.key)}" aria-label="Später">✕</button></div>
+    <p class="small" style="margin:4px 0 8px">${esc(t.name)} <span class="muted">· ${t.k === dayKey() ? 'heute' : 'gestern'}</span></p>
+    <div class="rate-row">${TASTE.map(([v, ic, l]) => `<button data-action="rate" data-key="${esc(t.key)}" data-v="${v}"><span>${ic}</span><small>${l}</small></button>`).join('')}</div></div>`;
+}
+Object.assign(actions, {
+  'rate': (el) => {
+    S.ratings = S.ratings || {}; const v = Number(el.dataset.v);
+    S.ratings[el.dataset.key] = { v, date: dayKey() }; save(); render();
+    toast(v === 2 ? '🤩 Kommt beim Meal-Prep jetzt zuerst' : v === 1 ? '👍 Gemerkt' : v === 0 ? 'Gemerkt – kommt seltener' : '👎 Wird nicht mehr vorgeschlagen');
+  },
+  'rate-skip': (el) => { S.rateSkip = S.rateSkip || {}; S.rateSkip[el.dataset.key] = dayKey(); save(); render(); },
 });
 
 let lastDay = dayKey();
