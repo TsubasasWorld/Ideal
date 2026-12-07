@@ -289,6 +289,23 @@ test('Deine Muster: Wochenend-Effekt, Kalorienquellen, Eiweiß-Tipp', async () =
   noErrors(p);
 });
 
+test('Eigene Mahlzeiten: wiederkehrende Kombination wird vorgeschlagen und eingetragen', async () => {
+  const sem = { id: 'u:sem', name: 'Kaisersemmel', brand: 'Test', n: { kcal: 280, p: 9, c: 55, f: 2 } };
+  const sch = { id: 'u:sch', name: 'Schinken', brand: 'Test', n: { kcal: 120, p: 20, c: 1, f: 4 } };
+  const e = (f, g, i) => ({ id: f.id + i, foodId: f.id, name: f.name, brand: f.brand, n: f.n, grams: g, meal: 'breakfast', kcal: f.n.kcal * g / 100, p: f.n.p * g / 100, c: 0, f: 0 });
+  const diary = {}; for (let i = 1; i <= 4; i++) diary[ago(i)] = [e(sem, 60, i), e(sch, 50, i)];
+  const p = await openApp(srv.url, baseState({ diary, foods: { 'u:sem': sem, 'u:sch': sch } }));
+  await p.waitForSelector('.mr-card');
+  await p.click('[data-action=mr-type][data-v=breakfast]');
+  assert.equal(await p.$eval('[data-action=mr-style].on', (x) => x.dataset.v), 'mine');
+  assert.equal(await p.$eval('.mr-card > .row > b', (x) => x.textContent), '⭐ Kaisersemmel + Schinken');
+  assert.match(await p.$eval('.mr-card', (x) => x.textContent), /4× gegessen/);
+  const before = await evalS(p, () => dayEntries(foodDate).length);
+  await p.click('.mr-card [data-action=mr-add]');
+  assert.equal(await evalS(p, () => dayEntries(foodDate).length), before + 2);
+  noErrors(p);
+});
+
 test('Backup-Erinnerung: erscheint, „Später“ blendet aus, Export setzt Datum', async () => {
   const diary = {}; for (let i = 1; i <= 8; i++) diary[ago(i)] = [{ id: 'x' + i, name: 'T', meal: 'lunch', kcal: 1500, p: 100, c: 100, f: 50 }];
   const p = await openApp(srv.url, baseState({ diary }));

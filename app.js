@@ -27,7 +27,7 @@ function weekStart(k = dayKey()) { const d = keyToDate(k); const wd = (d.getDay(
 
 // ---------------------------------------------------------------- Daten
 const STORE_KEY = 'ideal-v1';
-const APP_VERSION = '2026-12-07.5';
+const APP_VERSION = '2026-12-07.6';
 const MEALS = [['breakfast', 'Frühstück'], ['lunch', 'Mittagessen'], ['dinner', 'Abendessen'], ['snack', 'Snacks']];
 const ACTIVITY = [
   [1.3, 'Wenig Bewegung – Büro, < 5.000 Schritte'],
@@ -400,8 +400,8 @@ function suggestHome(kLeft, pLeft) {
 }
 // ---- Mahlzeiten-Empfehlung: Vorlagen aus meals.js, skaliert auf deine restlichen kcal
 const MEAL_SHARE = { breakfast: 0.25, lunch: 0.35, dinner: 0.3, snack: 0.1 };
-const MR_STYLES = [['all', 'Alle'], ['quick', '⚡ Schnell'], ['warm', '🔥 Warm'], ['prep', '📦 Meal-Prep'], ['veggie', '🥦 Vegetarisch'], ['at', '🇦🇹 Österreichisch'], ['sweet', '🍓 Süß']];
-let mrType = null; let mrStyle = 'all'; let mrSeed = 0; let mrList = [];
+const MR_STYLES = [['mine', '⭐ Meine'], ['all', 'Alle'], ['quick', '⚡ Schnell'], ['warm', '🔥 Warm'], ['prep', '📦 Meal-Prep'], ['veggie', '🥦 Vegetarisch'], ['at', '🇦🇹 Österreichisch'], ['sweet', '🍓 Süß']];
+let mrType = null; let mrStyle = null; let mrSeed = 0; let mrList = [];
 let suggestPlace = 'home';
 function mealSlotTarget(type, kLeft) {
   const T = targets(); const share = T.kcal * MEAL_SHARE[type];
@@ -411,13 +411,50 @@ function mealSlotTarget(type, kLeft) {
   const t = lastOfDay ? kLeft - (type === 'dinner' ? T.kcal * 0.05 : 0) : Math.min(share, kLeft);
   return Math.max(150, Math.min(t, share * 1.4, kLeft));
 }
+// Eigene Mahlzeiten: Kombinationen, die du mindestens 3× im letzten Jahr gegessen hast
+let ownMealsCache = null;
+function ownMeals() {
+  const sig = Object.keys(S.diary).length + ':' + dayKey();
+  if (ownMealsCache && ownMealsCache.sig === sig) return ownMealsCache.list;
+  const today = dayKey(); const from = addDays(today, -365); const groups = {};
+  for (const k of Object.keys(S.diary)) {
+    if (k < from || k >= today) continue;
+    const byMeal = {};
+    for (const e of dayEntries(k)) if (!e.planned && e.n && e.grams > 0 && e.n.kcal > 0) (byMeal[e.meal] || (byMeal[e.meal] = [])).push(e);
+    for (const [meal, es] of Object.entries(byMeal)) {
+      const names = [...new Set(es.map((e) => e.name))].sort();
+      if (names.length > 6 || (names.length < 2 && meal !== 'snack')) continue;
+      const key = names.join(' + ');
+      const g = groups[key] || (groups[key] = { names, n: 0, last: '', meals: {}, grams: {}, food: {} });
+      g.n++; if (k > g.last) g.last = k; g.meals[meal] = (g.meals[meal] || 0) + 1;
+      for (const e of es) {
+        (g.grams[e.name] || (g.grams[e.name] = [])).push(e.grams);
+        g.food[e.name] = g.food[e.name] || getFood(e.foodId) || { id: e.foodId || 'e:' + e.name, name: e.name, brand: e.brand, n: e.n, portion: e.portion, portionName: e.portionName };
+      }
+    }
+  }
+  const median = (a) => { const x = [...a].sort((p, q) => p - q); return x[Math.floor(x.length / 2)]; };
+  const list = Object.values(groups).filter((g) => g.n >= 3).sort((a, b) => b.n - a.n).slice(0, 60).map((g) => {
+    const items = g.names.map((nm) => [g.food[nm], median(g.grams[nm])]);
+    const total = g.n;
+    return { own: true, name: g.names.map((x) => x.replace(/\s*\(.*?\)/g, '')).join(' + '), types: Object.keys(g.meals).filter((m) => g.meals[m] >= Math.max(1, total * 0.2)),
+      styles: ['mine'], min: 0, items, n: g.n, last: g.last, tip: `${g.n}× gegessen, zuletzt ${fmtDay(g.last)}` };
+  });
+  ownMealsCache = { sig, list };
+  return list;
+}
+function isPortionFood(f) { return f && f.brand === 'aus Yazio' && f.portion === 100; }
+function amountText(food, grams) { return isPortionFood(food) ? `${fmt(grams / 100, grams % 100 ? 1 : 0)} Port.` : `${fmt(grams)} g`; }
 function buildMeal(tpl, target) {
-  const items = tpl.items.map(([name, g]) => ({ food: allFoods().find((f) => f.name === name), g })).filter((x) => x.food);
+  const items = tpl.own ? tpl.items.map(([food, g]) => ({ food, g })).filter((x) => x.food && x.food.n)
+    : tpl.items.map(([name, g]) => ({ food: allFoods().find((f) => f.name === name), g })).filter((x) => x.food);
   const kcal0 = items.reduce((x, i) => x + (i.food.n.kcal * i.g) / 100, 0) || 1;
-  const fct = Math.min(1.5, Math.max(0.6, target / kcal0));
+  const fct = tpl.own ? Math.min(1.25, Math.max(0.75, target / kcal0)) : Math.min(1.5, Math.max(0.6, target / kcal0));   // eigene Mahlzeiten nur sanft anpassen
   const rows = items.map(({ food, g }) => {
     let grams = g * fct;
-    if (food.portion && g % food.portion === 0) grams = Math.max(1, Math.round(grams / food.portion)) * food.portion;   // ganze Eier, Bananen …
+    if (isPortionFood(food)) grams = Math.max(25, Math.round(grams / 25) * 25);              // Yazio-Portionen in Vierteln
+    else if (tpl.own) grams = Math.max(5, Math.round(grams / 5) * 5);
+    else if (food.portion && g % food.portion === 0) grams = Math.max(1, Math.round(grams / food.portion)) * food.portion;   // ganze Eier, Bananen …
     else grams = Math.max(5, Math.round(grams / 5) * 5);
     return { food, grams, m: macrosFor(food.n, grams) };
   });
@@ -430,24 +467,31 @@ function mealRecHtml(kLeft, pLeft) {
   const type = mrType || mealNow();
   const target = mealSlotTarget(type, kLeft);
   const recent = new Set(S.recent);
-  const tpls = (window.MEAL_TEMPLATES || []).filter((t) => t.types.includes(type) && (mrStyle === 'all' || t.styles.includes(mrStyle)));
+  const own = ownMeals().filter((t) => t.types.includes(type));
+  const style = mrStyle || (own.length ? 'mine' : 'all');
+  const noOwn = style === 'mine' && !own.length;
+  const tpls = style === 'mine' && own.length ? own
+    : [...(style === 'all' ? own : []), ...(window.MEAL_TEMPLATES || []).filter((t) => t.types.includes(type) && (style === 'all' || noOwn || t.styles.includes(style)))];
   const scored = tpls.map((t, i) => {
     const m = buildMeal(t, target);
     const fits = m.kcal <= kLeft + 60;
-    const own = m.rows.filter((r) => recent.has(r.food.id)).length;
-    const score = (m.p / Math.max(m.kcal, 1)) * 100 + own * 0.4 + (fits ? 0 : -5) + Math.min(m.p, pLeft) / 50 + jitter(mrSeed * 31 + i) * 1.6;
+    const known = m.rows.filter((r) => recent.has(r.food.id)).length;
+    const score = t.own   // eigene: vor allem wie oft & wie kürzlich, Eiweiß als Zweites
+      ? Math.log2(t.n) * 4 + (m.p / Math.max(m.kcal, 1)) * 40 + (daysBetween(t.last, dayKey()) < 60 ? 2 : 0) + (fits ? 0 : -5) + jitter(mrSeed * 31 + i) * 4
+      : (m.p / Math.max(m.kcal, 1)) * 100 + known * 0.4 + (fits ? 0 : -5) + Math.min(m.p, pLeft) / 50 + jitter(mrSeed * 31 + i) * 1.6;
     return { ...m, score, fits };
   }).sort((x, y) => y.score - x.score);
   mrList = scored.slice(0, 3);
   const typeLabel = { breakfast: 'Frühstück', lunch: 'Mittag', dinner: 'Abend', snack: 'Snack' };
   return `<div class="chips mr-types">${Object.entries(typeLabel).map(([id, l]) => `<button class="chip ${type === id ? 'on' : ''}" data-action="mr-type" data-v="${id}">${l}</button>`).join('')}</div>
-    <div class="chips mr-styles">${MR_STYLES.map(([id, l]) => `<button class="chip ${mrStyle === id ? 'on' : ''}" data-action="mr-style" data-v="${id}">${l}</button>`).join('')}</div>
+    <div class="chips mr-styles">${MR_STYLES.map(([id, l]) => `<button class="chip ${style === id ? 'on' : ''}" data-action="mr-style" data-v="${id}">${l}</button>`).join('')}</div>
+    ${noOwn ? `<p class="small muted" style="margin:8px 0 0">Fürs ${typeLabel[type]} hast du noch keine Mahlzeit, die du öfter gleich isst – hier Vorlagen.</p>` : ''}
     <p class="small" style="margin:10px 0 6px">Für dein <b>${typeLabel[type]}</b>: ca. <b>${fmt(target)} kcal</b>${pLeft > 5 ? ` · heute noch <b>${fmt(pLeft)} g Eiweiß</b> offen` : ''}</p>
     ${mrList.length ? mrList.map((m, i) => `<div class="mr-card">
-      <div class="row between"><b>${esc(m.tpl.name)}</b><span class="muted small">⏱ ${m.tpl.min} Min</span></div>
+      <div class="row between"><b>${m.tpl.own ? '⭐ ' : ''}${esc(m.tpl.name)}</b>${m.tpl.own ? '' : `<span class="muted small">⏱ ${m.tpl.min} Min</span>`}</div>
       <div class="small muted" style="margin:2px 0 6px">${fmt(m.kcal)} kcal · <b class="good">${fmt(m.p)} g Eiweiß</b>${m.fits ? '' : ' · <span class="warn">etwas über deinem Rest</span>'}</div>
-      <ul class="mr-items">${m.rows.map((r) => `<li><span>${esc(r.food.name.replace(/ \((roh oder gekocht|roh|gekocht)\)/, ''))}</span><span class="num muted">${fmt(r.grams)} g</span></li>`).join('')}</ul>
-      ${m.tpl.tip ? `<p class="small muted" style="margin:4px 0 0">💡 ${esc(m.tpl.tip)}</p>` : ''}
+      <ul class="mr-items">${m.rows.map((r) => `<li><span>${esc(r.food.name.replace(/ \((roh oder gekocht|roh|gekocht)\)/, ''))}</span><span class="num muted">${amountText(r.food, r.grams)}</span></li>`).join('')}</ul>
+      ${m.tpl.tip ? `<p class="small muted" style="margin:4px 0 0">${m.tpl.own ? '🔁' : '💡'} ${esc(m.tpl.tip)}</p>` : ''}
       <div class="btns" style="margin-top:8px"><button class="sm primary" data-action="mr-add" data-i="${i}">Eintragen</button>
         <button class="sm" data-action="mr-plan" data-i="${i}">📝 Für morgen</button></div>
     </div>`).join('') + '<button class="block sm" data-action="mr-more">🔄 Andere Vorschläge</button>'

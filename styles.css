@@ -414,6 +414,7 @@ body.timer-on main { padding-bottom: 84px; }
 .mr-card { background: var(--card-2); border-radius: 12px; padding: 12px; margin: 8px 0; }
 .mr-items { list-style: none; padding: 0; margin: 0; font-size: 14px; }
 .mr-items li { display: flex; justify-content: space-between; padding: 2px 0; }
+.mr-items li > .num { white-space: nowrap; padding-left: 10px; }
 
 /* Deine Muster */
 .pat-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
