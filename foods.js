@@ -57,6 +57,7 @@ window.BASIC_FOODS = [
   ['Haferdrink', 46, 0.7, 6.7, 1.5, 250, '1 Glas'],
   ['Sojadrink ungesüßt', 33, 3.3, 0.5, 1.9, 250, '1 Glas'],
   ['Schlagobers 36 %', 340, 2.4, 3.2, 36, 30, '1 Portion'],
+  ['Kochcreme light (z. B. Cremefine 7 %)', 85, 3, 4.5, 7, 50, '1 Schuss'],
   ['Sauerrahm 15 %', 162, 3, 3.6, 15, 30, '1 EL'],
   ['Crème fraîche', 290, 2.4, 2.8, 30, 30, '1 EL'],
   ['Butter', 740, 0.7, 0.6, 82, 10, '1 Portion'],
@@ -95,6 +96,7 @@ window.BASIC_FOODS = [
   ['Pommes frites (zubereitet)', 290, 3.4, 36, 15, 150, '1 Portion'],
   ['Erdäpfelpüree', 100, 2, 14, 4, 200, '1 Portion'],
   ['Erdäpfelsalat', 110, 2, 15, 5, 200, '1 Portion'],
+  ['Gnocchi (Kühlregal)', 155, 4, 32, 0.6, 200, '1 Portion'],
   ['Vollkornbrot', 215, 7, 39, 2, 50, '1 Scheibe'],
   ['Mischbrot', 220, 7, 43, 1.5, 50, '1 Scheibe'],
   ['Toastbrot', 260, 8, 47, 4, 25, '1 Scheibe'],
@@ -179,6 +181,8 @@ window.BASIC_FOODS = [
   ['Senf', 70, 4, 5, 4, 10, '1 TL'],
   ['Pesto', 450, 5, 5, 45, 20, '1 EL'],
   ['Sojasauce', 60, 8, 6, 0.1, 10, '1 EL'],
+  ['Passierte Tomaten', 30, 1.4, 5, 0.2, 200, '½ Packung'],
+  ['Ajvar', 75, 1.5, 8, 4, 20, '1 EL'],
 
   // ---- Süßes & Knabbereien
   ['Milchschokolade (z. B. Milka)', 540, 7, 56, 31, 25, '1 Reihe', 100],

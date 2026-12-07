@@ -27,7 +27,7 @@ function weekStart(k = dayKey()) { const d = keyToDate(k); const wd = (d.getDay(
 
 // ---------------------------------------------------------------- Daten
 const STORE_KEY = 'ideal-v1';
-const APP_VERSION = '2026-12-07.6';
+const APP_VERSION = '2026-12-07.7';
 const MEALS = [['breakfast', 'Frühstück'], ['lunch', 'Mittagessen'], ['dinner', 'Abendessen'], ['snack', 'Snacks']];
 const ACTIVITY = [
   [1.3, 'Wenig Bewegung – Büro, < 5.000 Schritte'],
@@ -400,7 +400,7 @@ function suggestHome(kLeft, pLeft) {
 }
 // ---- Mahlzeiten-Empfehlung: Vorlagen aus meals.js, skaliert auf deine restlichen kcal
 const MEAL_SHARE = { breakfast: 0.25, lunch: 0.35, dinner: 0.3, snack: 0.1 };
-const MR_STYLES = [['mine', '⭐ Meine'], ['all', 'Alle'], ['quick', '⚡ Schnell'], ['warm', '🔥 Warm'], ['prep', '📦 Meal-Prep'], ['veggie', '🥦 Vegetarisch'], ['at', '🇦🇹 Österreichisch'], ['sweet', '🍓 Süß']];
+const MR_STYLES = [['mine', '⭐ Meine'], ['fav', '❤️ Für dich'], ['all', 'Alle'], ['quick', '⚡ Schnell'], ['warm', '🔥 Warm'], ['prep', '📦 Meal-Prep'], ['veggie', '🥦 Vegetarisch'], ['at', '🇦🇹 Österreichisch'], ['sweet', '🍓 Süß']];
 let mrType = null; let mrStyle = null; let mrSeed = 0; let mrList = [];
 let suggestPlace = 'home';
 function mealSlotTarget(type, kLeft) {
@@ -447,7 +447,7 @@ function isPortionFood(f) { return f && f.brand === 'aus Yazio' && f.portion ===
 function amountText(food, grams) { return isPortionFood(food) ? `${fmt(grams / 100, grams % 100 ? 1 : 0)} Port.` : `${fmt(grams)} g`; }
 function buildMeal(tpl, target) {
   const items = tpl.own ? tpl.items.map(([food, g]) => ({ food, g })).filter((x) => x.food && x.food.n)
-    : tpl.items.map(([name, g]) => ({ food: allFoods().find((f) => f.name === name), g })).filter((x) => x.food);
+    : tpl.items.map(([name, g]) => ({ food: allFoods().find((f) => f.name === name && f.id === 'b:' + name) || allFoods().find((f) => f.name === name), g })).filter((x) => x.food);
   const kcal0 = items.reduce((x, i) => x + (i.food.n.kcal * i.g) / 100, 0) || 1;
   const fct = tpl.own ? Math.min(1.25, Math.max(0.75, target / kcal0)) : Math.min(1.5, Math.max(0.6, target / kcal0));   // eigene Mahlzeiten nur sanft anpassen
   const rows = items.map(({ food, g }) => {
@@ -471,7 +471,7 @@ function mealRecHtml(kLeft, pLeft) {
   const style = mrStyle || (own.length ? 'mine' : 'all');
   const noOwn = style === 'mine' && !own.length;
   const tpls = style === 'mine' && own.length ? own
-    : [...(style === 'all' ? own : []), ...(window.MEAL_TEMPLATES || []).filter((t) => t.types.includes(type) && (style === 'all' || noOwn || t.styles.includes(style)))];
+    : [...(style === 'all' ? own : []), ...(window.MEAL_TEMPLATES || []).filter((t) => t.types.includes(type) && (style === 'all' || t.styles.includes(noOwn ? 'fav' : style)))];
   const scored = tpls.map((t, i) => {
     const m = buildMeal(t, target);
     const fits = m.kcal <= kLeft + 60;
@@ -485,7 +485,7 @@ function mealRecHtml(kLeft, pLeft) {
   const typeLabel = { breakfast: 'Frühstück', lunch: 'Mittag', dinner: 'Abend', snack: 'Snack' };
   return `<div class="chips mr-types">${Object.entries(typeLabel).map(([id, l]) => `<button class="chip ${type === id ? 'on' : ''}" data-action="mr-type" data-v="${id}">${l}</button>`).join('')}</div>
     <div class="chips mr-styles">${MR_STYLES.map(([id, l]) => `<button class="chip ${style === id ? 'on' : ''}" data-action="mr-style" data-v="${id}">${l}</button>`).join('')}</div>
-    ${noOwn ? `<p class="small muted" style="margin:8px 0 0">Fürs ${typeLabel[type]} hast du noch keine Mahlzeit, die du öfter gleich isst – hier Vorlagen.</p>` : ''}
+    ${noOwn ? `<p class="small muted" style="margin:8px 0 0">Fürs ${typeLabel[type]} hast du noch keine Mahlzeit, die du öfter gleich isst – hier Ideen nach deinem Geschmack.</p>` : ''}
     <p class="small" style="margin:10px 0 6px">Für dein <b>${typeLabel[type]}</b>: ca. <b>${fmt(target)} kcal</b>${pLeft > 5 ? ` · heute noch <b>${fmt(pLeft)} g Eiweiß</b> offen` : ''}</p>
     ${mrList.length ? mrList.map((m, i) => `<div class="mr-card">
       <div class="row between"><b>${m.tpl.own ? '⭐ ' : ''}${esc(m.tpl.name)}</b>${m.tpl.own ? '' : `<span class="muted small">⏱ ${m.tpl.min} Min</span>`}</div>

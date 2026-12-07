@@ -306,6 +306,19 @@ test('Eigene Mahlzeiten: wiederkehrende Kombination wird vorgeschlagen und einge
   noErrors(p);
 });
 
+test('Vorlagen: alle Zutaten sind bekannte Lebensmittel, „Für dich“ hat Vorschläge für jede Mahlzeit', async () => {
+  const p = await openApp(srv.url, baseState());
+  const r = await p.evaluate(() => {
+    const names = new Set(BASIC_FOODS.map((f) => f[0]));
+    const missing = MEAL_TEMPLATES.flatMap((t) => t.items.map(([n]) => n)).filter((n) => !names.has(n));
+    const fav = ['breakfast', 'lunch', 'dinner', 'snack'].map((m) => MEAL_TEMPLATES.filter((t) => t.styles.includes('fav') && t.types.includes(m)).length);
+    return { missing, fav };
+  });
+  assert.deepEqual(r.missing, []);
+  assert.ok(r.fav.every((n) => n >= 3), String(r.fav));
+  noErrors(p);
+});
+
 test('Backup-Erinnerung: erscheint, „Später“ blendet aus, Export setzt Datum', async () => {
   const diary = {}; for (let i = 1; i <= 8; i++) diary[ago(i)] = [{ id: 'x' + i, name: 'T', meal: 'lunch', kcal: 1500, p: 100, c: 100, f: 50 }];
   const p = await openApp(srv.url, baseState({ diary }));
