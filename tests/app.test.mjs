@@ -218,6 +218,74 @@ test('Diät-Pause: Erhaltung statt Defizit, Eiweiß bleibt, Banner, vorzeitig be
   noErrors(p);
 });
 
+test('Wochenkonto im Essen-Bereich: Extra-Tag einplanen verteilt kcal auf die anderen Tage', async () => {
+  const p = await openApp(srv.url, baseState());
+  const base = await evalS(p, () => targets().kcal);
+  assert.equal(await p.$('#week-account'), null, 'nicht auf dem Dashboard');
+  await p.click('#nav [data-nav=food]');
+  await p.waitForSelector('#week-account');
+  const future = await p.$$eval('#week-account [data-action=week-day]', (e) => e.map((x) => x.dataset.k));
+  if (!future.length) return;                                   // Sonntag: keine Tage mehr übrig
+  const day = future[future.length - 1];
+  await p.click(`#week-account [data-action=week-day][data-k="${day}"]`);
+  await p.click('#week-account [data-action=week-plan][data-v="500"]');
+  const r = await evalS(p, (d) => {
+    const a = weekAccount(); return { extra: targets(S.profile, currentWeight(), d).kcal, today: targets().kcal, sum: a.budget };
+  }, day);
+  assert.equal(r.extra, base + 500);
+  assert.ok(r.today < base, 'heute weniger');
+  assert.ok(Math.abs(r.sum - base * 7) <= 40, 'Wochensumme bleibt gleich: ' + r.sum + ' vs ' + base * 7);
+  assert.match(await p.textContent('#week-account'), /\+500 kcal/);
+  await p.click('[data-action=week-plan-del]');
+  assert.equal(await evalS(p, () => targets().kcal), base);
+  noErrors(p);
+});
+
+test('Meal-Prep für 2 Personen: Einkauf doppelt, Tagebuch nur eigene Portion', async () => {
+  const p = await openApp(srv.url, baseState());
+  await p.click('#nav [data-nav=food]');
+  await p.click('[data-action=prep-open]');
+  await p.click('[data-action=prep-days][data-v="3"]');
+  await p.click('[data-action=prep-apply]');
+  await p.waitForSelector('.list.shop');
+  const one = await evalS(p, () => ({ shop: S.shop.items.map((x) => x.name + ':' + x.amount), g: dayEntries(S.prep.days[0]).reduce((a, e) => a + e.grams, 0) }));
+  await p.click('[data-action=close-sheet]');
+  // gleiche Woche nochmal, diesmal für 2 (Tagebuch bleibt, Liste wird neu gebaut)
+  await p.click('[data-action=prep-open]');
+  await p.click('[data-action=prep-days][data-v="3"]');
+  await p.click('[data-action=prep-people][data-v="2"]');
+  assert.match(await p.textContent('#sheet'), /nur deine Portion/);
+  await p.click('[data-action=prep-apply]');
+  await p.waitForSelector('.list.shop');
+  const two = await evalS(p, () => ({ people: S.prep.people, g: dayEntries(S.prep.days[0]).reduce((a, e) => a + e.grams, 0), sum: S.shop.items.length }));
+  assert.equal(two.people, 2);
+  assert.equal(two.g, one.g);                     // eigene Einträge unverändert
+  const grams = (list) => list.map((x) => { const a = x.split(':')[1] || ''; const v = Number((a.match(/[\d.,]+/) || ['0'])[0].replace('.', '').replace(',', '.')); return /kg/.test(a) ? v * 1000 : v; }).reduce((a, b) => a + b, 0);
+  const twoShop = await evalS(p, () => S.shop.items.map((x) => x.name + ':' + x.amount));
+  assert.ok(grams(twoShop) > grams(one.shop) * 1.6, `Einkauf ~doppelt: ${grams(one.shop)} → ${grams(twoShop)}`);
+  await p.click('[data-action=close-sheet]');
+  await p.click('[data-action=prep-guide]');
+  assert.match(await p.textContent('#sheet'), /× 6 Portionen/);
+  noErrors(p);
+});
+
+test('Schlankes Dashboard + Sonntags-Karte „diese Woche vs. letzte“', async () => {
+  const day = (kcal, p) => [{ id: 'x' + kcal + p, name: 'Essen', meal: 'lunch', kcal, p, c: 100, f: 50 }];
+  const diary = {}; for (let i = 1; i <= 14; i++) diary[ago(i)] = day(i <= 7 ? 2000 : 2300, i % 2 ? 190 : 120);
+  const p = await openApp(srv.url, baseState({ diary, weights: Array.from({ length: 14 }, (_, i) => ({ date: ago(14 - i), kg: 93 - i * 0.1 })) }));
+  // ohne Training: kein Morgen-Check, keine Trainingskarte; Details eingeklappt
+  assert.equal(await p.$('.mc-row'), null);
+  assert.doesNotMatch(await p.textContent('#main'), /Als Nächstes dran/);
+  assert.equal(await p.$eval('details.day-more', (d) => d.open), false);
+  assert.equal(await p.$('.supp-add'), null);                     // Hinzufügen erst über „Bearbeiten“
+  // Wochen-Karte
+  const html = await evalS(p, () => weekMiniCard());
+  assert.match(html, /Ø kcal/); assert.match(html, /Tage Eiweiß/); assert.match(html, /Gewichtstrend/);
+  const c = await evalS(p, () => weekCompare());
+  assert.ok(c.now.n >= 1 && c.prev.n >= 5);
+  noErrors(p);
+});
+
 // ---------------------------------------------------------------- Naschen
 test('Nasch-Budget: Süßes wird erkannt und gezählt, Heißhunger-Knopf läuft', async () => {
   const p = await openApp(srv.url, baseState());
@@ -240,6 +308,7 @@ test('Supplemente abhaken, hinzufügen, entfernen; Serien zählen', async () => 
   const p = await openApp(srv.url, baseState({ habitLog: { [ago(1)]: { selen: true }, [ago(2)]: { selen: true } } }));
   await p.click('.supps li:has-text("Selen")');
   assert.equal(await evalS(p, () => habitStreak(S.habits.find((h) => h.id === 'selen'))), 3);
+  await p.click('[data-action=supp-edit]');
   await p.fill('.supp-add input[name=name]', 'Zink'); await p.click('.supp-add button');
   assert.ok((await p.$$eval('.supps .title', (e) => e.map((x) => x.textContent))).includes('Zink'));
   await p.click('.supps li:has-text("Zink") [data-action=supp-remove]');
@@ -533,6 +602,8 @@ test('Mahlzeiten-Empfehlung: Typ & Stil, skaliert, eintragen und für morgen pla
   await p.waitForSelector('.mr-card');
   await p.click('[data-action=mr-type][data-v=lunch]');
   await p.click('[data-action=mr-style][data-v=at]');
+  assert.equal(await p.$$eval('.mr-card', (e) => e.length), 1);   // Dashboard: erst ein Vorschlag
+  await p.click('[data-action=mr-show]');
   const names = await p.$$eval('.mr-card > .row > b', (e) => e.map((x) => x.textContent));
   assert.equal(names.length, 3);
   const tplOk = await p.evaluate((ns) => ns.every((n) => MEAL_TEMPLATES.find((t) => t.name === n).styles.includes('at')), names);

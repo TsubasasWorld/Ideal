@@ -31,6 +31,12 @@ Persönliche iPhone-App ohne App Store und ohne Entwickler-Lizenz:
 
 **Beste Wahl unterwegs** – unter „Was soll ich essen?“: bei 🍔 McDonald's und 🍺 Gasthaus schlägt die App echte Produkte bzw. Gerichte vor, die in deine restlichen kcal passen – meistes Eiweiß pro kcal zuerst, mit Beilage (Karottensticks, Salat) oder halber Portion; ein Tipp trägt alles ein.
 
+**Wochenkonto** (nur unter „Essen“) – die Woche Mo–So als Ganzes: Puffer bis gestern, Rest pro Tag, Mini-Kalender. Extra-Tag einplanen (z. B. Samstag +500 kcal) → die übrigen Tage bekommen automatisch etwas weniger.
+
+**Heute schlank** – nur das Wichtige: Ring & Makros, Schritte, Naschen, Gewicht, Ziel. Verbrauch, Bilanz und Etappen sind eingeklappt; Morgen-Check und Trainingskarte erscheinen erst, wenn du trainierst; Supplemente hinzufügen über „Bearbeiten“; „Was soll ich essen?“ zeigt erst einen Vorschlag. Sonntag/Montag: kleine Karte „diese Woche vs. letzte“ (Ø kcal, Eiweiß-Tage, Gewichtstrend), der ganze Wochenbericht per Tipp.
+
+**Meal-Prep für 2** – „👥 für 2 Personen“: Einkaufsliste und Kochanleitung doppelt, eingetragen wird nur deine Portion.
+
 **Diät-Pause** – im Profil 1–6 Wochen „Erhaltung“ planen (z. B. rund um die Geburt): Kalorienziel = Verbrauch, Eiweiß bleibt, Banner auf „Heute“, danach automatisch wieder Defizit. Nach 12 Wochen Defizit gibt's einen Hinweis.
 
 **Supplement-Check** – „Was brauche ich wirklich?“: Basis / Optional / Nicht nötig, jeweils mit Zweck und Dosis, angepasst an deine Daten (Eiweißziel erreicht? Fisch pro Woche? Training? Winter?). Ein Tipp entfernt Unnötiges, der Verlauf bleibt.
@@ -96,7 +102,7 @@ Sprüche anpassen: `quotes.json` bearbeiten (gilt für App und Widget). Ohne `AP
 
 ## Tests
 
-34 automatische Tests prüfen die Hauptabläufe (Essen, Suche, Etiketten-Parser, Favoriten, Plan für morgen, Naschen, Supplemente, Schritte, Training, Check-in, Kinderwunsch, Module, Backup, Yazio-Import, Muster, Backup-Erinnerung, Meal-Prep, Portionen, Bewertung, neue Lebensmittellisten, Supplement-Check, Beste Wahl unterwegs, Diät-Pause) in einem simulierten iPhone:
+37 automatische Tests prüfen die Hauptabläufe (Essen, Suche, Etiketten-Parser, Favoriten, Plan für morgen, Naschen, Supplemente, Schritte, Training, Check-in, Kinderwunsch, Module, Backup, Yazio-Import, Muster, Backup-Erinnerung, Meal-Prep, Portionen, Bewertung, neue Lebensmittellisten, Supplement-Check, Beste Wahl unterwegs, Diät-Pause, Wochenkonto, Meal-Prep für 2, schlankes Dashboard) in einem simulierten iPhone:
 
 ```bash
 npm install

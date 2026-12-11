@@ -457,3 +457,23 @@ body.timer-on main { padding-bottom: 84px; }
 .list.supp-guide .title, .list.supp-guide .sub { white-space: normal; overflow: visible; text-overflow: clip; }
 .list.supp-guide .sub { margin-top: 2px; }
 .tag-on { white-space: nowrap; }
+.quote.slim { font-size: 15px; font-weight: 600; padding: 12px 16px; }
+.quote.slim .by { font-size: 12px; margin: 0; }
+details.day-more { margin-top: 6px; }
+details.day-more summary { cursor: pointer; font-size: 13px; color: var(--muted); padding: 6px 0; list-style: none; }
+details.day-more summary::-webkit-details-marker { display: none; }
+details.day-more summary::before { content: '▸ '; }
+details.day-more[open] summary::before { content: '▾ '; }
+#week-account .track { height: 8px; background: var(--card-2); border-radius: 6px; overflow: hidden; }
+#week-account .fill { height: 100%; }
+.wk-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-top: 10px; text-align: center; }
+.wk-days > div { background: var(--card-2); border-radius: 8px; padding: 4px 0; font-size: 11px; display: flex; flex-direction: column; }
+.wk-days > div span { color: var(--muted); }
+.wk-days > div b { font-size: 12px; }
+.wk-days .ok { box-shadow: inset 0 -3px 0 var(--good); }
+.wk-days .over { box-shadow: inset 0 -3px 0 var(--bad); }
+.wk-days .today { outline: 2px solid var(--accent); }
+.wk-days .extra { background: rgba(255, 106, 61, .18); }
+.chips.scroll { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; margin-right: -16px; padding-right: 16px; }
+.chips.scroll::-webkit-scrollbar { display: none; }
+.chips.scroll .chip { flex-shrink: 0; }
