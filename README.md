@@ -13,7 +13,7 @@ Persönliche iPhone-App ohne App Store und ohne Entwickler-Lizenz:
 - Fett 0,8 g/kg, Rest Kohlenhydrate
 - Passen sich an, wenn das Gewicht sinkt; manuell überschreibbar
 
-**Essen** – 7.140 Lebensmittel aus dem BLS 4.0 offline (mit österreichischen Synonymen: Topfen, Erdäpfel, Paradeiser …), Suche in Open Food Facts (viele österreichische Produkte), Barcode-Scanner, ~40 Grundnahrungsmittel offline, eigene Lebensmittel, „Nur kcal“-Schnelleintrag, Vortag übernehmen.
+**Essen** – 7.140 Lebensmittel aus dem BLS 4.0 offline (mit österreichischen Synonymen: Topfen, Erdäpfel, Paradeiser …), rund 45.000 Markenprodukte offline (in Österreich verkauft plus die meistgescannten aus Deutschland – dm, Hofer, Lidl, Spar …), Suche in Open Food Facts, Barcode-Scanner, ~260 Grundnahrungsmittel und Gasthaus-Gerichte offline (Schnitzel, Schweinsbraten, Käsespätzle, Leberkässemmel … als ganze Portion), McDonald's Österreich pro Stück (`chains.js`), eigene Lebensmittel, eigene Lebensmittel, „Nur kcal“-Schnelleintrag, Vortag übernehmen.
 
 **Training** – Ganzkörper A/B fürs Fitnessstudio (abwechselnd, 3× pro Woche), eigene Pläne, Satz-Logging mit Werten vom letzten Mal, Pausen-Timer mit Ton, Verlauf.
 
@@ -90,7 +90,7 @@ Sprüche anpassen: `quotes.json` bearbeiten (gilt für App und Widget). Ohne `AP
 
 ## Tests
 
-30 automatische Tests prüfen die Hauptabläufe (Essen, Suche, Etiketten-Parser, Favoriten, Plan für morgen, Naschen, Supplemente, Schritte, Training, Check-in, Kinderwunsch, Module, Backup, Yazio-Import, Muster, Backup-Erinnerung, Meal-Prep, Portionen, Bewertung) in einem simulierten iPhone:
+31 automatische Tests prüfen die Hauptabläufe (Essen, Suche, Etiketten-Parser, Favoriten, Plan für morgen, Naschen, Supplemente, Schritte, Training, Check-in, Kinderwunsch, Module, Backup, Yazio-Import, Muster, Backup-Erinnerung, Meal-Prep, Portionen, Bewertung, neue Lebensmittellisten) in einem simulierten iPhone:
 
 ```bash
 npm install
@@ -106,6 +106,6 @@ python3 -m http.server 8000
 # → http://localhost:8000
 ```
 
-Lebensmitteldaten: © Open Food Facts, Lizenz ODbL (Auszug österreichischer Produkte in `data/off_at.json`) · Bundeslebensmittelschlüssel (BLS), Version 4.0, Max Rubner-Institut (2025), DOI 10.25826/Data20251217-134202-0, Lizenz [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) – Auszug (Energie, Eiweiß, verfügbare Kohlenhydrate, Fett), gerundet, in `data/bls.json`. Nährwerte und Empfehlungen ohne Gewähr – kein Ersatz für ärztliche Beratung.
+Lebensmitteldaten: © Open Food Facts, Lizenz ODbL (Auszug österreichischer Produkte in `data/off_at.json`, meistgescannte Produkte aus Deutschland in `data/off_de.json`) · McDonald's-Werte laut Nährwertrechner auf mcdonalds.at (Dezember 2026) · Bundeslebensmittelschlüssel (BLS), Version 4.0, Max Rubner-Institut (2025), DOI 10.25826/Data20251217-134202-0, Lizenz [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) – Auszug (Energie, Eiweiß, verfügbare Kohlenhydrate, Fett), gerundet, in `data/bls.json`. Nährwerte und Empfehlungen ohne Gewähr – kein Ersatz für ärztliche Beratung.
 
 Körper-Grafik: [MuscleMap](https://github.com/melihcolpan/MuscleMap) von Melih Colpan, MIT-Lizenz (siehe `data/bodymap.LICENSE.txt`); Pfade unverändert, Untergruppen entfernt.

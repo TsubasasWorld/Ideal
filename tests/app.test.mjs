@@ -129,6 +129,32 @@ test('Mehrere Sachen hintereinander eintragen, ohne neu zu starten', async () =>
   noErrors(p);
 });
 
+test("Neue Listen: McDonald's pro Stück, Gasthaus-Gerichte, Produkte aus Deutschland offline", async () => {
+  const p = await openApp(srv.url, baseState());
+  await p.click('#nav [data-nav=food]');
+  await p.click('[data-action=add-food][data-meal=lunch]');
+  // McDonald's: Suche auch ohne Apostroph, Eingabe in Stück
+  await p.fill('#food-q', 'mcdonalds big mac'); await p.waitForTimeout(250);
+  assert.match(await p.textContent('#food-results li >> nth=0'), /Big Mac/);
+  assert.match(await p.textContent('#food-results li >> nth=0'), /\/ Stück/);
+  await p.click('#food-results li >> nth=0');
+  assert.match(await p.textContent('#sheet'), /Anzahl \(Stück\)/);
+  await p.click('[data-action=set-grams][data-g="2"]');
+  await p.click('text=Hinzufügen');
+  const e = await evalS(p, () => dayEntries(dayKey()).find((x) => /Big Mac/.test(x.name)));
+  assert.equal(e.grams, 200); assert.equal(Math.round(e.kcal), 2 * e.n.kcal); assert.equal(e.pp, true);
+  // Gasthaus-Gericht mit Portion
+  await p.fill('#food-q', 'schweinsbraten knödel'); await p.waitForTimeout(250);
+  assert.match(await p.textContent('#food-results li >> nth=0'), /Schweinsbraten/);
+  await p.click('[data-action=add-done]');
+  assert.match(await p.textContent('#main'), /2 Stk\./);
+  // Produkt aus Deutschland per Barcode, ohne Internet
+  await evalS(p, () => loadOffAt());
+  assert.equal(await evalS(p, () => OFFAT_BY_CODE['9002975301558'] && OFFAT_BY_CODE['9002975301558'].name), 'Haribo Goldbears');
+  assert.ok(await evalS(p, () => OFFAT.length > 40000));
+  noErrors(p);
+});
+
 // ---------------------------------------------------------------- Naschen
 test('Nasch-Budget: Süßes wird erkannt und gezählt, Heißhunger-Knopf läuft', async () => {
   const p = await openApp(srv.url, baseState());

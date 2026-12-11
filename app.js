@@ -27,7 +27,7 @@ function weekStart(k = dayKey()) { const d = keyToDate(k); const wd = (d.getDay(
 
 // ---------------------------------------------------------------- Daten
 const STORE_KEY = 'ideal-v1';
-const APP_VERSION = '2026-12-11.1';
+const APP_VERSION = '2026-12-11.2';
 const MEALS = [['breakfast', 'Frühstück'], ['lunch', 'Mittagessen'], ['dinner', 'Abendessen'], ['snack', 'Snacks']];
 const ACTIVITY = [
   [1.3, 'Wenig Bewegung – Büro, < 5.000 Schritte'],
@@ -443,8 +443,11 @@ function ownMeals() {
   ownMealsCache = { sig, list };
   return list;
 }
-function isPortionFood(f) { return !!f && f.brand === 'aus Yazio' && f.portion === 100 && !f.gpp; }
-function amountText(food, grams) { return isPortionFood(food) ? `${fmt(grams / 100, grams % 100 ? 1 : 0)} Port.` : `${fmt(grams)} g`; }
+function isYazioPortion(f) { return !!f && f.brand === 'aus Yazio' && f.portion === 100 && !f.gpp; }
+// Lebensmittel „pro Stück“ (Fast Food, Yazio-Portionen): Werte gelten für 100 Einheiten = 1 Stück/Portion
+function isPortionFood(f) { return !!f && (!!f.pp || isYazioPortion(f)); }
+const unitOf = (f) => (f && f.pp ? 'Stk.' : 'Port.');
+function amountText(food, grams) { return isPortionFood(food) ? `${fmt(grams / 100, grams % 100 ? 1 : 0)} ${unitOf(food)}` : `${fmt(grams)} g`; }
 function buildMeal(tpl, target) {
   const items = tpl.own ? tpl.items.map(([food, g]) => ({ food, g })).filter((x) => x.food && x.food.n)
     : tpl.items.map(([name, g]) => ({ food: allFoods().find((f) => f.name === name && f.id === 'b:' + name) || allFoods().find((f) => f.name === name), g })).filter((x) => x.food);
@@ -452,7 +455,7 @@ function buildMeal(tpl, target) {
   const fct = tpl.own ? Math.min(1.25, Math.max(0.75, target / kcal0)) : Math.min(1.5, Math.max(0.6, target / kcal0));   // eigene Mahlzeiten nur sanft anpassen
   const rows = items.map(({ food, g }) => {
     let grams = g * fct;
-    if (isPortionFood(food)) grams = Math.max(25, Math.round(grams / 25) * 25);              // Yazio-Portionen in Vierteln
+    if (isPortionFood(food)) grams = Math.max(food.pp ? 100 : 25, Math.round(grams / (food.pp ? 100 : 25)) * (food.pp ? 100 : 25));   // Portionen in Vierteln, Stück ganz
     else if (tpl.own) grams = Math.max(5, Math.round(grams / 5) * 5);
     else if (food.portion && g % food.portion === 0) grams = Math.max(1, Math.round(grams / food.portion)) * food.portion;   // ganze Eier, Bananen …
     else grams = Math.max(5, Math.round(grams / 5) * 5);
@@ -665,27 +668,32 @@ function loadBls() {
   loadOffAt();
   return blsLoading;
 }
-// Österreichische Produkte aus Open Food Facts (ODbL), offline: [code, name, marke, kcal, E, KH, F, portion, packung]
+// Produkte aus Open Food Facts (ODbL), offline: [code, name, marke, kcal, E, KH, F, portion, packung]
+// off_at.json = in Österreich verkauft, off_de.json = meistgescannte Produkte aus Deutschland (dm, Lidl, Hofer, Spar …)
 let OFFAT = null; let OFFAT_BY_CODE = null; let offAtLoading = null;
 function loadOffAt() {
   if (OFFAT || offAtLoading) return offAtLoading;
-  offAtLoading = fetch('data/off_at.json').then((r) => (r.ok ? r.json() : null)).then((d) => {
-    if (!d) return;
-    OFFAT_BY_CODE = {};
-    OFFAT = d.f.map(([code, name, brand, kcal, p, c, f, portion, pack]) => {
-      const x = { id: 'off' + code, code, name, brand: brand || 'Open Food Facts', n: { kcal, p, c, f }, portion: portion || null, portionName: portion ? '1 Portion' : null, pack: pack || null, at: true };
-      OFFAT_BY_CODE[code] = x; return x;
-    });
+  const get = (u) => fetch(u).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  offAtLoading = Promise.all([get('data/off_at.json'), get('data/off_de.json')]).then(([at, de]) => {
+    if (!at && !de) { offAtLoading = null; return; }
+    OFFAT_BY_CODE = {}; OFFAT = [];
+    [[at, true], [de, false]].forEach(([d, isAt]) => (d ? d.f : []).forEach(([code, name, brand, kcal, p, c, f, portion, pack]) => {
+      if (OFFAT_BY_CODE[code]) return;
+      const x = { id: 'off' + code, code, name, brand: brand || 'Open Food Facts', n: { kcal, p, c, f }, portion: portion || null, portionName: portion ? '1 Portion' : null, pack: pack || null, at: isAt };
+      OFFAT_BY_CODE[code] = x; OFFAT.push(x);
+    }));
     const q = $('#food-q'); const r = $('#food-results');
     if (q && r && q.value.trim()) r.innerHTML = foodList(localMatches(q.value), 'Gespeichert');
-  }).catch(() => { offAtLoading = null; });
+  });
   return offAtLoading;
 }
 function allFoods() {
   if (!allFoods.basics) {
     allFoods.basics = BASIC_FOODS.map(([name, kcal, p, c, f, portion, portionName, pack]) => ({
       id: 'b:' + name, name, brand: 'Richtwert', n: { kcal, p, c, f }, portion, portionName, pack,
-    }));
+    })).concat((window.CHAIN_FOODS || []).map(([name, brand, kcal, p, c, f, alias]) => ({
+      id: 'c:' + brand + ':' + name, name, brand, n: { kcal, p, c, f }, portion: 100, portionName: '1 Stück', pp: true, alias,
+    })));
   }
   const own = Object.values(S.foods);
   const offAt = OFFAT ? OFFAT.filter((f) => !S.foods[f.id]) : [];
@@ -1533,7 +1541,7 @@ const views = {
             <button class="ghost" data-action="add-food" data-meal="${id}" aria-label="${label} hinzufügen">＋</button></div></div>
           ${es.length ? `<ul class="list">${es.map((e) => `<li class="tap ${e.planned ? 'planned' : ''}" data-action="edit-entry" data-id="${e.id}">
               <div class="grow"><div class="title">${e.planned ? '🕒 ' : ''}${e.treat ? '🍬 ' : ''}${esc(e.name)}</div>
-              <div class="sub">${e.planned ? 'geplant · ' : ''}${e.grams ? fmt(e.grams) + ' g · ' : ''}E ${fmt(e.p)} · K ${fmt(e.c)} · F ${fmt(e.f)}</div></div>
+              <div class="sub">${e.planned ? 'geplant · ' : ''}${e.grams ? amountText(e, e.grams) + ' · ' : ''}E ${fmt(e.p)} · K ${fmt(e.c)} · F ${fmt(e.f)}</div></div>
               <span class="num">${fmt(e.kcal)}</span>
               ${e.planned && foodDate <= dayKey() ? `<button class="sm" data-action="plan-confirm" data-id="${e.id}" aria-label="Gegessen">✓</button><button class="ghost sm" data-action="plan-drop" data-id="${e.id}" aria-label="Nicht gegessen">✕</button>` : ''}</li>`).join('')}</ul>
             <button class="ghost sm" data-action="meal-save" data-meal="${id}">⭐ Als Mahlzeit speichern</button>` : ''}
@@ -2277,12 +2285,12 @@ function localMatches(q) {
     let s = first.some((w) => n.startsWith(w)) ? 0 : n.split(/[\s/(,-]+/).some((x) => first.some((w) => x.startsWith(w))) ? 1 : 2;
     if ((n + ' ' + (f.brand || '').toLowerCase()).split(/[^a-zäöüß0-9]+/).some((x) => first.includes(x))) s -= 0.5;   // ganzes Wort passt exakt (Ei ≠ Eiklar, auch Marke)
     if (S.recent.includes(f.id)) s -= 1.5;
-    if (f.id.startsWith('b:') || S.foods[f.id]) s -= 0.6;       // eigene & Grundnahrungsmittel zuerst
+    if (f.id.startsWith('b:') || f.id.startsWith('c:') || S.foods[f.id]) s -= 0.6;       // eigene & Grundnahrungsmittel zuerst
     if (/\b(roh|gegart|gekocht|natur)\b/.test(n)) s -= 0.2;      // einfache Zubereitungen bevorzugen
     return s + Math.min(n.length, 80) / 200;                     // kurze Namen zuerst
   };
   return allFoods().filter((f) => {
-    const hay = (f.name + ' ' + (f.brand || '')).toLowerCase();
+    const hay = (f.name + ' ' + (f.brand || '') + ' ' + (f.alias || '')).toLowerCase();
     return words.every((alts) => alts.some((w) => hay.includes(w)));
   }).sort((x, y) => score(x) - score(y)).slice(0, 50);
 }
@@ -2292,7 +2300,7 @@ function foodList(list, title) {
   if (!list.length) return `<div class="empty">Nichts gefunden. Tippe auf 🔍 für die Online-Suche.</div>`;
   return `${title ? `<p class="muted small" style="margin:8px 0 0">${title}</p>` : ''}<ul class="list">${list.map((f, i) => `
     <li class="tap" data-action="pick-food" data-i="${i}"><div class="grow"><div class="title">${esc(f.name)}</div>
-    <div class="sub">${f.at ? '🇦🇹 ' : ''}${esc(f.brand || '')} · ${f.incomplete ? 'Werte beim Antippen laden' : `${fmt(f.n.kcal)} kcal · ${fmt(f.n.p, 1)} g E / 100 g`}</div></div><span class="muted">›</span></li>`).join('')}</ul>`;
+    <div class="sub">${f.at ? '🇦🇹 ' : ''}${esc(f.brand || '')} · ${f.incomplete ? 'Werte beim Antippen laden' : `${fmt(f.n.kcal)} kcal · ${fmt(f.n.p, 1)} g E / ${isPortionFood(f) ? (f.pp ? 'Stück' : 'Portion') : '100 g'}`}</div></div><span class="muted">›</span></li>`).join('')}</ul>`;
 }
 
 let amountFood = null;   // das gerade geöffnete Lebensmittel (auch Online-Treffer, die noch nicht gespeichert sind)
@@ -2300,12 +2308,17 @@ function openAmount(food, entry) {
   amountFood = food;
   const grams = entry ? entry.grams : (food.portion || 100);
   const meal = entry ? entry.meal : addMeal;
-  openSheet(`<h2>${esc(food.name)}</h2><p class="muted small">${esc(food.brand || '')} · pro 100 g: ${fmt(food.n.kcal)} kcal, E ${fmt(food.n.p, 1)} g, K ${fmt(food.n.c, 1)} g, F ${fmt(food.n.f, 1)} g</p>
-    <form data-form="amount" data-food="${esc(food.id)}" data-entry="${entry ? entry.id : ''}">
-      <label>Menge (g / ml)</label><input id="amount-g" name="grams" inputmode="decimal" value="${r1(grams)}" data-bind="amount" required>
+  const per = isPortionFood(food);   // Werte pro Stück/Portion statt pro 100 g
+  const amountUi = per
+    ? `<label>Anzahl (${food.pp ? 'Stück' : 'Portionen'})</label><input id="amount-g" name="grams" inputmode="decimal" value="${r1(grams / 100)}" data-bind="amount" required>
+      <div class="chips">${[[0.5, '½'], [1, '1'], [2, '2'], [3, '3']].map(([g, l]) => `<button type="button" class="chip" data-action="set-grams" data-g="${g}">${l}</button>`).join('')}</div>`
+    : `<label>Menge (g / ml)</label><input id="amount-g" name="grams" inputmode="decimal" value="${r1(grams)}" data-bind="amount" required>
       <div class="chips">${[50, 100, 150, 200, 250].map((g) => `<button type="button" class="chip" data-action="set-grams" data-g="${g}">${g} g</button>`).join('')}
         ${food.portion ? `<button type="button" class="chip" data-action="set-grams" data-g="${food.portion}">${esc(food.portionName || 'Portion')}${/\d\s*(g|ml)\b/i.test(food.portionName || '') ? '' : ` (${fmt(food.portion)} g)`}</button>` : ''}
-        ${food.pack ? [[0.25, '¼'], [0.5, '½'], [1, '1']].map(([f, l]) => `<button type="button" class="chip" data-action="set-grams" data-g="${Math.round(food.pack * f)}">${l} Packung (${fmt(food.pack * f)} g)</button>`).join('') : ''}</div>
+        ${food.pack ? [[0.25, '¼'], [0.5, '½'], [1, '1']].map(([f, l]) => `<button type="button" class="chip" data-action="set-grams" data-g="${Math.round(food.pack * f)}">${l} Packung (${fmt(food.pack * f)} g)</button>`).join('') : ''}</div>`;
+  openSheet(`<h2>${esc(food.name)}</h2><p class="muted small">${esc(food.brand || '')} · pro ${per ? (food.pp ? 'Stück' : 'Portion') : '100 g'}: ${fmt(food.n.kcal)} kcal, E ${fmt(food.n.p, 1)} g, K ${fmt(food.n.c, 1)} g, F ${fmt(food.n.f, 1)} g</p>
+    <form data-form="amount" data-food="${esc(food.id)}" data-entry="${entry ? entry.id : ''}">
+      ${amountUi}
       <label>Mahlzeit</label><select name="meal">${MEALS.map(([id, l]) => `<option value="${id}" ${id === meal ? 'selected' : ''}>${l}</option>`).join('')}</select>
       <label class="row treat-check"><input type="checkbox" name="treat" ${(entry ? entry.treat : isTreatFood(food)) ? 'checked' : ''}> 🍬 Zählt als Naschen</label>
       <div class="card flat" style="margin-top:12px" id="amount-preview"></div>
@@ -2318,7 +2331,7 @@ function updateAmountPreview(food) {
   const el = $('#amount-preview'); if (!el) return;
   food = food || amountFood || getFood($('form[data-form="amount"]').dataset.food);
   if (!food) return;
-  const m = macrosFor(food.n, num($('#amount-g').value));
+  const m = macrosFor(food.n, num($('#amount-g').value) * (isPortionFood(food) ? 100 : 1));
   el.innerHTML = `<div class="stats">${stat(fmt(m.kcal), 'kcal')}${stat(fmt(m.p, 1) + ' g', 'Eiweiß')}${stat(`${fmt(m.c)} / ${fmt(m.f)}`, 'KH / Fett g')}</div>`;
 }
 
@@ -2651,7 +2664,7 @@ const actions = {
   'set-grams': (el) => { $('#amount-g').value = el.dataset.g; updateAmountPreview(); },
   'edit-entry': (el) => {
     const e = dayEntries(foodDate).find((x) => x.id === el.dataset.id); if (!e) return;
-    if (e.n && e.grams) openAmount({ id: e.foodId, name: e.name, brand: e.brand, n: e.n, portion: e.portion, portionName: e.portionName, pack: e.pack }, e);
+    if (e.n && e.grams) openAmount({ id: e.foodId, name: e.name, brand: e.brand, n: e.n, portion: e.portion, portionName: e.portionName, pack: e.pack, pp: e.pp }, e);
     else openQuickAdd(e);
   },
   'delete-entry': (el) => {
@@ -2854,12 +2867,12 @@ const forms = {
   amount(fd, form) {
     const food = (amountFood && String(amountFood.id) === form.dataset.food ? amountFood : null) || getFood(form.dataset.food) || (() => {
       const e = dayEntries(foodDate).find((x) => x.id === form.dataset.entry);
-      return e && { id: e.foodId, name: e.name, brand: e.brand, n: e.n, portion: e.portion, portionName: e.portionName };
+      return e && { id: e.foodId, name: e.name, brand: e.brand, n: e.n, portion: e.portion, portionName: e.portionName, pp: e.pp };
     })();
-    const grams = num(fd.get('grams')); if (!grams || !food) return;
+    const grams = num(fd.get('grams')) * (isPortionFood(food) ? 100 : 1); if (!grams || !food) return;
     const m = macrosFor(food.n, grams);
     const entry = { id: form.dataset.entry || uid(), foodId: food.id, name: food.name, brand: food.brand, n: food.n,
-      portion: food.portion, portionName: food.portionName, pack: food.pack, grams, meal: fd.get('meal'), treat: !!fd.get('treat'), ...m };
+      portion: food.portion, portionName: food.portionName, pack: food.pack, ...(food.pp ? { pp: true } : {}), grams, meal: fd.get('meal'), treat: !!fd.get('treat'), ...m };
     const k = form.dataset.entry ? foodDate : (foodDate);
     if (form.dataset.entry) { const old = dayEntries(k).find((x) => x.id === entry.id); if (old && old.planned) entry.planned = true; S.diary[k] = dayEntries(k).map((x) => (x.id === entry.id ? entry : x)); }
     else { addEntry(k, entry); if (food.id) rememberFood(food); return entryAdded(entry, k); }
@@ -3118,7 +3131,7 @@ const SHOP_CATS = [
 ];
 function shopCat(name) { for (const [id, , re] of SHOP_CATS) if (re.test(name)) return id; return VEG_RE.test(name) ? 'veg' : 'other'; }
 function shopAmount(food, g) {
-  if (isPortionFood(food)) return `${fmt(Math.ceil(g / 25) / 4, 2).replace(/,?0+$/, '')} Port.`;
+  if (isPortionFood(food)) return `${fmt(Math.ceil(g / 25) / 4, 2).replace(/,?0+$/, '')} ${unitOf(food)}`;
   if (food.portion && /^1 (Ei|Semmel|Stück|Kugel|Fladen|Filet)$/.test(food.portionName || '')) {
     const n = Math.max(1, Math.ceil(g / food.portion - 0.15)); const w = food.portionName.slice(2);
     const pl = { Ei: 'Eier', Semmel: 'Semmeln', Kugel: 'Kugeln', Filet: 'Filets' };
@@ -3210,7 +3223,7 @@ let portionLimit = 20; let barcodeHook = null;
 function portionFoods() {
   const use = {};
   for (const es of Object.values(S.diary)) for (const e of es) if (e.foodId) use[e.foodId] = (use[e.foodId] || 0) + 1;
-  return Object.values(S.foods).filter(isPortionFood).map((f) => ({ f, n: use[f.id] || 0 })).sort((a, b) => b.n - a.n);
+  return Object.values(S.foods).filter(isYazioPortion).map((f) => ({ f, n: use[f.id] || 0 })).sort((a, b) => b.n - a.n);
 }
 function portionGuess(f) {
   const ok = (x) => x.n && x.n.kcal > 20 && x.brand !== 'aus Yazio' && !x.incomplete;
@@ -3222,7 +3235,7 @@ function portionGuess(f) {
   return g >= 5 && g <= 1500 ? { g, from: hit.name } : null;
 }
 function convertPortion(id, G, extra = {}) {
-  const f = S.foods[id]; if (!f || !isPortionFood(f) || !(G > 0)) return false;
+  const f = S.foods[id]; if (!f || !isYazioPortion(f) || !(G > 0)) return false;
   const k = 100 / G; const r1 = (x) => Math.round(x * k * 10) / 10;
   f.n = { ...f.n, kcal: Math.round(f.n.kcal * k), p: r1(f.n.p), c: r1(f.n.c), f: r1(f.n.f) };
   f.portion = G; f.portionName = '1 Portion'; f.gpp = G; Object.assign(f, extra);
