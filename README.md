@@ -47,7 +47,7 @@ Persönliche iPhone-App ohne App Store und ohne Entwickler-Lizenz:
 
 **Training+ (nach openGym-Ideen)** – Körper-Grafik der Muskeln (Volumen / Erholung / Vernachlässigt), Zeit- und Körpergewichts-Übungen, Pause pro Übung, Supersätze, Drop-Sätze, Bildschirm bleibt im Training an, Kraft relativ zum Körpergewicht, Jahres-Übersicht, Module ein-/ausblenden.
 
-**Schneller eintragen** – Favoriten-Leiste (häufigste Lebensmittel mit deiner üblichen Menge, ein Tipp) und **Morgen vorplanen** (Einträge für morgen = Plan, am Tag mit einem Tipp bestätigen).
+**Schneller eintragen** – mehrere Lebensmittel hintereinander: nach jedem Eintrag bleibt das Suchfenster offen (mit Zwischensumme), bis „Fertig“. Außerdem Favoriten-Leiste (häufigste Lebensmittel mit deiner üblichen Menge, ein Tipp) und **Morgen vorplanen** (Einträge für morgen = Plan, am Tag mit einem Tipp bestätigen).
 
 **Mahlzeiten-Empfehlung** – 51 Vorlagen (`meals.js`, davon 14 „❤️ Für dich“ nach deinem Geschmack) nach Mahlzeit (Frühstück/Mittag/Abend/Snack) und Stil (schnell, warm, Meal-Prep, vegetarisch, österreichisch, süß), Mengen automatisch auf deine restlichen kcal skaliert; eintragen oder für morgen planen. **⭐ Meine**: Kombinationen, die du im letzten Jahr mindestens 3× gegessen hast (z. B. aus dem Yazio-Import), kommen zuerst – sortiert nach Häufigkeit.
 
@@ -90,7 +90,7 @@ Sprüche anpassen: `quotes.json` bearbeiten (gilt für App und Widget). Ohne `AP
 
 ## Tests
 
-29 automatische Tests prüfen die Hauptabläufe (Essen, Suche, Etiketten-Parser, Favoriten, Plan für morgen, Naschen, Supplemente, Schritte, Training, Check-in, Kinderwunsch, Module, Backup, Yazio-Import, Muster, Backup-Erinnerung, Meal-Prep, Portionen, Bewertung) in einem simulierten iPhone:
+30 automatische Tests prüfen die Hauptabläufe (Essen, Suche, Etiketten-Parser, Favoriten, Plan für morgen, Naschen, Supplemente, Schritte, Training, Check-in, Kinderwunsch, Module, Backup, Yazio-Import, Muster, Backup-Erinnerung, Meal-Prep, Portionen, Bewertung) in einem simulierten iPhone:
 
 ```bash
 npm install

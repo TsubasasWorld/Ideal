@@ -27,7 +27,7 @@ function weekStart(k = dayKey()) { const d = keyToDate(k); const wd = (d.getDay(
 
 // ---------------------------------------------------------------- Daten
 const STORE_KEY = 'ideal-v1';
-const APP_VERSION = '2026-12-07.10';
+const APP_VERSION = '2026-12-11.1';
 const MEALS = [['breakfast', 'Frühstück'], ['lunch', 'Mittagessen'], ['dinner', 'Abendessen'], ['snack', 'Snacks']];
 const ACTIVITY = [
   [1.3, 'Wenig Bewegung – Büro, < 5.000 Schritte'],
@@ -1974,6 +1974,7 @@ function closeSheet() {
   $('#sheet-backdrop').hidden = true;
   $('#sheet').innerHTML = '';
   if (sheetClose) { const f = sheetClose; sheetClose = null; f(); }
+  if (addSession) { const t = addSession.treat; addSession = null; if (t) afterTreat(foodDate); }   // Naschen erst nach „Fertig“ abfragen
 }
 
 // ---------------------------------------------------------------- Essen-Dialoge
@@ -2011,8 +2012,7 @@ function addFavorite(i) {
   const entry = { id: uid(), foodId: f.food.id, name: f.food.name, brand: f.food.brand, n: f.food.n, portion: f.food.portion, portionName: f.food.portionName,
     grams: f.grams, meal: addMeal, treat: f.treat || isTreatFood(f.food), ...m };
   addEntry(foodDate, entry); rememberFood(f.food);
-  save(); closeSheet(); render(); toast(`${f.food.name} · ${fmt(f.grams)} g · ${fmt(m.kcal)} kcal`);
-  if (entry.treat) afterTreat(foodDate);
+  entryAdded(entry, foodDate);
 }
 function savedMealsHtml() {
   if (!S.meals.length) return '';
@@ -2200,10 +2200,32 @@ const TRIGGER_TIPS = {
   habit: 'Tipp: Gewohnheit unterbrechen – anderer Weg, andere Uhrzeit, Süßes nicht mehr zuhause lagern.',
 };
 
-function openAddFood(meal) {
+// Mehrere Sachen hintereinander eintragen: nach jedem Eintrag zurück ins Suchfenster, bis „Fertig“.
+let addSession = null;
+function addSessionHtml() {
+  if (!addSession || !addSession.items.length) return '';
+  const kc = addSession.items.reduce((x, i) => x + i.kcal, 0); const p = addSession.items.reduce((x, i) => x + i.p, 0);
+  return `<div class="add-basket"><div class="row between"><b>✓ ${addSession.items.length} eingetragen · ${fmt(kc)} kcal · ${fmt(p)} g E</b>
+    <button class="sm primary" data-action="add-done">Fertig</button></div>
+    <div class="small muted">${addSession.items.map((i) => `${esc(i.name)}${i.grams ? ` ${fmt(i.grams)} g` : ''}`).join(' · ')}</div></div>`;
+}
+function entryAdded(entry, k) {
+  if (addSession) {
+    addSession.items.push({ name: entry.name, grams: entry.grams, kcal: entry.kcal, p: entry.p });
+    if (entry.treat) addSession.treat = true;
+    save(); render(); openAddFood(addMeal, true);
+    toast(`${entry.name} · ${fmt(entry.kcal)} kcal ✓ – nächstes?`);
+    return;
+  }
+  save(); closeSheet(); render(); toast(`${fmt(entry.kcal)} kcal eingetragen`);
+  if (entry.treat) afterTreat(k);
+}
+function openAddFood(meal, keep) {
   addMeal = meal;
+  if (!keep || !addSession) addSession = { meal, items: [] };
   loadBls();
   openSheet(`<h2>${MEALS.find((m) => m[0] === meal)[1]} hinzufügen</h2>
+    ${addSessionHtml()}
     <form data-form="food-search" class="row"><input id="food-q" type="search" placeholder="Lebensmittel suchen…" autocomplete="off" enterkeyhint="search">
       <button class="primary" aria-label="Online suchen">🔍</button></form>
     <div class="btns" style="margin-top:8px">
@@ -2217,7 +2239,7 @@ function openAddFood(meal) {
     ${favoritesHtml()}
     ${savedMealsHtml()}
     <div id="food-results" style="margin-top:8px">${foodList(localMatches(''), 'Zuletzt & Favoriten')}</div>`);
-  setTimeout(() => $('#food-q')?.focus(), 50);
+  if (!keep) setTimeout(() => $('#food-q')?.focus(), 50);
 }
 
 // Österreichisch ↔ Deutsch, damit z. B. "Topfen" auch "Quark" im BLS findet
@@ -2614,6 +2636,7 @@ const actions = {
   },
   'plan-drop': (el) => { S.diary[foodDate] = dayEntries(foodDate).filter((e) => e.id !== el.dataset.id); save(); render(); toast('Aus dem Plan entfernt'); },
   'fav-add': (el) => addFavorite(Number(el.dataset.i)),
+  'add-done': () => { const n = addSession ? addSession.items.length : 0; closeSheet(); if (n) toast(`✓ ${n} Sachen eingetragen`); },
   'pick-food': async (el) => {
     const f = searchResults[Number(el.dataset.i)]; if (!f) return;
     if (!f.incomplete) return openAmount(f);
@@ -2839,18 +2862,16 @@ const forms = {
       portion: food.portion, portionName: food.portionName, pack: food.pack, grams, meal: fd.get('meal'), treat: !!fd.get('treat'), ...m };
     const k = form.dataset.entry ? foodDate : (foodDate);
     if (form.dataset.entry) { const old = dayEntries(k).find((x) => x.id === entry.id); if (old && old.planned) entry.planned = true; S.diary[k] = dayEntries(k).map((x) => (x.id === entry.id ? entry : x)); }
-    else { addEntry(k, entry); if (food.id) rememberFood(food); }
+    else { addEntry(k, entry); if (food.id) rememberFood(food); return entryAdded(entry, k); }
     save(); closeSheet(); render(); toast(`${fmt(m.kcal)} kcal eingetragen`);
-    if (entry.treat && !form.dataset.entry) afterTreat(k);
   },
   quick(fd, form) {
     const k = form.dataset.entry ? foodDate : (foodDate);
     const entry = { id: form.dataset.entry || uid(), name: fd.get('name') || 'Schnelleintrag', meal: fd.get('meal'),
       kcal: num(fd.get('kcal')), p: num(fd.get('p')), c: num(fd.get('c')), f: num(fd.get('f')), treat: !!fd.get('treat') };
     if (form.dataset.entry) { const old = dayEntries(k).find((x) => x.id === entry.id); if (old && old.planned) entry.planned = true; S.diary[k] = dayEntries(k).map((x) => (x.id === entry.id ? entry : x)); }
-    else addEntry(k, entry);
+    else { addEntry(k, entry); return entryAdded(entry, k); }
     save(); closeSheet(); render(); toast('Eingetragen');
-    if (entry.treat && !form.dataset.entry) afterTreat(k);
   },
   'custom-food'(fd, form) {
     const code = form.dataset.code;

@@ -99,13 +99,33 @@ test('Morgen vorplanen und am Tag bestätigen', async () => {
   await p.click('#nav [data-nav=food]'); await p.click('[data-action=day][data-d="1"]');
   assert.match(await p.textContent('.daynav b'), /Morgen/);
   await p.click('[data-action=add-food][data-meal=lunch]'); await p.fill('#food-q', 'skyr'); await p.waitForTimeout(200);
-  await p.click('#food-results li >> nth=0'); await p.click('text=Hinzufügen');
+  await p.click('#food-results li >> nth=0'); await p.click('text=Hinzufügen'); await p.click('[data-action=add-done]');
   const planned = await evalS(p, () => dayEntries(addDays(dayKey(), 1))[0].planned);
   assert.equal(planned, true);
   // Am nächsten Tag: Uhr vorstellen und bestätigen
   await evalS(p, () => { const k = addDays(dayKey(), 1); S.diary[dayKey()] = S.diary[k].map((e) => ({ ...e })); delete S.diary[k]; save(); foodDate = dayKey(); view = 'today'; render(); });
   await p.click('.plan-hint [data-action=plan-confirm]');
   assert.equal(await evalS(p, () => dayEntries(dayKey()).some((e) => e.planned)), false);
+  noErrors(p);
+});
+
+test('Mehrere Sachen hintereinander eintragen, ohne neu zu starten', async () => {
+  const p = await openApp(srv.url, baseState());
+  await p.click('#nav [data-nav=food]');
+  await p.click('[data-action=add-food][data-meal=breakfast]');
+  for (const q of ['semmel', 'kochschinken', 'gurke']) {
+    await p.fill('#food-q', q); await p.waitForTimeout(250);
+    await p.click('#food-results li >> nth=0'); await p.click('text=Hinzufügen');
+    await p.waitForSelector('#food-q');                       // wieder im Suchfenster
+  }
+  assert.match(await p.textContent('.add-basket'), /3 eingetragen/);
+  assert.equal(await evalS(p, () => dayEntries(dayKey()).filter((e) => e.meal === 'breakfast').length), 3);
+  assert.equal(await p.inputValue('#food-q'), '');
+  await p.click('[data-action=add-done]');
+  assert.equal(await p.isHidden('#sheet-backdrop'), true);
+  // nach dem Schließen startet eine neue, leere Runde
+  await p.click('[data-action=add-food][data-meal=lunch]');
+  assert.equal(await p.$('.add-basket'), null);
   noErrors(p);
 });
 
@@ -116,6 +136,7 @@ test('Nasch-Budget: Süßes wird erkannt und gezählt, Heißhunger-Knopf läuft'
   await p.click('#food-results li >> nth=0');
   assert.equal(await p.isChecked('input[name=treat]'), true);
   await p.fill('#amount-g', '44'); await p.click('text=Hinzufügen');
+  await p.click('[data-action=add-done]');      // Nasch-Frage kommt erst nach „Fertig“
   await p.click('[data-action=trigger][data-id=tv]');
   assert.ok(await evalS(p, () => treatKcal(dayKey())) > 100);
   await p.click('[data-action=sos]');

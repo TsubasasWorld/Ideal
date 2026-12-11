@@ -447,3 +447,5 @@ body.timer-on main { padding-bottom: 84px; }
 .rate-row button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 2px; background: var(--card-2); border-radius: 12px; }
 .rate-row button span { font-size: 26px; line-height: 1.1; }
 .rate-row button small { font-size: 11px; color: var(--muted); }
+.add-basket { background: color-mix(in srgb, var(--good) 12%, var(--card-2)); border-radius: 14px; padding: 10px 12px; margin: 4px 0 10px; }
+.add-basket .small { margin-top: 4px; }
