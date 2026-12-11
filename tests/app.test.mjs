@@ -179,6 +179,45 @@ test('Supplement-Check: Schwanger beendet Spermien-Stack, Vorauswahl Basis/Optio
   noErrors(p);
 });
 
+test("Beste Wahl unterwegs: McDonald's-Kombis und Gasthaus-Gerichte passend zu den restlichen kcal", async () => {
+  const p = await openApp(srv.url, baseState());
+  await p.click('[data-action=suggest][data-place=mcd]');
+  const rows = await p.$$eval('#suggest li .title', (e) => e.map((x) => x.textContent));
+  assert.ok(rows.length >= 3, 'Vorschläge: ' + rows);
+  assert.ok(!rows.some((r) => /McFlurry|Shake|Latte|Cappuccino/.test(r)), 'keine Desserts/Kaffees: ' + rows);
+  await p.click('#suggest [data-action=suggest-add] >> nth=0');
+  const es = await evalS(p, () => dayEntries(dayKey()).filter((e) => e.brand === "McDonald's"));
+  assert.ok(es.length >= 1 && es.every((e) => e.pp && e.grams % 100 === 0));
+  // Gasthaus: echte Gerichte als ganze Portion, passend zum Rest
+  await p.click('[data-action=suggest][data-place=gasthaus]');
+  const g = await p.$$eval('#suggest li', (e) => e.map((x) => x.textContent));
+  assert.ok(g.length >= 3 && g.every((x) => /\d+ g ·/.test(x)), 'Gasthaus: ' + g.slice(0, 2));
+  const left = await evalS(p, () => targets().kcal - dayTotals(dayKey()).kcal);
+  const picks = await evalS(p, (k) => gasthausPicks(k).map((x) => x.kcal), left);
+  assert.ok(picks.every((k) => k <= left + 120));
+  noErrors(p);
+});
+
+test('Diät-Pause: Erhaltung statt Defizit, Eiweiß bleibt, Banner, vorzeitig beenden', async () => {
+  const p = await openApp(srv.url, baseState());
+  const before = await evalS(p, () => targets());
+  await p.click('#nav [data-nav=settings]');
+  await p.click('#diet-break [data-action=break-len][data-d="14"]');
+  assert.equal(await p.inputValue('#diet-break input[name=to]'), await evalS(p, () => addDays(dayKey(), 13)));
+  await p.click('#diet-break button.block');
+  const during = await evalS(p, () => targets());
+  assert.equal(during.brk, true);
+  assert.equal(during.kcal, Math.round(before.tdee / 10) * 10);
+  assert.ok(during.kcal > before.kcal + 300);
+  assert.equal(during.protein, before.protein);
+  await p.click('#nav [data-nav=today]');
+  assert.match(await p.textContent('#main'), /Diät-Pause/);
+  await p.click('[data-action=break-end]');
+  assert.equal(await evalS(p, () => targets().kcal), before.kcal);
+  assert.doesNotMatch(await p.textContent('#main'), /Erhaltung:/);
+  noErrors(p);
+});
+
 // ---------------------------------------------------------------- Naschen
 test('Nasch-Budget: Süßes wird erkannt und gezählt, Heißhunger-Knopf läuft', async () => {
   const p = await openApp(srv.url, baseState());

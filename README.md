@@ -29,6 +29,10 @@ Persönliche iPhone-App ohne App Store und ohne Entwickler-Lizenz:
 
 **Kinderwunsch-Modus** – 74-Tage-Spermienzyklus, Einnahme-Treue der Supplemente, kein Alkohol, keine Hitze, Schlaf. Knopf **🎉 Schwanger!** beendet den Modus und nimmt den Spermien-Stack (L-Carnitin, Q10, Folsäure, Selen) aus der Liste.
 
+**Beste Wahl unterwegs** – unter „Was soll ich essen?“: bei 🍔 McDonald's und 🍺 Gasthaus schlägt die App echte Produkte bzw. Gerichte vor, die in deine restlichen kcal passen – meistes Eiweiß pro kcal zuerst, mit Beilage (Karottensticks, Salat) oder halber Portion; ein Tipp trägt alles ein.
+
+**Diät-Pause** – im Profil 1–6 Wochen „Erhaltung“ planen (z. B. rund um die Geburt): Kalorienziel = Verbrauch, Eiweiß bleibt, Banner auf „Heute“, danach automatisch wieder Defizit. Nach 12 Wochen Defizit gibt's einen Hinweis.
+
 **Supplement-Check** – „Was brauche ich wirklich?“: Basis / Optional / Nicht nötig, jeweils mit Zweck und Dosis, angepasst an deine Daten (Eiweißziel erreicht? Fisch pro Woche? Training? Winter?). Ein Tipp entfernt Unnötiges, der Verlauf bleibt.
 
 **Texteingabe & Rezepte** – „2 Eier, 1 Semmel mit 20 g Butter“ (auch per Diktat); Rezepte aus Zutaten mit Werten pro Portion.
@@ -92,7 +96,7 @@ Sprüche anpassen: `quotes.json` bearbeiten (gilt für App und Widget). Ohne `AP
 
 ## Tests
 
-32 automatische Tests prüfen die Hauptabläufe (Essen, Suche, Etiketten-Parser, Favoriten, Plan für morgen, Naschen, Supplemente, Schritte, Training, Check-in, Kinderwunsch, Module, Backup, Yazio-Import, Muster, Backup-Erinnerung, Meal-Prep, Portionen, Bewertung, neue Lebensmittellisten, Supplement-Check) in einem simulierten iPhone:
+34 automatische Tests prüfen die Hauptabläufe (Essen, Suche, Etiketten-Parser, Favoriten, Plan für morgen, Naschen, Supplemente, Schritte, Training, Check-in, Kinderwunsch, Module, Backup, Yazio-Import, Muster, Backup-Erinnerung, Meal-Prep, Portionen, Bewertung, neue Lebensmittellisten, Supplement-Check, Beste Wahl unterwegs, Diät-Pause) in einem simulierten iPhone:
 
 ```bash
 npm install

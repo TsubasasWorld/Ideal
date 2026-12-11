@@ -27,7 +27,7 @@ function weekStart(k = dayKey()) { const d = keyToDate(k); const wd = (d.getDay(
 
 // ---------------------------------------------------------------- Daten
 const STORE_KEY = 'ideal-v1';
-const APP_VERSION = '2026-12-11.4';
+const APP_VERSION = '2026-12-11.5';
 const MEALS = [['breakfast', 'Frühstück'], ['lunch', 'Mittagessen'], ['dinner', 'Abendessen'], ['snack', 'Snacks']];
 const ACTIVITY = [
   [1.3, 'Wenig Bewegung – Büro, < 5.000 Schritte'],
@@ -150,6 +150,8 @@ function targets(p = S.profile, kg = currentWeight()) {
   const floor = p.sex === 'm' ? 1500 : 1200;
   let kcal = Math.max(floor, Math.round((tdee - deficit) / 10) * 10);
   if (p.kcalOverride) kcal = p.kcalOverride;
+  const brk = dietBreakOn(dayKey());
+  if (brk) kcal = Math.max(floor, Math.round(tdee / 10) * 10);   // Diät-Pause: Erhaltung, Eiweiß bleibt
   // Bei starkem Übergewicht Eiweiß an einem Referenzgewicht (BMI 27) bemessen
   const h = p.height / 100;
   const bmi = kg / (h * h);
@@ -157,7 +159,7 @@ function targets(p = S.profile, kg = currentWeight()) {
   const protein = p.proteinOverride || Math.round(2.0 * ref); // 2 g/kg: Muskelerhalt im Defizit
   const fat = Math.round(0.8 * ref);
   const carbs = Math.max(0, Math.round((kcal - protein * 4 - fat * 9) / 4));
-  return { bmr, tdee, formulaTdee, kcal, protein, fat, carbs, bmi, deficit: tdee - kcal, weeklyKg, ref };
+  return { bmr, tdee, formulaTdee, kcal, protein, fat, carbs, bmi, deficit: tdee - kcal, weeklyKg, ref, brk: !!brk };
 }
 
 function weightTrend() {
@@ -365,6 +367,7 @@ function goalForecast() {
 // "Was soll ich essen?" – regelbasiert aus deinen Lebensmitteln + Tipps je Ort
 const PLACE_TIPS = {
   home: null,
+  mcd: { label: "🍔 McDonald's", tip: 'Wasser oder Zero-Getränk dazu, Saucen sparsam. Statt Menü: Karottensticks, Salat oder kleine Pommes.', items: [] },
   gasthaus: { label: '🍺 Gasthaus', tip: 'Sauce extra, Gemüse/Salat statt Pommes, Suppe vorweg macht satt.', items: [
     ['Klare Rindsuppe mit Frittaten', 150, 8], ['Tafelspitz mit Erdäpfeln & Cremespinat', 650, 45], ['½ Grillhendl ohne Haut + Salat', 480, 55],
     ['Gegrillter Fisch mit Gemüse', 450, 40], ['Steirischer Backhendlsalat', 650, 35], ['Gulasch mit 1 Semmel', 700, 38], ['Putensteak mit Reis & Gemüse', 550, 50]] },
@@ -521,15 +524,53 @@ function suggestHtml(place) {
     if (!suggestPlan.length) return head + '<div class="empty small">Trage ein paar Lebensmittel ein oder speichere Mahlzeiten – dann kommen hier passende Vorschläge.</div>';
   } else {
     const pl = PLACE_TIPS[place];
+    const best = place === 'mcd' ? chainPicks(kLeft) : place === 'gasthaus' ? gasthausPicks(kLeft) : null;
+    if (best) {
+      suggestPlan = best;
+      return head + `<div class="hint" style="margin-top:0">${pl.tip}</div>` + (best.length ? suggestList() : '<div class="empty small">Für die restlichen kcal passt hier leider nichts Sättigendes – lieber eine Suppe oder ein Salat.</div>');
+    }
     const fit = pl.items.filter(([, kcal]) => kcal <= kLeft + 120).sort((x, y) => y[2] / y[1] - x[2] / x[1]);
     suggestPlan = (fit.length ? fit : [pl.items.slice().sort((x, y) => x[1] - y[1])[0]]).slice(0, 4).map(([name, kcal, p]) => ({ type: 'tip', name, kcal, p }));
     return head + `<div class="hint" style="margin-top:0">${pl.tip}</div>` + suggestList();
   }
   return head + suggestList();
 }
+// Beste Wahl unterwegs: echte Produkte/Gerichte, die in die restlichen kcal passen – viel Eiweiß pro kcal zuerst
+const MCD_NO = /latte|cappuccino|chocolate|kakao|shake|mcflurry|sundae|muffin|cookie|café|caffè|tee\b|espresso|dip|sauce|dressing|frapp|smoothie|croissant|donut|kuchen|torte|eis\b|sharing|müsli|herzen/i;
+function chainPicks(kLeft) {
+  const all = allFoods().filter((f) => f.brand === "McDonald's" && f.pp);
+  const by = (n) => all.find((f) => f.name === n);
+  const mains = all.filter((f) => f.n.p >= 12 && !MCD_NO.test(f.name));
+  const sides = [by('Karottensticks'), by('Griechischer Salat'), by('Pommes (klein)')].filter(Boolean);
+  const best = {};
+  for (const m of mains) {
+    const opts = [[[m, 1]], ...sides.map((x) => [[m, 1], [x, 1]]), ...(m.n.kcal <= 350 && /burger|mcchicken|mcfish|filet/i.test(m.name) ? [[[m, 2]]] : [])];
+    for (const items of opts) {
+      const kcal = items.reduce((a, [f, n]) => a + f.n.kcal * n, 0); const p = items.reduce((a, [f, n]) => a + f.n.p * n, 0);
+      if (kcal > Math.min(kLeft + 80, 950) || kcal < 250) continue;            // eine Mahlzeit, kein Tagesbedarf
+      const score = (p / kcal) * 100 + Math.min(1, kcal / Math.min(Math.max(kLeft, 1), 800)) * 2.5 + (items.length > 1 && items[1][0].n.kcal < 200 ? 0.3 : 0);
+      const key = m.name.replace(/ \(.*\)$/, '').replace(/ \d+ Stk\.$/, '');
+      if (!best[key] || best[key].score < score) best[key] = { type: 'combo', items, kcal, p, score, name: (items[0][1] > 1 ? items[0][1] + '× ' : '') + m.name, extra: items.slice(1).map(([f]) => '+ ' + f.name).join(' ') };
+    }
+  }
+  return Object.values(best).sort((a, b) => b.score - a.score).slice(0, 5);
+}
+function gasthausPicks(kLeft) {
+  const dishes = allFoods().filter((f) => f.id.startsWith('b:') && /^1 Portion \(\d+ g\)$/.test(f.portionName || '') && f.portion >= 200);
+  const out = [];
+  for (const f of dishes) {
+    for (const [fac, label] of [[1, ''], [0.5, ' (halbe Portion)']]) {
+      const grams = Math.round(f.portion * fac); const kcal = (f.n.kcal * grams) / 100; const p = (f.n.p * grams) / 100;
+      if (kcal > Math.min(kLeft + 120, 1000) || kcal < 200) continue;
+      out.push({ type: 'food', food: f, grams, kcal, p, label, score: (p / kcal) * 100 + Math.min(1, kcal / Math.min(Math.max(kLeft, 1), 800)) * 2.5 - (fac < 1 ? 0.8 : 0) });
+      break;
+    }
+  }
+  return out.sort((a, b) => b.score - a.score).slice(0, 5).map((x) => ({ ...x, name: x.food.name + x.label }));
+}
 function suggestList() {
   return `<ul class="list">${suggestPlan.map((s, i) => `<li><div class="grow"><div class="title">${esc(s.name)}</div>
-    <div class="sub">${s.type === 'food' ? `${fmt(s.grams)} g · ` : s.type === 'tip' ? 'ca. ' : ''}${fmt(s.kcal)} kcal · ${fmt(s.p)} g Eiweiß</div></div>
+    <div class="sub">${s.extra ? `${esc(s.extra)} · ` : ''}${s.type === 'food' ? `${amountText(s.food, s.grams)} · ` : s.type === 'tip' ? 'ca. ' : ''}${fmt(s.kcal)} kcal · ${fmt(s.p)} g Eiweiß</div></div>
     <button class="sm" data-action="suggest-add" data-i="${i}">+ Eintragen</button></li>`).join('')}</ul>`;
 }
 
@@ -1250,6 +1291,26 @@ function habitDone(h, k) {
   return v >= (h.goal || 1);
 }
 // Urlaubs-/Krankheitsmodus: pausierte Tage unterbrechen keine Serie
+// Diät-Pause: geplante Phase auf Erhaltungskalorien (z. B. rund um die Geburt), danach automatisch wieder Defizit
+function dietBreakOn(k) { return ((typeof S !== 'undefined' && S && S.dietBreaks) || []).find((b) => k >= b.from && k <= b.to) || null; }
+function dietWeeksSinceBreak() {
+  const first = [...S.weights].map((w) => w.date).sort()[0]; if (!first) return 0;
+  const last = (S.dietBreaks || []).filter((b) => b.to < dayKey()).map((b) => b.to).sort().pop();
+  return Math.floor(daysBetween(last && last > first ? last : first, dayKey()) / 7);
+}
+function dietBreakBanner() {
+  const b = dietBreakOn(dayKey());
+  if (b) {
+    const T = targets(); const left = daysBetween(dayKey(), b.to);
+    return `<div class="card checkin"><div class="row between"><h2>🔋 Diät-Pause</h2><span class="muted small">bis ${fmtDay(b.to)}</span></div>
+      <p class="small">Heute auf <b>Erhaltung: ${fmt(T.kcal)} kcal</b> – Eiweiß bleibt bei <b>${fmt(T.protein)} g</b>, damit die Muskeln bleiben. Gewicht darf leicht schwanken (Wasser, Glykogen) – das ist kein Rückschritt.</p>
+      ${left <= 2 ? `<p class="small">Ab ${fmtDay(addDays(b.to, 1))} geht's automatisch wieder ins Defizit.</p>` : ''}
+      <button class="sm" data-action="break-end">Pause jetzt beenden</button></div>`;
+  }
+  const next = (S.dietBreaks || []).filter((x) => x.from > dayKey()).sort((a, c) => a.from.localeCompare(c.from))[0];
+  if (next && daysBetween(dayKey(), next.from) <= 3) return `<div class="hint">🔋 Ab ${fmtDay(next.from)} beginnt deine geplante Diät-Pause (Erhaltung bis ${fmtDay(next.to)}).</div>`;
+  return '';
+}
 function pauseOn(k) { return (S.pauses || []).find((p) => k >= p.from && k <= p.to) || null; }
 function habitStreak(h) {
   let k = dayKey(); let n = 0; let guard = 0;
@@ -1525,6 +1586,7 @@ const views = {
     return `<h1>${isToday ? greeting() : fmtDay(k)}</h1>
       ${isToday ? `${mod('quote') ? `<div class="card quote">${esc(q.t)}${q.a ? `<div class="by">— ${esc(q.a)}</div>` : ''}</div>` : ''}
       ${pauseBanner()}
+      ${dietBreakBanner()}
       ${backupHint()}
       ${mod('checkin') ? checkinCard() : ''}
       ${mod('morning') ? morningCard() : ''}
@@ -1768,6 +1830,15 @@ const views = {
           <div class="grid2"><div><label>Von</label><input type="date" name="from" value="${dayKey()}"></div><div><label>Bis</label><input type="date" name="to" value="${addDays(dayKey(), 6)}"></div></div>
           <button class="block" style="margin-top:10px">Pause eintragen</button></form>
         ${(S.pauses || []).filter((x) => x.to >= dayKey()).map((x) => `<p class="small" style="margin-top:6px">${x.type === 'sick' ? '🤒' : '🏖'} ${fmtDay(x.from)} – ${fmtDay(x.to)}</p>`).join('')}
+      </div>` : ''}
+      ${p ? `<div class="card" id="diet-break"><h2>🔋 Diät-Pause planen</h2>
+        <p class="small muted">Ein paar Wochen bewusst auf <b>Erhaltung</b> essen: Kalorienziel = dein Verbrauch, Eiweiß bleibt gleich. Hilft gegen Diät-Müdigkeit und für stressige Zeiten (z. B. rund um die Geburt). Danach geht's automatisch wieder ins Defizit.</p>
+        ${dietWeeksSinceBreak() >= 12 && !dietBreakOn(dayKey()) ? `<div class="hint">Du bist seit ${dietWeeksSinceBreak()} Wochen im Defizit – nach 8–12 Wochen tut 1–2 Wochen Pause oft gut.</div>` : ''}
+        <form data-form="diet-break"><div class="grid2"><div><label>Von</label><input type="date" name="from" value="${dayKey()}"></div><div><label>Bis</label><input type="date" name="to" value="${addDays(dayKey(), 13)}"></div></div>
+          <div class="chips" style="margin-top:8px">${[[7, '1 Woche'], [14, '2 Wochen'], [28, '4 Wochen'], [42, '6 Wochen']].map(([d, l]) => `<button type="button" class="chip" data-action="break-len" data-d="${d}">${l}</button>`).join('')}</div>
+          <button class="block" style="margin-top:10px">Diät-Pause eintragen</button></form>
+        ${(S.dietBreaks || []).filter((x) => x.to >= dayKey()).sort((a, c) => a.from.localeCompare(c.from)).map((x) => `<div class="row between" style="margin-top:6px"><span class="small">🔋 ${fmtDay(x.from)} – ${fmtDay(x.to)}${dietBreakOn(dayKey()) === x ? ' · läuft' : ''}</span>
+          <button class="ghost sm" data-action="break-del" data-from="${x.from}" aria-label="Diät-Pause löschen">✕</button></div>`).join('')}
       </div>` : ''}
       ${p ? `<div class="card"><h2>👶 Kinderwunsch-Modus</h2>
         ${p.kw ? `<p class="small">Aktiv seit ${fmtDay(p.kw.start)}. Auf „Heute“ siehst du den 74-Tage-Spermienzyklus und wie regelmäßig du Supplemente & Gewohnheiten einhältst.</p>
@@ -2621,6 +2692,7 @@ const actions = {
     const s = suggestPlan[Number(el.dataset.i)]; if (!s) return;
     const k = foodDate; const meal = mealNow();
     if (s.type === 'meal') s.meal.items.forEach((i) => addEntry(k, { ...i, id: uid(), meal }));
+    else if (s.type === 'combo') s.items.forEach(([f, n]) => { addEntry(k, { id: uid(), foodId: f.id, name: f.name, brand: f.brand, n: f.n, portion: f.portion, portionName: f.portionName, pp: true, grams: n * 100, meal, ...macrosFor(f.n, n * 100) }); rememberFood(f); });
     else if (s.type === 'food') { const m = macrosFor(s.food.n, s.grams); addEntry(k, { id: uid(), foodId: s.food.id, name: s.food.name, brand: s.food.brand, n: s.food.n, portion: s.food.portion, portionName: s.food.portionName, grams: s.grams, meal, ...m }); rememberFood(s.food); }
     else addEntry(k, { id: uid(), name: s.name + ' (geschätzt)', meal, kcal: s.kcal, p: s.p, c: Math.max(0, (s.kcal - s.p * 4) * 0.55 / 4), f: Math.max(0, (s.kcal - s.p * 4) * 0.45 / 9) });
     save(); render(); toast(`${s.name} eingetragen`);
@@ -2812,6 +2884,9 @@ const actions = {
     if (el.dataset.id === 'sleep') { const h = S.habits.find((x) => x.id === 'sleep'); if (h && h.active && habitRaw(h, k) === undefined) setHabit(h, k, Number(el.dataset.v) === 3); }
     save(); render();
   },
+  'break-len': (el) => { const f = $('#diet-break input[name=from]'); const t = $('#diet-break input[name=to]'); if (f && t) t.value = addDays(f.value || dayKey(), Number(el.dataset.d) - 1); },
+  'break-del': (el) => { if (!confirm('Diät-Pause löschen?')) return; S.dietBreaks = (S.dietBreaks || []).filter((b) => b.from !== el.dataset.from); save(); render(); },
+  'break-end': () => { const b = dietBreakOn(dayKey()); if (!b) return; b.to = addDays(dayKey(), -1); S.dietBreaks = S.dietBreaks.filter((x) => x.to >= x.from); save(); render(); toast('Weiter im Defizit 💪'); },
   'pause-end': () => { S.pauses = (S.pauses || []).map((p) => (pauseOn(dayKey()) === p ? { ...p, to: addDays(dayKey(), -1) } : p)).filter((p) => p.to >= p.from); save(); render(); },
   'add-set': (el) => {
     const ex = S.active.exercises[el.dataset.ex]; const l = ex.sets[ex.sets.length - 1];
@@ -3001,6 +3076,13 @@ const forms = {
     const box = $('#tp-preview'); if (box) box.innerHTML = textPlanHtml(mode) + tpButtons(mode);
   },
   swap(fd, form) { swapExercise(Number(form.dataset.ex), String(fd.get('name') || '').trim()); },
+  'diet-break'(fd) {
+    const from = fd.get('from') || dayKey(); const to = fd.get('to') || from;
+    if (to < from) return toast('Ende liegt vor dem Beginn');
+    if ((S.dietBreaks || []).some((b) => from <= b.to && to >= b.from)) return toast('Überschneidet sich mit einer anderen Diät-Pause');
+    S.dietBreaks = [...(S.dietBreaks || []), { from, to }]; save(); render();
+    toast(from <= dayKey() ? `Diät-Pause aktiv – heute ${fmt(targets().kcal)} kcal` : 'Diät-Pause geplant');
+  },
   pause(fd) {
     const from = fd.get('from') || dayKey(); const to = fd.get('to') || from;
     if (to < from) return toast('Ende liegt vor dem Beginn');
