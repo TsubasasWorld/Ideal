@@ -27,7 +27,7 @@ function weekStart(k = dayKey()) { const d = keyToDate(k); const wd = (d.getDay(
 
 // ---------------------------------------------------------------- Daten
 const STORE_KEY = 'ideal-v1';
-const APP_VERSION = '2026-12-11.2';
+const APP_VERSION = '2026-12-11.3';
 const MEALS = [['breakfast', 'Frühstück'], ['lunch', 'Mittagessen'], ['dinner', 'Abendessen'], ['snack', 'Snacks']];
 const ACTIVITY = [
   [1.3, 'Wenig Bewegung – Büro, < 5.000 Schritte'],
@@ -1312,6 +1312,78 @@ function suppList(k) {
     <datalist id="supp-names">${known.map((n) => `<option value="${esc(n)}">`).join('')}</datalist>`;
 }
 
+// ---------------------------------------------------------------- Supplement-Check: was brauche ich wirklich?
+// Stufen: basis = für Fettabbau & Muskelerhalt sinnvoll, optional = nur in bestimmten Fällen, skip = (nicht mehr) nötig
+const KW_STACK = ['carnitin', 'q10', 'folat', 'selen'];
+function suppContext() {
+  const today = dayKey(); const T = S.profile ? targets() : null;
+  const days = Array.from({ length: 14 }, (_, i) => addDays(today, -1 - i)).filter((k) => dayTotals(k).kcal >= 800);
+  const pHit = T && days.length >= 5 ? days.filter((k) => dayTotals(k).p >= T.protein * 0.9).length / days.length : null;
+  let fish = 0;
+  for (let i = 1; i <= 28; i++) for (const e of dayEntries(addDays(today, -i))) if (/lachs|thunfisch|makrele|hering|forelle|sardine|saibling|sardelle|matjes|fisch/i.test(e.name || '')) { fish++; break; }
+  const from = addDays(today, -21); const training = S.workouts.filter((w) => w.date >= from).length;
+  const mo = new Date().getMonth(); const winter = mo >= 9 || mo <= 2;
+  return { kw: !!(S.profile && S.profile.kw), pHit, fish: fish / 4, training, winter };
+}
+const SUPP_GUIDE = [
+  { ids: ['d3k2', 'vitd'], icon: '☀️', name: 'Vitamin D3', dose: '1.000–2.000 IE täglich (Oktober–März)',
+    why: 'In Österreich bildet die Haut von Oktober bis März kaum Vitamin D. Wichtig für Knochen, Muskeln und Immunsystem.',
+    tier: (c) => (c.winter ? 'basis' : 'optional'),
+    note: (c, h) => [c.winter ? 'Jetzt Winter → sinnvoll.' : 'Im Sommer reicht oft die Sonne.',
+      h && /5\.000/.test(h.dose || '') ? '⚠️ 5.000 IE täglich ist hoch – auf Dauer nur nach Blutwert (25-OH-Vitamin-D) beim Hausarzt.' : ''].join(' ') },
+  { ids: ['shake'], icon: '🥤', name: 'Proteinshake (Whey)', dose: '1 Portion (~25–30 g Eiweiß), wenn das Ziel sonst nicht reicht',
+    why: 'Eiweiß ist der wichtigste Hebel, um im Defizit Muskeln zu halten. Ein Shake ist nur ein bequemes Lebensmittel.',
+    tier: (c) => (c.pHit != null && c.pHit < 0.6 ? 'basis' : 'optional'),
+    note: (c) => (c.pHit == null ? 'Noch zu wenig Daten.' : `Du erreichst dein Eiweißziel an ${Math.round(c.pHit * 100)} % der Tage${c.pHit < 0.6 ? ' → ein Shake würde helfen.' : ' → mit Essen klappt es, Shake nur bei Bedarf.'}`) },
+  { ids: ['creatine'], icon: '💪', name: 'Kreatin', dose: '3–5 g täglich, Zeitpunkt egal',
+    why: 'Am besten untersuchtes Sport-Supplement: mehr Kraft, hilft Muskeln im Defizit zu halten. Lagert etwas Wasser ein (+1 kg auf der Waage).',
+    tier: (c) => (c.training >= 3 ? 'basis' : 'optional'),
+    note: (c) => (c.training >= 3 ? 'Du trainierst regelmäßig → lohnt sich.' : 'Bringt vor allem mit Krafttraining etwas – sobald du ins Studio gehst.') },
+  { ids: ['omega3'], icon: '🐟', name: 'Omega-3 (EPA/DHA)', dose: '~1 g EPA+DHA täglich',
+    why: 'Herz und Entzündungswerte. Nur nötig, wenn du selten fetten Fisch isst.',
+    tier: (c) => (c.fish < 1 ? 'optional' : 'skip'),
+    note: (c) => `Fisch: ~${fmt(c.fish, 1)}× pro Woche${c.fish < 1 ? ' → Kapsel kann Sinn machen (oder 1–2× Lachs/Makrele pro Woche).' : ' → reicht, keine Kapsel nötig.'}` },
+  { ids: ['magnesium'], icon: '🌙', name: 'Magnesium', dose: '200–300 mg abends',
+    why: 'Nur bei Wadenkrämpfen oder wenig Vollkorn/Nüssen. Für den Schlaf ist die Wirkung schwach belegt.', tier: () => 'optional' },
+  { ids: ['multi'], icon: '💊', name: 'Multivitamin', dose: '1 Tablette',
+    why: 'Absicherung bei langem, starkem Defizit oder einseitigem Essen – ersetzt kein Gemüse.', tier: () => 'optional' },
+  { ids: ['zinc'], icon: '🛡️', name: 'Zink', dose: '10 mg',
+    why: 'Nur wenn du wenig Fleisch, Käse und Vollkorn isst. Auf Dauer nicht über 25 mg.', tier: () => 'optional' },
+  { ids: ['vitb'], icon: '💊', name: 'Vitamin-B-Komplex', dose: '',
+    why: 'Bei normaler Mischkost mit Fleisch, Milch und Eiern kein Bedarf. B12 nur bei veganer Ernährung.', tier: () => 'skip' },
+  { ids: ['carnitin'], icon: '💊', name: 'L-Carnitin', dose: '', kw: true,
+    why: 'Für Spermien-Beweglichkeit genommen. Für Fettabbau wirkungslos – der Körper bildet genug selbst.', tier: (c) => (c.kw ? 'optional' : 'skip') },
+  { ids: ['q10'], icon: '💊', name: 'Coenzym Q10', dose: '', kw: true,
+    why: 'Für Spermienqualität genommen. Sonst kein Nutzen für gesunde Männer.', tier: (c) => (c.kw ? 'optional' : 'skip') },
+  { ids: ['folat'], icon: '💊', name: 'Folsäure', dose: '', kw: true,
+    why: 'Beim Mann nur für die Spermien-DNA. Wichtig ist sie jetzt für deine Partnerin, nicht für dich.', tier: (c) => (c.kw ? 'optional' : 'skip') },
+  { ids: ['selen'], icon: '💊', name: 'Selen', dose: '', kw: true,
+    why: 'Für Spermien-Beweglichkeit genommen. 200 µg täglich auf Dauer nicht empfohlen (zusammen mit Essen nahe an der Obergrenze).', tier: (c) => (c.kw ? 'optional' : 'skip') },
+];
+const TIERS = [['basis', '✅ Basis – sinnvoll für dich'], ['optional', '➕ Optional – nur wenn …'], ['skip', '🚫 Nicht nötig']];
+function suppGuideHtml() {
+  const c = suppContext();
+  const items = SUPP_GUIDE.map((g) => {
+    const hs = g.ids.map((id) => S.habits.find((h) => h.id === id)).filter(Boolean);
+    const on = hs.find((h) => h.active);
+    return { g, h: on || hs[0], on: !!on, tier: g.tier(c) };
+  });
+  const kwOn = items.filter((x) => x.g.kw && x.on);
+  const cut = items.filter((x) => x.on && x.tier === 'skip');
+  return `<div id="supp-guide"><h2>💊 Was brauche ich wirklich?</h2>
+    <p class="muted small">Ausgerichtet auf Fettabbau mit Muskelerhalt – mit deinen Daten der letzten Wochen. Kein Ersatz für ärztlichen Rat.</p>
+    ${cut.length ? `<div class="card flat" style="margin:10px 0"><b>${!c.kw && kwOn.length ? '👶 Kinderwunsch vorbei' : '🧹 Aufräumen'}</b><p class="small">${cut.map((x) => esc(x.h.name)).join(', ')} brauchst du nicht (mehr).</p>
+      <button class="primary block" data-action="supp-cut">Nicht nötige entfernen (${cut.length})</button></div>` : ''}
+    ${TIERS.map(([t, label]) => { const list = items.filter((x) => x.tier === t); return list.length ? `<h3 style="margin-top:14px">${label}</h3>
+      <ul class="list supp-guide">${list.map(({ g, h, on }) => { const note = g.note ? g.note(c, on ? h : null) : '';
+        return `<li><span class="hi">${g.icon}</span><div class="grow"><div class="title">${esc(on ? h.name : g.name)}${on ? ' <span class="tag-on">nehme ich</span>' : ''}</div>
+        <div class="sub">${esc(g.why)}</div>${note.trim() ? `<div class="sub note">${esc(note.trim())}</div>` : ''}${g.dose ? `<div class="sub">Dosis: ${esc(g.dose)}</div>` : ''}</div>
+        <button class="${on || t === 'skip' ? 'ghost' : 'primary'} sm" data-action="supp-toggle" data-id="${esc(h ? h.id : g.ids[0])}">${on ? 'Entfernen' : '+ Nehmen'}</button></li>`; }).join('')}</ul>` : ''; }).join('')}
+    <p class="muted small" style="margin-top:12px">Unnötig im Defizit: Fatburner, BCAA (bei genug Eiweiß), Kollagen, „Detox“.</p></div>`;
+}
+function openSuppGuide() { openSheet(suppGuideHtml()); }
+function refreshSuppGuide() { const el = $('#supp-guide'); if (el) el.outerHTML = suppGuideHtml(); render(); }
+
 function habitHistory() {
   const days = Array.from({ length: 28 }, (_, i) => addDays(dayKey(), i - 27));
   const list = activeHabits();
@@ -1503,6 +1575,7 @@ const views = {
         <div class="row between"><h2>💊 Supplemente</h2>
           <span class="muted small">${activeSupps().filter((h) => habitDone(h, k)).length} / ${activeSupps().length} genommen</span></div>
         ${suppList(k)}
+        <button class="ghost sm" style="margin-top:8px" data-action="supp-guide">🧭 Was brauche ich wirklich?</button>
       </div>` : ''}
       ${mod('habits') ? `<div class="card">
         <div class="row between"><h2>Gewohnheiten</h2>
@@ -1699,7 +1772,7 @@ const views = {
       ${p ? `<div class="card"><h2>👶 Kinderwunsch-Modus</h2>
         ${p.kw ? `<p class="small">Aktiv seit ${fmtDay(p.kw.start)}. Auf „Heute“ siehst du den 74-Tage-Spermienzyklus und wie regelmäßig du Supplemente & Gewohnheiten einhältst.</p>
           <form data-form="kw" class="row" style="margin-top:8px"><input type="date" name="start" value="${p.kw.start}" max="${dayKey()}"><button class="sm">Startdatum ändern</button></form>
-          <button class="ghost sm" data-action="kw-off">Modus beenden</button>`
+          <div class="row" style="margin-top:8px"><button class="primary sm" data-action="kw-pregnant">🎉 Schwanger!</button><button class="ghost sm" data-action="kw-off">Modus beenden</button></div>`
         : `<p class="small muted">Zeigt den 74-Tage-Spermienzyklus, wie konsequent du Supplemente nimmst, und aktiviert „Kein Alkohol“ und „Keine Hitze“.</p>
           <form data-form="kw" style="margin-top:8px"><label>Start (z. B. Beginn der Supplemente)</label><input type="date" name="start" value="${dayKey()}" max="${dayKey()}">
           <button class="primary block" style="margin-top:10px">Aktivieren</button></form>`}
@@ -2794,6 +2867,24 @@ const actions = {
     if (h.type === 'check') { setHabit(h, k, !habitValue(h, k)); render(); } else openHabitNumber(h, k);
   },
   'habits-manage': () => openHabitManager(),
+  'supp-guide': () => openSuppGuide(),
+  'supp-toggle': (el) => {
+    const h = S.habits.find((x) => x.id === el.dataset.id); if (!h) return;
+    h.active = !h.active;
+    if (h.active && !h.dose) { const g = SUPP_GUIDE.find((x) => x.ids.includes(h.id)); if (g && g.dose) h.dose = g.dose.split(' (')[0]; }
+    save(); refreshSuppGuide(); toast(h.active ? `${h.name} hinzugefügt` : `${h.name} entfernt – Verlauf bleibt`);
+  },
+  'supp-cut': () => {
+    const c = suppContext(); let n = 0;
+    for (const g of SUPP_GUIDE) if (g.tier(c) === 'skip') for (const id of g.ids) { const h = S.habits.find((x) => x.id === id); if (h && h.active) { h.active = false; n++; } }
+    save(); refreshSuppGuide(); toast(`${n} Supplemente entfernt – Verlauf bleibt`);
+  },
+  'kw-pregnant': () => {
+    if (!confirm('Glückwunsch! 🎉 Kinderwunsch-Modus beenden und den Spermien-Stack (L-Carnitin, Q10, Folsäure, Selen) sowie „Keine Hitze“ entfernen? Der Verlauf bleibt erhalten.')) return;
+    delete S.profile.kw;
+    for (const id of [...KW_STACK, 'noheat']) { const h = S.habits.find((x) => x.id === id); if (h) h.active = false; }
+    save(); render(); openSuppGuide(); toast('Alles Gute euch dreien! 👶');
+  },
   'supp-remove': (el) => {
     const h = S.habits.find((x) => x.id === el.dataset.id); if (!h) return;
     if (!confirm(`${h.name} aus der Liste entfernen? (Der Verlauf bleibt erhalten.)`)) return;

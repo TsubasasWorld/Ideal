@@ -27,7 +27,9 @@ Persönliche iPhone-App ohne App Store und ohne Entwickler-Lizenz:
 
 **Mikronährstoffe** – Zink, Folat, Vitamin D, B12, Omega-3, Vitamin C/E, Magnesium, Ballaststoffe aus dem BLS + deinen Supplementen, mit EFSA-Obergrenzen.
 
-**Kinderwunsch-Modus** – 74-Tage-Spermienzyklus, Einnahme-Treue der Supplemente, kein Alkohol, keine Hitze, Schlaf.
+**Kinderwunsch-Modus** – 74-Tage-Spermienzyklus, Einnahme-Treue der Supplemente, kein Alkohol, keine Hitze, Schlaf. Knopf **🎉 Schwanger!** beendet den Modus und nimmt den Spermien-Stack (L-Carnitin, Q10, Folsäure, Selen) aus der Liste.
+
+**Supplement-Check** – „Was brauche ich wirklich?“: Basis / Optional / Nicht nötig, jeweils mit Zweck und Dosis, angepasst an deine Daten (Eiweißziel erreicht? Fisch pro Woche? Training? Winter?). Ein Tipp entfernt Unnötiges, der Verlauf bleibt.
 
 **Texteingabe & Rezepte** – „2 Eier, 1 Semmel mit 20 g Butter“ (auch per Diktat); Rezepte aus Zutaten mit Werten pro Portion.
 
@@ -90,7 +92,7 @@ Sprüche anpassen: `quotes.json` bearbeiten (gilt für App und Widget). Ohne `AP
 
 ## Tests
 
-31 automatische Tests prüfen die Hauptabläufe (Essen, Suche, Etiketten-Parser, Favoriten, Plan für morgen, Naschen, Supplemente, Schritte, Training, Check-in, Kinderwunsch, Module, Backup, Yazio-Import, Muster, Backup-Erinnerung, Meal-Prep, Portionen, Bewertung, neue Lebensmittellisten) in einem simulierten iPhone:
+32 automatische Tests prüfen die Hauptabläufe (Essen, Suche, Etiketten-Parser, Favoriten, Plan für morgen, Naschen, Supplemente, Schritte, Training, Check-in, Kinderwunsch, Module, Backup, Yazio-Import, Muster, Backup-Erinnerung, Meal-Prep, Portionen, Bewertung, neue Lebensmittellisten, Supplement-Check) in einem simulierten iPhone:
 
 ```bash
 npm install

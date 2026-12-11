@@ -449,3 +449,11 @@ body.timer-on main { padding-bottom: 84px; }
 .rate-row button small { font-size: 11px; color: var(--muted); }
 .add-basket { background: color-mix(in srgb, var(--good) 12%, var(--card-2)); border-radius: 14px; padding: 10px 12px; margin: 4px 0 10px; }
 .add-basket .small { margin-top: 4px; }
+.list.supp-guide li { align-items: flex-start; gap: 10px; }
+.list.supp-guide .hi { font-size: 1.3em; line-height: 1.4; }
+.list.supp-guide .sub.note { color: var(--accent, #2a7); }
+.list.supp-guide button { flex-shrink: 0; }
+.tag-on { font-size: .72em; background: var(--accent, #2a7); color: #fff; border-radius: 8px; padding: 1px 6px; vertical-align: middle; }
+.list.supp-guide .title, .list.supp-guide .sub { white-space: normal; overflow: visible; text-overflow: clip; }
+.list.supp-guide .sub { margin-top: 2px; }
+.tag-on { white-space: nowrap; }

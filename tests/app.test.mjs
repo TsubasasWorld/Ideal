@@ -155,6 +155,30 @@ test("Neue Listen: McDonald's pro Stück, Gasthaus-Gerichte, Produkte aus Deutsc
   noErrors(p);
 });
 
+test('Supplement-Check: Schwanger beendet Spermien-Stack, Vorauswahl Basis/Optional/Nicht nötig', async () => {
+  const st = baseState({ suppsV2: false });
+  st.profile = { ...st.profile, kw: { start: ago(60) } };
+  const p = await openApp(srv.url, st);
+  const on = () => evalS(p, () => S.habits.filter((h) => h.active && h.cat === 'Supplemente').map((h) => h.id).sort());
+  assert.ok((await on()).includes('carnitin'));
+  await p.click('#nav [data-nav=settings]');
+  await p.click('[data-action=kw-pregnant]');
+  await p.waitForSelector('#supp-guide');
+  assert.deepEqual((await on()).filter((id) => ['carnitin', 'q10', 'folat', 'selen'].includes(id)), []);
+  assert.equal(await evalS(p, () => !!S.profile.kw), false);
+  const txt = await p.textContent('#supp-guide');
+  assert.match(txt, /Basis/); assert.match(txt, /Nicht nötig/); assert.match(txt, /L-Carnitin/);
+  assert.match(txt, /5\.000 IE täglich ist hoch/);           // D3+K2-Dosis wird angemerkt
+  // Vitamin B ist „nicht nötig“ → Aufräumen entfernt es
+  await p.click('[data-action=supp-cut]');
+  assert.ok(!(await on()).includes('vitb'));
+  // Kreatin hinzufügen
+  await p.click('#supp-guide [data-action=supp-toggle][data-id=creatine]');
+  assert.ok((await on()).includes('creatine'));
+  assert.match(await p.textContent('#supp-guide'), /Kreatin nehme ich/);
+  noErrors(p);
+});
+
 // ---------------------------------------------------------------- Naschen
 test('Nasch-Budget: Süßes wird erkannt und gezählt, Heißhunger-Knopf läuft', async () => {
   const p = await openApp(srv.url, baseState());
