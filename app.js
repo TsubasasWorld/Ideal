@@ -27,7 +27,7 @@ function weekStart(k = dayKey()) { const d = keyToDate(k); const wd = (d.getDay(
 
 // ---------------------------------------------------------------- Daten
 const STORE_KEY = 'ideal-v1';
-const APP_VERSION = '2026-12-12.4';
+const APP_VERSION = '2026-12-12.5';
 const MEALS = [['breakfast', 'Frühstück'], ['lunch', 'Mittagessen'], ['dinner', 'Abendessen'], ['snack', 'Snacks']];
 const ACTIVITY = [
   [1.3, 'Wenig Bewegung – Büro, < 5.000 Schritte'],
@@ -1089,10 +1089,10 @@ function weekCompare() {
       pHit: logged.length ? logged.filter((k) => dayTotals(k).p >= T.protein * 0.9).length : null, wt: a !== null && b !== null && tr.some((w) => w.date >= from && w.date <= to) ? b - a : null };
   };
   const mon = new Date().getDay() === 1; const ws = mon ? addDays(weekStart(), -7) : weekStart();
-  return { now: stats(ws, addDays(ws, 6)), prev: stats(addDays(ws, -7), addDays(ws, -1)), label: mon ? 'Letzte Woche' : 'Diese Woche' };
+  return { now: stats(ws, addDays(ws, 6)), prev: stats(addDays(ws, -7), addDays(ws, -1)), label: mon ? 'Letzte Woche' : 'Diese Woche', ws };
 }
 function weekMiniCard() {
-  const { now, prev, label } = weekCompare();
+  const { now, prev, label, ws } = weekCompare();
   if (!now.n) return '';
   const arrow = (a, b, better, eps) => (a === null || b === null || Math.abs(a - b) < eps ? '' : `<small class="${(a > b) === (better === 'up') ? 'good' : 'warn'}">${a > b ? '▲' : '▼'}</small>`);
   const cell = (val, lab, a, b, better, eps) => `<div class="stat"><b class="num" style="white-space:nowrap">${val} ${arrow(a, b, better, eps)}</b><span>${lab}</span></div>`;
@@ -1101,6 +1101,7 @@ function weekMiniCard() {
       ${cell(`${now.pHit}/${now.n}`, 'Tage Eiweiß ✓', prev.n ? now.pHit / now.n : null, prev.n ? prev.pHit / prev.n : null, 'up', 0.05)}
       ${cell(now.wt === null ? '–' : `${now.wt > 0 ? '+' : ''}${fmt(now.wt, 1)} kg`, 'Gewichtstrend', now.wt, prev.wt, 'down', 0.1)}</div>
     <p class="small muted" style="margin:8px 0 0">Woche davor: ${prev.kcal === null ? '–' : fmt(prev.kcal) + ' kcal'} · ${prev.n ? `${prev.pHit}/${prev.n} Tage Eiweiß` : '–'} · ${prev.wt === null ? '–' : `${prev.wt > 0 ? '+' : ''}${fmt(prev.wt, 1)} kg`}</p>
+    ${suppWeekLine(ws, addDays(ws, 6))}
     <button class="ghost sm" style="margin-top:6px" data-action="report-open">Ganzer Wochenbericht</button></div>`;
 }
 function reportCard() {
@@ -1601,6 +1602,9 @@ function doseCheck(h) {
   const own = num(h.ul) > 0 ? (vd ? num(h.ul) / 40 : num(h.ul)) : 0;
   if (own) return avg > own ? { level: 'warn', ok: false, text: `${per} – über deiner eigenen Grenze von ${fmtU(own)}.` }
     : { level: 'ok', ok: true, text: `${per} – innerhalb deiner eigenen Grenze (${fmtU(own)}).` };
+  const labOk = (k, lo, hi) => { const l = labLatest(k); return l && daysBetween(l.date, dayKey()) <= 183 && l.vals[k] >= lo && l.vals[k] <= hi ? l : null; };
+  const lab = vd ? labOk('vitd', 30, 60) : key === 'zinc' && avg < 50 ? labOk('copper', 70, 155) : key === 'iron' ? labOk('ferritin', 0, 29.9) : null;
+  if (lab && avg >= ul.hint) return { level: 'ok', ok: true, text: `${per} – dein Blutwert vom ${fmtDay(lab.date)} (${vd ? 'Vitamin D' : key === 'zinc' ? 'Kupfer' : 'Ferritin'} ${fmt(lab.vals[vd ? 'vitd' : key === 'zinc' ? 'copper' : 'ferritin'])}) passt dazu.` };
   if (need) return v >= ul.hint ? { level: 'ok', ok: true, text: `${per} – als Dauerdosis zu viel, gelegentlich ok.` } : null;
   if (avg >= ul.warn) return { level: 'warn', ok: false, text: `${per}: ${ul.warnT}` };
   if (avg >= ul.hint) return { level: 'hint', ok: true, text: `${per}: ${ul.hintT}` };
@@ -1621,6 +1625,13 @@ function openSuppCfg(id) {
       <div class="rh-days" ${sel === 'days' ? '' : 'hidden'}><div class="small muted">An diesen Tagen</div><div class="chips">${WD_SHORT.map((d, i) => `<label class="chip-check"><input type="checkbox" name="d" value="${i}" ${(h.days || []).includes(i) ? 'checked' : ''}><span>${d}</span></label>`).join('')}</div></div>
       <label class="rh-start" ${r === 'every' ? '' : 'hidden'}>Nächste Einnahme / Start<input name="start" type="date" value="${h.start && r === 'every' ? (suppDue(h, dayKey()) ? dayKey() : suppNext(h, dayKey()) || dayKey()) : dayKey()}"></label>
       <label>Eigene Obergrenze pro Tag <span class="muted small">(optional, z. B. vom Arzt – in ${SUPP_UL[suppKey(h)] ? (['vitd', 'd3k2'].includes(suppKey(h)) ? 'IE' : SUPP_UL[suppKey(h)].u) : 'derselben Einheit wie die Dosis'})</span><input name="ul" inputmode="decimal" value="${h.ul || ''}" placeholder="leer = nach Studienlage"></label>
+      <details class="stock-box" ${h.pack || h.stock != null ? 'open' : ''}><summary>📦 Vorrat & Kosten</summary>
+        <div class="grid2"><label>Stück pro Packung<input name="pack" inputmode="numeric" value="${h.pack || ''}" placeholder="z. B. 120"></label>
+          <label>Stück pro Einnahme<input name="per" inputmode="decimal" value="${h.per || 1}"></label>
+          <label>Noch vorrätig (Stück)<input name="stock" inputmode="numeric" value="${stockLeft(h) ?? ''}" placeholder="z. B. 80"></label>
+          <label>Preis pro Packung (€)<input name="price" inputmode="decimal" value="${h.price || ''}" placeholder="z. B. 12,90"></label></div>
+        ${(() => { const si = stockInfo(h); return si && si.until ? `<div class="small muted">Reicht bis ca. ${fmtDay(si.until)}.</div>` : ''; })()}
+      </details>
       ${dc ? `<div class="hint ${dc.level === 'warn' ? 'strong supp-conflict' : ''}">${dc.level === 'warn' ? '⚠️' : dc.level === 'hint' ? 'ℹ️' : '✅'} ${esc(dc.text)}</div>` : ''}
       <button class="primary">Speichern</button>
     </form>`);
@@ -1651,7 +1662,7 @@ function suppList(k) {
     const done = habitDone(h, k); const st = habitStreak(h); const key = suppKey(h);
     return `<li class="${suppEdit ? '' : 'tap'} ${done ? 'done' : ''}" ${suppEdit ? '' : `data-action="habit" data-id="${h.id}"`}>
       <span class="chk-circle">${done ? '✓' : ''}</span>
-      <div class="grow"><div class="title">${esc(h.name)}</div><div class="sub">${[h.dose, rhythmText(h) ? '🔁 ' + rhythmText(h) : '', key ? SUPP_INFO[key].how : ''].filter(Boolean).map(esc).join(' · ')}</div>
+      <div class="grow"><div class="title">${esc(h.name)}</div><div class="sub">${[h.dose, rhythmText(h) ? '🔁 ' + rhythmText(h) : '', suppEdit && stockInfo(h) ? `📦 ${fmt(stockInfo(h).left)} Stk.` : '', key ? SUPP_INFO[key].how : ''].filter(Boolean).map(esc).join(' · ')}</div>
         ${(() => { const dc = doseCheck(h); return !dc || dc.level === 'ok' ? '' : dc.level === 'warn' ? `<div class="small warn">⚠️ ${esc(dc.text)}</div>` : `<div class="small muted">ℹ️ ${esc(dc.text)}</div>`; })()}
         ${suppEdit ? `<select class="supp-time" data-bind="supp-time" data-id="${h.id}" aria-label="Einnahmezeit">${SUPP_TIMES.map(([id, l]) => `<option value="${id}" ${suppSlot(h) === id ? 'selected' : ''}>${l}</option>`).join('')}</select>` : ''}</div>
       ${st >= 2 ? `<span class="small muted">🔥${st}</span>` : ''}
@@ -1663,7 +1674,7 @@ function suppList(k) {
   const groups = SUPP_TIMES.map(([id, l]) => [l, shown.filter((h) => suppSlot(h) === id)]).filter(([, xs]) => xs.length);
   const offLine = off.length ? `<div class="supp-off small muted">${off.map((h) => { const nx = suppNext(h, k);
     return `<button class="ghost sm" data-action="habit" data-id="${h.id}" title="Trotzdem abhaken">${h.need ? '🕐' : '💤'} ${esc(h.name)}${h.need ? ' · bei Bedarf' : nx ? ` · wieder ${daysBetween(k, nx) === 1 ? 'morgen' : WD_SHORT[wdIdx(nx)]}` : ''}</button>`; }).join('')}</div>` : '';
-  return `${conf.map((c) => `<div class="hint supp-conflict ${c.strong ? 'strong' : ''}">${c.strong ? '⚠️' : 'ℹ️'} <b>${esc(c.A.name)} + ${esc(c.B.name)}</b> zur selben Zeit: ${esc(c.text)}
+  return `${labHints()}${stockHints()}${conf.map((c) => `<div class="hint supp-conflict ${c.strong ? 'strong' : ''}">${c.strong ? '⚠️' : 'ℹ️'} <b>${esc(c.A.name)} + ${esc(c.B.name)}</b> zur selben Zeit: ${esc(c.text)}
       ${c.move ? `<button class="sm primary" data-action="supp-move" data-id="${c.move.id}" data-to="${c.to}">${esc(c.move.name)} → ${SUPP_TIMES.find((x) => x[0] === c.to)[1]}</button>` : ''}</div>`).join('')}
     ${list.length ? groups.map(([label, xs]) => `${groups.length > 1 ? `<h3 class="supp-slot">${label}</h3>` : ''}<ul class="list supps">${xs.map(item).join('')}</ul>`).join('') + (off.length ? `${groups.length ? '' : '<div class="small muted">Heute steht nichts an.</div>'}<h3 class="supp-slot">Heute frei / bei Bedarf</h3>${offLine}` : '')
       : '<div class="empty small">Noch keine Supplemente. <button class="ghost sm" data-action="supp-guide">🧭 Welche brauche ich?</button></div>'}
@@ -1673,7 +1684,9 @@ function suppList(k) {
       <button class="primary" aria-label="Hinzufügen">+</button>
     </form>
     <datalist id="supp-names">${known.map((n) => `<option value="${esc(n)}">`).join('')}</datalist>
-    <button class="ghost sm" style="margin-top:8px" data-action="supp-guide">🧭 Was brauche ich wirklich?</button>` : ''}`;
+    <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:6px"><button class="ghost sm" data-action="supp-guide">🧭 Was brauche ich wirklich?</button>
+      <button class="ghost sm" data-action="labs-open">🩸 Blutwerte</button></div>
+    ${suppCostMonth() != null ? `<p class="small muted" style="margin-top:6px">💶 Supplemente kosten dich ca. <b>${fmt(suppCostMonth(), 2)} € pro Monat</b> (nur die mit Preis).</p>` : ''}` : ''}`;
 }
 // ---------------------------------------------------------------- Supplement-Check: was brauche ich wirklich?
 // Stufen: basis = für Fettabbau & Muskelerhalt sinnvoll, optional = nur in bestimmten Fällen, skip = (nicht mehr) nötig
@@ -1920,6 +1933,7 @@ const views = {
       ${isToday ? `
       ${pauseBanner()}
       ${dietBreakBanner()}
+      ${tempoBanner()}
       ${backupHint()}
       ${mod('checkin') ? checkinCard() : ''}
       ${rateCard()}` : ''}
@@ -2006,6 +2020,7 @@ const views = {
       ${foodDate === dayKey() ? prepCard() : ''}
       <div class="card">
         <div class="stats">${stat(fmt(d.kcal), `von ${fmt(T.kcal)} kcal`)}${stat(fmt(d.p) + ' g', `von ${T.protein} g Eiweiß`)}${stat(fmt(T.kcal - d.kcal), 'kcal übrig')}</div>
+        ${(() => { const m = mealProteinStats(foodDate); return m.n && foodDate <= dayKey() ? `<p class="small muted meal-p-sum" style="margin:8px 0 0">🥩 Eiweiß verteilt: <b class="${m.hit === m.n ? 'good' : ''}">${m.hit} von ${m.n}</b> Hauptmahlzeiten mit ≥ ${m.goal} g ${m.hit === m.n ? '✓' : '– gleichmäßig verteilt hält die Muskeln besser'}</p>` : ''; })()}
       </div>
       ${weekAccountCard(foodDate)}
       ${MEALS.map(([id, label]) => {
@@ -2020,6 +2035,7 @@ const views = {
               <div class="sub">${e.planned ? 'geplant · ' : ''}${e.grams ? amountText(e, e.grams) + ' · ' : ''}E ${fmt(e.p)} · K ${fmt(e.c)} · F ${fmt(e.f)}</div></div>
               <span class="num">${fmt(e.kcal)}</span>
               ${e.planned && foodDate <= dayKey() ? `<button class="sm" data-action="plan-confirm" data-id="${e.id}" aria-label="Gegessen">✓</button><button class="ghost sm" data-action="plan-drop" data-id="${e.id}" aria-label="Nicht gegessen">✕</button>` : ''}</li>`).join('')}</ul>
+            ${mealProteinLine(id, es, foodDate)}
             <button class="ghost sm" data-action="meal-save" data-meal="${id}">⭐ Als Mahlzeit speichern</button>` : ''}
         </div>`;
       }).join('')}
@@ -2173,6 +2189,8 @@ const views = {
           <button class="block" style="margin-top:10px">Pause eintragen</button></form>
         ${(S.pauses || []).filter((x) => x.to >= dayKey()).map((x) => `<p class="small" style="margin-top:6px">${x.type === 'sick' ? '🤒' : '🏖'} ${fmtDay(x.from)} – ${fmtDay(x.to)}</p>`).join('')}
       </div>` : ''}
+      ${p ? `<div class="card" id="labs-card"><div class="row between"><h2>🩸 Blutwerte</h2><button class="ghost sm" data-action="labs-open">${(S.labs || []).length ? 'Ansehen' : 'Eintragen'}</button></div>
+        <p class="small muted">Vitamin D, Ferritin, B12, Kupfer, Zink – damit die Supplement-Dosis zu deinen Werten passt.${labDue().length ? ` <b>Fällig: ${labDue().map((d) => esc(d.name.split(' (')[0])).join(', ')}</b>` : ''}</p></div>` : ''}
       ${p ? `<div class="card" id="diet-break"><h2>🔋 Diät-Pause planen</h2>
         <p class="small muted">Ein paar Wochen bewusst auf <b>Erhaltung</b> essen: Kalorienziel = dein Verbrauch, Eiweiß bleibt gleich. Hilft gegen Diät-Müdigkeit und für stressige Zeiten (z. B. rund um die Geburt). Danach geht's automatisch wieder ins Defizit.</p>
         ${dietWeeksSinceBreak() >= 12 && !dietBreakOn(dayKey()) ? `<div class="hint">Du bist seit ${dietWeeksSinceBreak()} Wochen im Defizit – nach 8–12 Wochen tut 1–2 Wochen Pause oft gut.</div>` : ''}
@@ -3496,6 +3514,12 @@ const forms = {
     const name = String(fd.get('name') || '').trim(); if (name) h.name = name;
     h.dose = String(fd.get('dose') || '').trim(); h.time = fd.get('time') || h.time;
     const ulv = num(fd.get('ul')); if (ulv > 0) h.ul = ulv; else delete h.ul;
+    const pack = Math.round(num(fd.get('pack'))); if (pack > 0) h.pack = pack; else delete h.pack;
+    const per = num(fd.get('per')); if (per > 0 && per !== 1) h.per = per; else delete h.per;
+    const price = num(fd.get('price')); if (price > 0) h.price = price; else delete h.price;
+    const st = String(fd.get('stock') || '').trim();
+    if (st === '') { delete h.stock; delete h.stockDate; }
+    else if (Math.round(num(st)) !== stockLeft(h)) { h.stock = Math.round(num(st)); h.stockDate = habitDone(h, dayKey()) ? addDays(dayKey(), 1) : dayKey(); }
     const r = fd.get('rhythm'); delete h.every; delete h.days; delete h.need; delete h.start;
     if (r === 'need') h.need = true;
     else if (r === 'days') { const ds = fd.getAll('d').map(Number); if (!ds.length) return toast('Bitte mindestens einen Wochentag wählen'); if (ds.length < 7) h.days = ds; }
@@ -3894,6 +3918,180 @@ Object.assign(actions, {
     toast(v === 2 ? '🤩 Kommt beim Meal-Prep jetzt zuerst' : v === 1 ? '👍 Gemerkt' : v === 0 ? 'Gemerkt – kommt seltener' : '👎 Wird nicht mehr vorgeschlagen');
   },
   'rate-skip': (el) => { S.rateSkip = S.rateSkip || {}; S.rateSkip[el.dataset.key] = dayKey(); save(); render(); },
+});
+
+// ---------------------------------------------------------------- Blutwerte: Dosis nach eigenem Laborwert statt nach Durchschnitt
+// Einheiten: erste ist die gespeicherte; [Name, Faktor zur Umrechnung in die gespeicherte]
+const LAB_DEFS = [
+  { k: 'vitd', name: 'Vitamin D (25-OH-D)', units: [['ng/ml', 1], ['nmol/l', 0.4]], supp: ['vitd', 'd3k2'],
+    rate: (v) => (v < 20 ? ['bad', 'Mangel'] : v < 30 ? ['warn', 'niedrig'] : v <= 60 ? ['good', 'gut'] : v <= 100 ? ['warn', 'hoch – kein Zusatznutzen'] : ['bad', 'zu hoch']) },
+  { k: 'ferritin', name: 'Ferritin (Eisenspeicher)', units: [['ng/ml', 1], ['µg/l', 1]], supp: ['iron'],
+    rate: (v, f) => (v < 30 ? ['bad', 'Mangel'] : v <= (f ? 200 : 300) ? ['good', 'gut'] : ['warn', 'erhöht']) },
+  { k: 'b12', name: 'Vitamin B12', units: [['pg/ml', 1], ['pmol/l', 1.355]], supp: ['b12', 'vitb', 'multi'],
+    rate: (v) => (v < 200 ? ['bad', 'Mangel'] : v < 300 ? ['warn', 'Graubereich – Holo-TC messen'] : ['good', 'gut']) },
+  { k: 'copper', name: 'Kupfer', units: [['µg/dl', 1], ['µmol/l', 6.35]], supp: [],
+    rate: (v) => (v < 70 ? ['bad', 'niedrig'] : v <= 155 ? ['good', 'gut'] : ['warn', 'erhöht']) },
+  { k: 'zinc', name: 'Zink', units: [['µg/dl', 1], ['µmol/l', 6.54]], supp: ['zinc'],
+    rate: (v) => (v < 70 ? ['bad', 'niedrig'] : v <= 150 ? ['good', 'gut'] : ['warn', 'erhöht']) },
+];
+function labLatest(key) { return (S.labs || []).filter((l) => l.vals && l.vals[key] != null).sort((a, b) => b.date.localeCompare(a.date))[0] || null; }
+const suppTaking = (keys) => activeSupps().filter((h) => !h.need && keys.includes(suppKey(h)));
+const avgDose = (h) => (parseDose(h.dose, suppKey(h)) || 0) * suppShare(h);
+// Empfehlungen aus Blutwert + was du nimmst
+function labAdvice() {
+  const out = []; const female = S.profile && S.profile.sex === 'f';
+  for (const d of LAB_DEFS) {
+    const l = labLatest(d.k); const taking = suppTaking(d.supp);
+    const age = l ? daysBetween(l.date, dayKey()) : null;
+    if (l) {
+      const v = l.vals[d.k]; const [lv, txt] = d.rate(v, female);
+      let tip = '';
+      if (d.k === 'vitd') tip = v > 100 ? (taking.length ? 'Vitamin D pausieren und in 3 Monaten neu messen.' : 'Mit Arzt/Ärztin abklären.') : v > 60 && taking.length ? 'Dosis ruhig senken, z. B. „Jeden 2. Tag“.' : v < 30 ? (taking.length ? 'Dosis passt nicht – etwas erhöhen (z. B. 2.000 IE) und in 3 Monaten neu messen.' : 'Vitamin D3 (1.000–2.000 IE) wäre sinnvoll.') : taking.length ? 'Deine Dosis passt – so lassen.' : '';
+      if (d.k === 'ferritin') tip = v < 30 ? 'Eisen nach Rücksprache mit dem Arzt.' : taking.length && v > 100 ? 'Kein Mangel – Eisen-Supplement weglassen.' : '';
+      if (d.k === 'b12') tip = v < 300 && !taking.length ? 'B12-Supplement sinnvoll.' : '';
+      if (d.k === 'copper') tip = v < 70 && suppTaking(['zinc']).length ? 'Zink reduzieren (z. B. jeden 2.–3. Tag) – Zink senkt Kupfer.' : '';
+      if (d.k === 'zinc') tip = v > 120 && taking.length ? 'Genug Zink – Supplement seltener nehmen.' : v < 70 && !taking.length ? 'Zink (10–15 mg) oder mehr Fleisch, Käse, Nüsse.' : '';
+      out.push({ k: d.k, name: d.name, v, date: l.date, lv, txt, tip, act: lv !== 'good' && !!tip, age });
+    }
+  }
+  return out;
+}
+// Wann wieder messen? Nur für das, was du nimmst
+function labDue() {
+  const due = [];
+  const add = (k, why, months) => { const l = labLatest(k); const def = LAB_DEFS.find((d) => d.k === k);
+    if (!l) due.push({ k, name: def.name, why, first: true }); else if (daysBetween(l.date, dayKey()) > months * 30.5) due.push({ k, name: def.name, why, first: false, last: l.date }); };
+  const vd = suppTaking(['vitd', 'd3k2']); if (vd.some((h) => avgDose(h) > 50)) add('vitd', 'Vitamin D über 2.000 IE', 6);
+  const zn = suppTaking(['zinc']); if (zn.some((h) => avgDose(h) >= 15)) add('copper', `Zink ${fmt(avgDose(zn[0]), 0)} mg/Tag senkt Kupfer`, 6);
+  if (suppTaking(['iron']).length) add('ferritin', 'du nimmst Eisen', 3);
+  const c = (S.settings && S.settings.supp) || {}; if (c.diet === 'vegan') add('b12', 'vegan', 12);
+  return due;
+}
+function labHints() {
+  const adv = labAdvice().filter((a) => a.act); const due = labDue();
+  if (!adv.length && !due.length) return '';
+  return `<div class="lab-hints">${adv.map((a) => `<div class="hint ${a.lv === 'bad' ? 'strong supp-conflict' : ''}">🩸 <b>${esc(a.name)} ${fmt(a.v, a.v < 10 ? 1 : 0)}</b> (${a.txt}): ${esc(a.tip)}</div>`).join('')}
+    ${due.length ? `<button class="ghost sm lab-due" data-action="labs-open">🩸 Blutwert ${due.map((d) => esc(d.name.split(' (')[0])).join(', ')} ${due.some((d) => d.first) ? 'messen lassen' : 'wieder fällig'}</button>` : ''}</div>`;
+}
+function openLabs() {
+  const adv = labAdvice(); const due = labDue();
+  const hist = [...(S.labs || [])].sort((a, b) => b.date.localeCompare(a.date));
+  openSheet(`<h2>🩸 Blutwerte</h2>
+    <p class="small muted">Trag deine Laborwerte ein (steht am Befund). Die App bewertet dann deine Supplement-Dosis nach <b>deinem</b> Wert statt nach Durchschnittswerten.</p>
+    ${adv.length ? `<ul class="list">${adv.map((a) => `<li><div class="grow"><div class="title">${esc(a.name)}</div><div class="sub">${fmtDay(a.date)}${a.tip ? ' · ' + esc(a.tip) : ''}</div></div>
+      <span class="num ${a.lv === 'good' ? 'good' : 'warn'}">${fmt(a.v, a.v < 10 ? 1 : 0)} <small>${a.txt}</small></span></li>`).join('')}</ul>` : ''}
+    ${due.length ? `<div class="hint">📅 ${due.map((d) => `<b>${esc(d.name)}</b> ${d.first ? 'einmal messen' : `wieder messen (zuletzt ${fmtDay(d.last)})`} – ${esc(d.why)}`).join('<br>')}</div>` : ''}
+    <form data-form="labs" class="labs-form"><label>Datum der Blutabnahme<input type="date" name="date" value="${dayKey()}" max="${dayKey()}"></label>
+      ${LAB_DEFS.map((d) => `<div class="lab-row"><label>${esc(d.name)}<input name="${d.k}" inputmode="decimal" placeholder="–"></label>
+        <select name="${d.k}_u" aria-label="Einheit">${d.units.map(([u], i) => `<option value="${i}">${u}</option>`).join('')}</select></div>`).join('')}
+      <button class="primary block">Speichern</button></form>
+    ${hist.length ? `<h3 class="supp-slot">Verlauf</h3><ul class="list">${hist.map((l) => `<li><div class="grow"><div class="title">${fmtDay(l.date)}</div>
+      <div class="sub">${LAB_DEFS.filter((d) => l.vals[d.k] != null).map((d) => `${esc(d.name.split(' (')[0])} ${fmt(l.vals[d.k], 0)} ${d.units[0][0]}`).join(' · ')}</div></div>
+      <button class="ghost sm" data-action="lab-del" data-date="${l.date}" aria-label="Löschen">✕</button></li>`).join('')}</ul>` : ''}
+    <p class="small muted">Richtwerte aus aktueller Studienlage; ersetzt keine ärztliche Beratung.</p>`);
+}
+
+// ---------------------------------------------------------------- Vorrat & Kosten
+// h.stock = Stück am h.stockDate (ab da wird mitgezählt), h.per = Stück pro Einnahme, h.pack = Stück pro Packung, h.price = € pro Packung
+function stockLeft(h) {
+  if (!(h.stock >= 0) || !h.stockDate) return null;
+  let used = 0; for (let k = h.stockDate; k <= dayKey(); k = addDays(k, 1)) if (habitDone(h, k)) used += h.per || 1;
+  return Math.max(0, h.stock - used);
+}
+function stockInfo(h) {
+  const left = stockLeft(h); if (left == null) return null;
+  const perDay = (h.per || 1) * suppShare(h);
+  const days = perDay ? Math.floor(left / perDay) : null;
+  return { left, days, until: days != null ? addDays(dayKey(), days) : null, low: days != null ? days <= 7 : left <= 3 };
+}
+function suppCostMonth() {
+  let sum = 0; let n = 0;
+  for (const h of activeSupps()) { if (!h.price || !h.pack) continue; sum += (h.price / h.pack) * (h.per || 1) * (h.need ? 0 : suppShare(h)) * 30.4; n++; }
+  return n ? sum : null;
+}
+function stockHints() {
+  const low = activeSupps().map((h) => [h, stockInfo(h)]).filter(([, s]) => s && s.low);
+  return low.map(([h, s]) => `<div class="hint stock-low">🛒 <b>${esc(h.name)}</b>: noch ${fmt(s.left)} Stück${s.days != null ? ` (${s.days === 0 ? 'heute letzte' : `~${s.days} Tage`})` : ''} – nachkaufen
+    <button class="sm" data-action="stock-refill" data-id="${h.id}">✓ Nachgekauft${h.pack ? ` (+${fmt(h.pack)})` : ''}</button></div>`).join('');
+}
+
+// ---------------------------------------------------------------- Eiweiß pro Mahlzeit (Muskelerhalt: ~0,4 g/kg pro Mahlzeit, 3–4 Mahlzeiten)
+function proteinPerMeal() {
+  const T = targets(); return Math.min(45, Math.max(25, Math.round(0.4 * T.ref / 5) * 5));
+}
+function mealProteinStats(k) {
+  const goal = proteinPerMeal(); const es = dayEntries(k).filter((e) => !e.planned);
+  const main = ['breakfast', 'lunch', 'dinner'].map((m) => ({ m, p: es.filter((e) => e.meal === m).reduce((a, e) => a + (e.p || 0), 0), n: es.filter((e) => e.meal === m).length }));
+  const logged = main.filter((x) => x.n); return { goal, main, hit: logged.filter((x) => x.p >= goal).length, n: logged.length };
+}
+const PROTEIN_ADDS = [['Skyr 250 g', 28], ['Magerquark 250 g', 30], ['2 Eier', 13], ['Hüttenkäse 200 g', 24], ['Proteinshake', 25], ['Hühnerbrust 150 g', 35], ['Thunfisch (Dose)', 25]];
+function mealProteinLine(id, es, k) {
+  if (!['breakfast', 'lunch', 'dinner'].includes(id) || !es.length || k > dayKey()) return '';
+  const p = es.filter((e) => !e.planned).reduce((a, e) => a + (e.p || 0), 0); const goal = proteinPerMeal();
+  if (p >= goal) return `<div class="small good meal-p">🥩 ${fmt(p)} g Eiweiß – reicht für die Muskeln ✓</div>`;
+  const miss = goal - p; const add = PROTEIN_ADDS.find(([, g]) => g >= miss) || PROTEIN_ADDS[5];
+  return `<div class="small muted meal-p">🥩 ${fmt(p)} g Eiweiß – für die Muskeln ${goal} g pro Mahlzeit. Z. B. + ${add[0]} (${add[1]} g)</div>`;
+}
+
+// ---------------------------------------------------------------- Abnehm-Tempo-Check (über ~1 %/Woche geht mehr Muskel verloren)
+function tempoCheck() {
+  if (!S.profile) return null;
+  const wc = weeklyChange(); if (!wc || wc.days < 13) return null;
+  const kg = currentWeight(); const pct = (-wc.perWeek / kg) * 100; const target = S.profile.rate;
+  const T = targets(); const days = Array.from({ length: 14 }, (_, i) => addDays(dayKey(), -1 - i)).filter((k) => dayTotals(k).kcal >= 800);
+  const pHit = days.length ? days.filter((k) => dayTotals(k).p >= T.protein * 0.9).length / days.length : null;
+  const train = S.workouts.filter((w) => w.date >= addDays(dayKey(), -14)).length;
+  if (pct > Math.max(1.0, target + 0.4)) {
+    const add = Math.min(400, Math.max(100, Math.round(((pct - target) / 100) * kg * 7700 / 7 / 50) * 50));
+    return { level: 'fast', pct, target, add, pHit, train };
+  }
+  if (pct < -0.1 && target > 0) return { level: 'gain', pct, target, pHit, train };
+  return { level: 'ok', pct, target, pHit, train };
+}
+function tempoBanner() {
+  const t = tempoCheck(); if (!t || t.level !== 'fast') return '';
+  if (S.tempoSkip && daysBetween(S.tempoSkip, dayKey()) < 7) return '';
+  const extra = [t.pHit != null && t.pHit < 0.7 ? `Eiweiß nur an ${Math.round(t.pHit * 100)} % der Tage erreicht – gerade jetzt wichtig.` : '',
+    !t.train ? 'Krafttraining (2–3×/Woche) schützt die Muskeln zusätzlich.' : ''].filter(Boolean).join(' ');
+  return `<div class="card tempo-card"><div class="row between"><b>⚡ Etwas zu schnell</b><button class="ghost sm" data-action="tempo-skip" aria-label="Ausblenden">✕</button></div>
+    <p class="small" style="margin:4px 0 8px">Du verlierst <b>${fmt(t.pct, 1)} % pro Woche</b> (geplant ${fmt(t.target, 2)} %). Über ~1 % geht laut Studien deutlich mehr Muskel mit. ${esc(extra)}</p>
+    <button class="primary sm" data-action="tempo-accept" data-add="${t.add}">+${t.add} kcal pro Tag übernehmen</button></div>`;
+}
+
+// ---------------------------------------------------------------- Supplemente in der Wochenkarte
+function suppWeekLine(from, to) {
+  const days = []; for (let k = from; k <= to && k <= dayKey(); k = addDays(k, 1)) days.push(k);
+  // erst ab dem ersten Abhaken zählen (sonst zählt ein neues Supplement rückwirkend als vergessen)
+  const first = (h) => Object.keys(S.habitLog).filter((k) => S.habitLog[k] && S.habitLog[k][h.id]).sort()[0];
+  const rows = activeSupps().filter((h) => !h.need).map((h) => { const f = first(h); const due = f ? days.filter((k) => k >= f && suppDue(h, k)) : []; return [h, due.filter((k) => habitDone(h, k)).length, due.length]; }).filter(([, , n]) => n);
+  if (!rows.length) return '';
+  const all = rows.reduce((a, r) => a + r[1], 0); const tot = rows.reduce((a, r) => a + r[2], 0);
+  return `<div class="supp-week small"><b>💊 Supplemente ${Math.round((all / tot) * 100)} %</b> · ${rows.map(([h, d, n]) => `<span class="${d < n ? 'warn' : ''}">${esc(h.name)} ${d}/${n}</span>`).join(' · ')}</div>`;
+}
+
+Object.assign(actions, {
+  'labs-open': () => openLabs(),
+  'lab-del': (el) => { if (!confirm('Befund löschen?')) return; S.labs = (S.labs || []).filter((l) => l.date !== el.dataset.date); save(); openLabs(); render(); },
+  'stock-refill': (el) => {
+    const h = S.habits.find((x) => x.id === el.dataset.id); if (!h) return;
+    const left = stockLeft(h) || 0; h.stock = left + (h.pack || 0); h.stockDate = habitDone(h, dayKey()) ? addDays(dayKey(), 1) : dayKey();
+    save(); render(); toast(`${h.name}: jetzt ${fmt(h.stock)} Stück`);
+  },
+  'tempo-skip': () => { S.tempoSkip = dayKey(); save(); render(); },
+  'tempo-accept': (el) => {
+    const add = Number(el.dataset.add) || 0; S.profile.kcalOverride = targets().kcal + add; S.tempoSkip = dayKey();
+    save(); render(); toast(`Neues Ziel: ${fmt(targets().kcal)} kcal – Muskeln bedankt sich 💪`);
+  },
+});
+Object.assign(forms, {
+  labs(fd) {
+    const date = fd.get('date') || dayKey(); const vals = {};
+    for (const d of LAB_DEFS) { const v = num(fd.get(d.k)); if (v > 0) vals[d.k] = Math.round(v * d.units[Number(fd.get(d.k + '_u')) || 0][1] * 10) / 10; }
+    if (!Object.keys(vals).length) return toast('Bitte mindestens einen Wert eingeben');
+    const ex = (S.labs || []).find((l) => l.date === date);
+    if (ex) Object.assign(ex.vals, vals); else S.labs = [...(S.labs || []), { date, vals }];
+    save(); openLabs(); render(); toast('Blutwerte gespeichert');
+  },
 });
 
 let lastDay = dayKey();

@@ -497,3 +497,14 @@ select.supp-time { margin-top: 6px; padding: 4px 8px; font-size: 13px; width: au
 .chip-check input { position: absolute; opacity: 0; pointer-events: none; }
 .chip-check span { display: inline-block; padding: 6px 12px; border-radius: 99px; border: 1px solid var(--line, #3335); font-size: 14px; }
 .chip-check input:checked + span { background: var(--accent); color: #fff; border-color: var(--accent); }
+.lab-hints .lab-due { margin: 4px 0 8px; }
+.stock-low { margin: 8px 0; font-size: 13px; }
+.stock-low button { display: block; margin-top: 6px; }
+.stock-box { margin: 4px 0 12px; }
+.stock-box summary { cursor: pointer; font-weight: 600; margin-bottom: 8px; }
+.labs-form .lab-row { display: grid; grid-template-columns: 1fr 96px; gap: 8px; align-items: end; }
+.labs-form .lab-row select { margin-bottom: 10px; }
+.meal-p { margin: 6px 0 4px; }
+.supp-week { margin-top: 8px; line-height: 1.5; }
+.supp-week .warn { color: var(--warn, #d97706); }
+.tempo-card { border-left: 4px solid var(--warn, #d97706); }

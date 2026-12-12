@@ -400,6 +400,55 @@ test('Supplement-Rhythmus: jeden 2. Tag, Wochentage, bei Bedarf; Dosis-Warnung',
   noErrors(p);
 });
 
+test('Blutwerte, Vorrat, Eiweiß pro Mahlzeit, Tempo-Check, Supplemente in der Wochenkarte', async () => {
+  const p = await openApp(srv.url, baseState());
+  await evalS(p, () => { S.habits.push({ id: 'h-zn', icon: '💊', name: 'Zink', dose: '25 mg', type: 'check', cat: 'Supplemente', active: true, custom: true }); save(); render(); });
+  // 1. Blutwerte: Kupfer fällig wegen Zink → eintragen in µmol/l, Hinweis verschwindet
+  assert.ok(await evalS(p, () => labDue().some((d) => d.k === 'copper')));
+  await p.click('.lab-due');
+  await p.fill('#sheet input[name=copper]', '15'); await p.selectOption('#sheet select[name=copper_u]', '1');
+  await p.fill('#sheet input[name=vitd]', '120'); await p.selectOption('#sheet select[name=vitd_u]', '1');   // nmol/l → 48 ng/ml
+  await p.click('#sheet button.primary');
+  const lab = await evalS(p, () => S.labs[0].vals);
+  assert.equal(lab.copper, 95.3); assert.equal(lab.vitd, 48);
+  assert.equal(await evalS(p, () => labDue().some((d) => d.k === 'copper')), false);
+  // Vitamin D 5.000 IE: Blutwert 48 ng/ml passt → keine Warnung mehr
+  assert.equal(await evalS(p, () => doseCheck({ id: 'vitd', name: 'Vitamin D', dose: '5.000 IE' }).level), 'ok');
+  await evalS(p, () => { S.labs[0].vals.vitd = 110; render(); });
+  assert.ok(await evalS(p, () => labAdvice().some((a) => a.k === 'vitd' && a.act)));
+  await p.click('#sheet .close');
+  // 2. Vorrat: 5 Stück, täglich → Nachkauf-Hinweis, Nachgekauft +120
+  await p.click('[data-action=supp-edit]'); await p.click('[data-action=supp-cfg][data-id=h-zn]');
+  await p.click('#sheet .stock-box summary'); await p.fill('#sheet input[name=pack]', '120'); await p.fill('#sheet input[name=stock]', '5'); await p.fill('#sheet input[name=price]', '12,90');
+  await p.click('#sheet button.primary');
+  assert.match(await p.textContent('#main'), /pro Monat/);
+  await p.click('[data-action=supp-edit]');
+  assert.match(await p.textContent('.stock-low'), /Zink.*noch 5 Stück/);
+  await p.click('[data-action=habit][data-id=h-zn]');
+  assert.equal(await evalS(p, () => stockLeft(S.habits.find((x) => x.id === 'h-zn'))), 4);
+  await p.click('[data-action=stock-refill]');
+  assert.equal(await evalS(p, () => stockLeft(S.habits.find((x) => x.id === 'h-zn'))), 124);
+  assert.equal(await p.$('.stock-low'), null);
+  // 3. Eiweiß pro Mahlzeit
+  await evalS(p, () => { S.diary[dayKey()] = [{ id: 'e1', meal: 'breakfast', name: 'Semmel', kcal: 300, p: 8, c: 50, f: 5, grams: 100 },
+    { id: 'e2', meal: 'lunch', name: 'Hühnerbrust', kcal: 400, p: 45, c: 10, f: 8, grams: 200 }]; save(); });
+  await p.click('[data-nav=food]');
+  const ft = await p.textContent('#main');
+  assert.match(ft, /8 g Eiweiß – für die Muskeln \d+ g pro Mahlzeit/);
+  assert.match(ft, /1 von 2/);
+  // 4. Tempo-Check: 3 % in 2 Wochen → Banner, +kcal übernehmen
+  await evalS(p, () => { S.weights = Array.from({ length: 40 }, (_, i) => ({ date: addDays(dayKey(), -39 + i), kg: 95 - i * 0.2 })); save(); });
+  assert.equal(await evalS(p, () => tempoCheck().level), 'fast');
+  await p.click('[data-nav=today]');
+  const before = await evalS(p, () => targets().kcal);
+  await p.click('[data-action=tempo-accept]');
+  assert.ok(await evalS(p, () => targets().kcal) > before);
+  assert.equal(await p.$('.tempo-card'), null);
+  // 5. Wochenkarte mit Supplementen
+  assert.match(await evalS(p, () => suppWeekLine(weekStart(), addDays(weekStart(), 6))), /Zink 1\/1/);
+  noErrors(p);
+});
+
 // ---------------------------------------------------------------- Naschen
 test('Nasch-Budget: Süßes wird erkannt und gezählt, Heißhunger-Knopf läuft', async () => {
   const p = await openApp(srv.url, baseState());

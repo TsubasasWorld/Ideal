@@ -45,6 +45,16 @@ Persönliche iPhone-App ohne App Store und ohne Entwickler-Lizenz:
 
 **Rhythmus & Dosis** – pro Supplement einstellbar (✎ unter „Bearbeiten“): täglich, jeden 2. / 3. Tag, 1× pro Woche, eigener Abstand, bestimmte Wochentage oder bei Bedarf. Nicht fällige Supplemente stehen klein unter „Heute frei“ (trotzdem abhakbar), zählen nicht im Zähler und brechen keine Serie. Die Dosis wird nach aktueller Studienlage bewertet (Metaanalysen/große Studien statt nur Behörden-Grenzwerte): ℹ️ Hinweis oder ⚠️ Warnung, z. B. Zink ab 25 mg/Tag Kupfer im Auge behalten und ab 40 mg Warnung, Vitamin D ab 3.000 IE Hinweis und über 4.000 IE Warnung (Hyperkalzämie-Metaanalyse 2023), Selen ab 200 µg (NPC/SELECT). Der Rhythmus wird eingerechnet (25 mg Zink jeden 2. Tag ≈ 12,5 mg/Tag). Pro Supplement lässt sich eine eigene Obergrenze eintragen (z. B. vom Arzt nach Blutwert), die dann gilt.
 
+**Blutwerte** – Vitamin D, Ferritin, B12, Kupfer, Zink eintragen (Einheit wählbar, z. B. nmol/l oder ng/ml). Die Dosis-Bewertung richtet sich dann nach deinem Wert (z. B. 5.000 IE Vitamin D ok, wenn der Spiegel 30–60 ng/ml ist), mit Empfehlung bei zu hoch/zu niedrig. Erinnert ans Messen, wenn es zu deinen Supplementen passt (Kupfer bei Zink ≥ 15 mg/Tag, Vitamin D über 2.000 IE, Ferritin bei Eisen).
+
+**Vorrat & Kosten** – pro Supplement Packungsgröße, Stück pro Einnahme, Vorrat und Preis. Zählt beim Abhaken mit, rechnet mit dem Rhythmus aus, wie lange es reicht, und meldet sich ab 7 Tagen Rest („✓ Nachgekauft“ füllt auf). Monatskosten unter „Bearbeiten“.
+
+**Eiweiß pro Mahlzeit** – im Essen-Bereich je Hauptmahlzeit die Eiweißmenge mit Ziel (~0,4 g/kg, 25–45 g) und konkretem Ergänzungsvorschlag; oben „x von y Hauptmahlzeiten ≥ … g“.
+
+**Tempo-Check** – nimmst du mehr als ~1 % pro Woche ab (bzw. deutlich schneller als geplant), erscheint auf „Heute“ eine Karte mit einem Knopf für mehr kcal. Berücksichtigt Eiweiß und Training.
+
+**Supplemente in der Wochenkarte** – wie oft jedes Supplement laut Rhythmus genommen wurde (z. B. Zink 3/4).
+
 **Supplement-Check** – „Was brauche ich wirklich?“ für alle: Ziel (Abnehmen / Muskelaufbau / Gesund bleiben), Ernährung (Mischkost / vegetarisch / vegan) und bei Frauen die Phase (Kinderwunsch / schwanger / Stillzeit). Basis / Optional / Nicht nötig, jeweils mit Zweck und Dosis, angepasst an Alter, Jahreszeit und deine Daten (Eiweißziel erreicht? Fisch pro Woche? Training?) – u. a. Vitamin D, B12, Jod, Folsäure, Eisen, Kalzium, Omega-3, Kreatin. Ein Tipp entfernt Unnötiges, der Verlauf bleibt.
 
 **Texteingabe & Rezepte** – „2 Eier, 1 Semmel mit 20 g Butter“ (auch per Diktat); Rezepte aus Zutaten mit Werten pro Portion.
@@ -108,7 +118,7 @@ Sprüche anpassen: `quotes.json` bearbeiten (gilt für App und Widget). Ohne `AP
 
 ## Tests
 
-41 automatische Tests prüfen die Hauptabläufe (Essen, Suche, Etiketten-Parser, Favoriten, Plan für morgen, Naschen, Supplemente, Schritte, Training, Check-in, Kinderwunsch, Module, Backup, Yazio-Import, Muster, Backup-Erinnerung, Meal-Prep, Portionen, Bewertung, neue Lebensmittellisten, Supplement-Check, Beste Wahl unterwegs, Diät-Pause, Wochenkonto, Meal-Prep für 2, schlankes Dashboard, „Heute“ anpassen, Supplement-Check für alle, Einnahmezeiten, Supplement-Rhythmus) in einem simulierten iPhone:
+42 automatische Tests prüfen die Hauptabläufe (Essen, Suche, Etiketten-Parser, Favoriten, Plan für morgen, Naschen, Supplemente, Schritte, Training, Check-in, Kinderwunsch, Module, Backup, Yazio-Import, Muster, Backup-Erinnerung, Meal-Prep, Portionen, Bewertung, neue Lebensmittellisten, Supplement-Check, Beste Wahl unterwegs, Diät-Pause, Wochenkonto, Meal-Prep für 2, schlankes Dashboard, „Heute“ anpassen, Supplement-Check für alle, Einnahmezeiten, Supplement-Rhythmus, Blutwerte/Vorrat/Eiweiß pro Mahlzeit/Tempo) in einem simulierten iPhone:
 
 ```bash
 npm install
