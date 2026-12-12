@@ -463,6 +463,23 @@ test('Sattmacher: 🟢/🔴 in der Suche und Erklärung beim Antippen', async ()
   noErrors(p);
 });
 
+test('Tempo: „Heute“ und „Verlauf“ bleiben mit einem Jahr Daten flott', async () => {
+  const p = await openApp(srv.url, baseState());
+  const r = await evalS(p, () => {
+    for (let i = 0; i < 365; i++) { const k = addDays(dayKey(), -i);
+      S.diary[k] = Array.from({ length: 6 }, (_, j) => ({ id: k + j, meal: MEALS[j % 4][0], name: 'Essen ' + j, kcal: 350, p: 25, c: 30, f: 12, grams: 150 }));
+      S.habitLog[k] = Object.fromEntries(S.habits.map((h) => [h.id, true])); S.weights.push({ date: k, kg: 90 - i * 0.03 }); }
+    save();
+    const a = weightTrend(); const same = a === weightTrend(); S.weights.push({ date: addDays(dayKey(), 1), kg: 80 }); const fresh = a !== weightTrend(); S.weights.pop(); save();
+    const t = (v) => { view = v; render(); const x = performance.now(); for (let i = 0; i < 3; i++) render(); return (performance.now() - x) / 3; };
+    return { same, fresh, today: t('today'), progress: t('progress'), dst: daysBetween('2026-03-28', '2026-03-30') };
+  });
+  assert.ok(r.same && r.fresh, 'Gewichtstrend-Zwischenspeicher');
+  assert.equal(r.dst, 2);                                       // Sommerzeit-Umstellung zählt richtig
+  assert.ok(r.today < 120, 'Heute: ' + r.today + ' ms'); assert.ok(r.progress < 150, 'Verlauf: ' + r.progress + ' ms');
+  noErrors(p);
+});
+
 // ---------------------------------------------------------------- Naschen
 test('Nasch-Budget: Süßes wird erkannt und gezählt, Heißhunger-Knopf läuft', async () => {
   const p = await openApp(srv.url, baseState());

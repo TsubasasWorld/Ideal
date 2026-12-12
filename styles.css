@@ -512,3 +512,12 @@ select.supp-time { margin-top: 6px; padding: 4px 8px; font-size: 13px; width: au
 .sat-line { margin: 6px 0 10px; }
 .sat-line.good b { color: var(--good); }
 .sat-line.bad b { color: var(--bad); }
+/* sehr schmale iPhones (SE 1. Gen., Zoom-Ansicht): Ring kleiner, Beschriftung nicht quetschen */
+.bar .lbl { gap: 8px; }
+.bar .lbl > span:last-child { white-space: nowrap; }
+@media (max-width: 360px) {
+  .ring-wrap { gap: 12px; }
+  .ring { width: 104px; height: 104px; }
+  .ring .big { font-size: 22px; }
+  .ring-wrap .bar .lbl { font-size: 12.5px; }
+}

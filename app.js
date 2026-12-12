@@ -9,25 +9,32 @@ const r0 = (n) => Math.round(n || 0);
 const r1 = (n) => Math.round((n || 0) * 10) / 10;
 const num = (v) => { const n = parseFloat(String(v ?? '').replace(',', '.')); return Number.isFinite(n) ? n : 0; };
 const fmt = (n, d = 0) => (n ?? 0).toLocaleString('de-AT', { minimumFractionDigits: d, maximumFractionDigits: d });
+var dataVer = 0;   // steigt bei jedem Speichern → Zwischenspeicher (z. B. Gewichtstrend) werden neu berechnet
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const pad = (n) => String(n).padStart(2, '0');
 const dayKey = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const keyToDate = (k) => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); };
 const addDays = (k, n) => { const d = keyToDate(k); d.setDate(d.getDate() + n); return dayKey(d); };
-const daysBetween = (a, b) => Math.round((keyToDate(b) - keyToDate(a)) / 864e5);
+// Tagesnummer (UTC, ohne Sommerzeit-Sprünge) zwischengespeichert – wird in Serien/Trends tausendfach gebraucht
+const DAYNUM = new Map();
+const dayNum = (k) => { let n = DAYNUM.get(k); if (n === undefined) { const [y, m, d] = k.split('-').map(Number); n = Date.UTC(y, m - 1, d) / 864e5; if (DAYNUM.size > 20000) DAYNUM.clear(); DAYNUM.set(k, n); } return n; };
+const daysBetween = (a, b) => dayNum(b) - dayNum(a);
 function fmtDay(k) {
   const t = dayKey();
   if (k === t) return 'Heute';
   if (k === addDays(t, -1)) return 'Gestern';
   if (k === addDays(t, 1)) return 'Morgen';
-  return keyToDate(k).toLocaleDateString('de-AT', { weekday: 'short', day: 'numeric', month: 'short' });
+  return FMT_LONG.format(keyToDate(k));
 }
-const fmtShort = (k) => keyToDate(k).toLocaleDateString('de-AT', { day: 'numeric', month: 'numeric' });
+// Intl-Formatter einmal anlegen – toLocaleDateString baut ihn bei jedem Aufruf neu (langsam in Listen)
+const FMT_LONG = new Intl.DateTimeFormat('de-AT', { weekday: 'short', day: 'numeric', month: 'short' });
+const FMT_SHORT = new Intl.DateTimeFormat('de-AT', { day: 'numeric', month: 'numeric' });
+const fmtShort = (k) => FMT_SHORT.format(keyToDate(k));
 function weekStart(k = dayKey()) { const d = keyToDate(k); const wd = (d.getDay() + 6) % 7; d.setDate(d.getDate() - wd); return dayKey(d); }
 
 // ---------------------------------------------------------------- Daten
 const STORE_KEY = 'ideal-v1';
-const APP_VERSION = '2026-12-12.6';
+const APP_VERSION = '2026-12-12.7';
 const MEALS = [['breakfast', 'Frühstück'], ['lunch', 'Mittagessen'], ['dinner', 'Abendessen'], ['snack', 'Snacks']];
 const ACTIVITY = [
   [1.3, 'Wenig Bewegung – Büro, < 5.000 Schritte'],
@@ -133,6 +140,7 @@ function load() {
   return fresh;
 }
 function save() {
+  dataVer++;
   try { localStorage.setItem(STORE_KEY, JSON.stringify(S)); }
   catch (e) { toast('⚠️ Speichern fehlgeschlagen'); }
 }
@@ -170,7 +178,13 @@ function targets(p = S.profile, kg = currentWeight(), day = dayKey()) {
   return { bmr, tdee, formulaTdee, kcal, protein, fat, carbs, bmi, deficit: tdee - kcal, weeklyKg, ref, brk: !!brk };
 }
 
+var wtCache = null;
 function weightTrend() {
+  const c = wtCache;
+  if (c && c.S === S && c.arr === S.weights && c.len === S.weights.length && c.v === dataVer) return c.r;
+  const r = weightTrendCalc(); wtCache = { S, arr: S.weights, len: S.weights.length, v: dataVer, r }; return r;
+}
+function weightTrendCalc() {
   // Geglätteter Trend (exponentieller Mittelwert), damit Tagesschwankungen nicht stören
   const w = [...S.weights].sort((a, b) => a.date.localeCompare(b.date));
   let trend = null; let prev = null;
