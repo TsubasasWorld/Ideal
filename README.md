@@ -43,6 +43,8 @@ Persönliche iPhone-App ohne App Store und ohne Entwickler-Lizenz:
 
 **Einnahmezeiten** – Supplemente auf „Heute“ nach Früh / Mittag / Abend / Vor dem Schlafen / Egal wann sortiert, mit Hinweis (z. B. Vitamin D zu einer Mahlzeit mit Fett, Eisen nicht mit Kaffee/Milch, Magnesium abends). Zeit unter „Bearbeiten“ änderbar. Warnung, wenn sich etwas zur selben Zeit stört (Eisen + Kalzium/Zink, Kalzium + Zink, Zink + Magnesium …) – ein Tipp verschiebt es.
 
+**Rhythmus & Dosis** – pro Supplement einstellbar (✎ unter „Bearbeiten“): täglich, jeden 2. / 3. Tag, 1× pro Woche, eigener Abstand, bestimmte Wochentage oder bei Bedarf. Nicht fällige Supplemente stehen klein unter „Heute frei“ (trotzdem abhakbar), zählen nicht im Zähler und brechen keine Serie. Liegt die eingetragene Dosis an/über der EFSA-Obergrenze (z. B. Zink 25 mg, Vitamin D 4.000 IE, Selen, Magnesium, Jod, Eisen …), kommt eine Warnung – außer der Rhythmus bringt den Tagesschnitt darunter (25 mg Zink jeden 2. Tag ≈ 12,5 mg/Tag).
+
 **Supplement-Check** – „Was brauche ich wirklich?“ für alle: Ziel (Abnehmen / Muskelaufbau / Gesund bleiben), Ernährung (Mischkost / vegetarisch / vegan) und bei Frauen die Phase (Kinderwunsch / schwanger / Stillzeit). Basis / Optional / Nicht nötig, jeweils mit Zweck und Dosis, angepasst an Alter, Jahreszeit und deine Daten (Eiweißziel erreicht? Fisch pro Woche? Training?) – u. a. Vitamin D, B12, Jod, Folsäure, Eisen, Kalzium, Omega-3, Kreatin. Ein Tipp entfernt Unnötiges, der Verlauf bleibt.
 
 **Texteingabe & Rezepte** – „2 Eier, 1 Semmel mit 20 g Butter“ (auch per Diktat); Rezepte aus Zutaten mit Werten pro Portion.
@@ -106,7 +108,7 @@ Sprüche anpassen: `quotes.json` bearbeiten (gilt für App und Widget). Ohne `AP
 
 ## Tests
 
-40 automatische Tests prüfen die Hauptabläufe (Essen, Suche, Etiketten-Parser, Favoriten, Plan für morgen, Naschen, Supplemente, Schritte, Training, Check-in, Kinderwunsch, Module, Backup, Yazio-Import, Muster, Backup-Erinnerung, Meal-Prep, Portionen, Bewertung, neue Lebensmittellisten, Supplement-Check, Beste Wahl unterwegs, Diät-Pause, Wochenkonto, Meal-Prep für 2, schlankes Dashboard, „Heute“ anpassen, Supplement-Check für alle, Einnahmezeiten) in einem simulierten iPhone:
+41 automatische Tests prüfen die Hauptabläufe (Essen, Suche, Etiketten-Parser, Favoriten, Plan für morgen, Naschen, Supplemente, Schritte, Training, Check-in, Kinderwunsch, Module, Backup, Yazio-Import, Muster, Backup-Erinnerung, Meal-Prep, Portionen, Bewertung, neue Lebensmittellisten, Supplement-Check, Beste Wahl unterwegs, Diät-Pause, Wochenkonto, Meal-Prep für 2, schlankes Dashboard, „Heute“ anpassen, Supplement-Check für alle, Einnahmezeiten, Supplement-Rhythmus) in einem simulierten iPhone:
 
 ```bash
 npm install

@@ -488,3 +488,12 @@ h3.supp-slot { font-size: 13px; color: var(--muted); margin: 10px 0 2px; font-we
 .supp-conflict button { margin-top: 6px; display: block; }
 select.supp-time { margin-top: 6px; padding: 4px 8px; font-size: 13px; width: auto; }
 .list.supps .sub { white-space: normal; overflow: visible; text-overflow: clip; }
+.supp-off { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
+.supp-off button { opacity: .75; }
+.supp-cfg label { display: block; margin-bottom: 10px; }
+.supp-cfg label[hidden], .supp-cfg div[hidden] { display: none; }
+.supp-cfg .rh-days { margin-bottom: 10px; }
+.chip-check { display: inline-block; margin: 4px 4px 0 0; }
+.chip-check input { position: absolute; opacity: 0; pointer-events: none; }
+.chip-check span { display: inline-block; padding: 6px 12px; border-radius: 99px; border: 1px solid var(--line, #3335); font-size: 14px; }
+.chip-check input:checked + span { background: var(--accent); color: #fff; border-color: var(--accent); }

@@ -27,7 +27,7 @@ function weekStart(k = dayKey()) { const d = keyToDate(k); const wd = (d.getDay(
 
 // ---------------------------------------------------------------- Daten
 const STORE_KEY = 'ideal-v1';
-const APP_VERSION = '2026-12-12.2';
+const APP_VERSION = '2026-12-12.3';
 const MEALS = [['breakfast', 'Frühstück'], ['lunch', 'Mittagessen'], ['dinner', 'Abendessen'], ['snack', 'Snacks']];
 const ACTIVITY = [
   [1.3, 'Wenig Bewegung – Büro, < 5.000 Schritte'],
@@ -235,7 +235,7 @@ const KW_PHASES = [
 function kwScore(k) {
   const h = (id) => S.habits.find((x) => x.id === id && x.active);
   const parts = [];
-  const supps = activeSupps();
+  const supps = dueSupps(k);
   if (supps.length) parts.push(['💊 Supplemente', 20, supps.filter((s) => habitDone(s, k)).length / supps.length]);
   for (const [id, label, w] of [['noalcohol', '🍺 Kein Alkohol', 15], ['noheat', '🧊 Keine Hitze', 15], ['sleep', '😴 Schlaf', 15], ['lowstress', '🧠 Stress', 10], ['nosmoke', '🚭 Rauchfrei', 10], ['veggies', '🥦 Gemüse/Obst', 5]]) {
     const x = h(id); if (x) parts.push([label, w, habitDone(x, k) ? 1 : 0]);
@@ -253,11 +253,11 @@ function kwStats() {
   const cycle = Math.floor((elapsed - 1) / KW_DAYS) + 1; const day = ((elapsed - 1) % KW_DAYS) + 1;
   const cStart = addDays(kw.start, (cycle - 1) * KW_DAYS);
   const days = []; for (let k = cStart; k <= dayKey(); k = addDays(k, 1)) days.push(k);
-  const supps = activeSupps();
+  const supps = activeSupps().filter((h) => !h.need);
   const pct = (fn) => (days.length ? Math.round((days.filter(fn).length / days.length) * 100) : 0);
   const h = (id) => S.habits.find((x) => x.id === id);
   const stats = [];
-  if (supps.length) stats.push(['💊 Alle Supplemente', pct((k) => supps.every((s) => habitDone(s, k)))]);
+  if (supps.length) stats.push(['💊 Alle Supplemente', pct((k) => dueSupps(k).every((s) => habitDone(s, k)))]);
   for (const [id, label] of [['noalcohol', '🍺 Kein Alkohol'], ['noheat', '🧊 Keine Hitze'], ['sleep', '😴 7+ h Schlaf']]) {
     const x = h(id); if (x && x.active) stats.push([label, pct((k) => habitDone(x, k))]);
   }
@@ -1448,9 +1448,12 @@ function dietBreakBanner() {
 function pauseOn(k) { return (S.pauses || []).find((p) => k >= p.from && k <= p.to) || null; }
 function habitStreak(h) {
   let k = dayKey(); let n = 0; let guard = 0;
+  const sup = h.cat === 'Supplemente';
+  if (sup && h.need) return 0;
   if (!habitDone(h, k)) k = addDays(k, -1);
   while (guard++ < 3650) {
     if (habitDone(h, k)) n++;
+    else if (sup && !suppDue(h, k)) { /* Ruhetag laut Rhythmus */ }
     else if (!pauseOn(k)) break;
     k = addDays(k, -1);
   }
@@ -1518,6 +1521,76 @@ const SUPP_CONFLICTS = [
 const SUPP_ALT = { iron: ['morning'], calcium: ['evening', 'noon'], zinc: ['noon', 'evening'], magnesium: ['bed', 'evening'] };
 function suppKey(h) { if (SUPP_INFO[h.id]) return h.id; const n = h.name || ''; return Object.keys(SUPP_INFO).find((k) => SUPP_INFO[k].re.test(n)) || null; }
 function suppSlot(h) { const k = suppKey(h); return h.time || (k && SUPP_INFO[k].slot) || 'morning'; }
+// Rhythmus: h.every = n (alle n Tage ab h.start), h.days = [0..6] (Mo=0), h.need = bei Bedarf. Ohne Angabe täglich.
+const wdIdx = (k) => (keyToDate(k).getDay() + 6) % 7;
+function suppRhythm(h) {
+  if (h.need) return 'need';
+  if (Array.isArray(h.days) && h.days.length && h.days.length < 7) return 'days';
+  return h.every > 1 ? 'every' : 'daily';
+}
+function suppDue(h, k) {
+  const r = suppRhythm(h);
+  if (r === 'need') return false;
+  if (r === 'days') return h.days.includes(wdIdx(k));
+  if (r === 'every') { const d = daysBetween(h.start || k, k); return ((d % h.every) + h.every) % h.every === 0; }
+  return true;
+}
+// Anteil der Tage, an denen es fällig ist (für den Tagesschnitt der Dosis)
+function suppShare(h) { const r = suppRhythm(h); return r === 'need' ? 0 : r === 'days' ? h.days.length / 7 : r === 'every' ? 1 / h.every : 1; }
+function suppNext(h, k) { for (let i = 1; i <= 14; i++) { const x = addDays(k, i); if (suppDue(h, x)) return x; } return null; }
+const RHYTHM_OPTS = [['1', 'Täglich'], ['2', 'Jeden 2. Tag'], ['3', 'Jeden 3. Tag'], ['7', '1× pro Woche'], ['n', 'Eigener Abstand…'], ['days', 'Bestimmte Wochentage'], ['need', 'Bei Bedarf']];
+function rhythmText(h) {
+  const r = suppRhythm(h);
+  if (r === 'need') return 'bei Bedarf';
+  if (r === 'days') return h.days.slice().sort().map((i) => WD_SHORT[i]).join(', ');
+  if (r === 'every') return h.every === 7 ? '1× pro Woche' : `jeden ${h.every}. Tag`;
+  return '';
+}
+// Fällig heute (oder trotzdem abgehakt) – nur diese zählen für Zähler, Score und Serie
+const dueSupps = (k) => activeSupps().filter((h) => suppDue(h, k) || habitDone(h, k));
+// Tolerierbare Obergrenzen (EFSA, Gesamtzufuhr inkl. Essen) pro Tag
+const SUPP_UL = { zinc: { v: 25, u: 'mg', n: 'Zink' }, vitd: { v: 100, u: 'µg', n: 'Vitamin D' }, d3k2: { v: 100, u: 'µg', n: 'Vitamin D' },
+  selen: { v: 255, u: 'µg', n: 'Selen' }, magnesium: { v: 250, u: 'mg', n: 'Magnesium (als Supplement)' }, folat: { v: 1000, u: 'µg', n: 'Folsäure' },
+  iodine: { v: 600, u: 'µg', n: 'Jod' }, iron: { v: 45, u: 'mg', n: 'Eisen' }, calcium: { v: 2500, u: 'mg', n: 'Kalzium' } };
+// „25 mg“, „5.000 IE“, „1,5 mg“ → Menge in der Einheit der Obergrenze
+function parseDose(s, key) {
+  const ul = SUPP_UL[key]; if (!ul || !s) return null;
+  const m = String(s).match(/(\d{1,3}(?:\.\d{3})+|\d+(?:[,.]\d+)?)\s*(mg|µg|μg|ug|mcg|ie|i\.e\.|iu|g)(?![a-zäöü])/i); if (!m) return null;
+  let v = /^\d{1,3}(\.\d{3})+$/.test(m[1]) ? Number(m[1].replace(/\./g, '')) : Number(m[1].replace(',', '.'));
+  const u = m[2].toLowerCase().replace('μ', 'µ').replace('i.e.', 'ie');
+  if (u === 'ie' || u === 'iu') { if (ul.u !== 'µg') return null; v /= 40; }
+  else if (u === 'g') v *= ul.u === 'mg' ? 1000 : 1e6;
+  else if (u === 'mg') v *= ul.u === 'µg' ? 1000 : 1;
+  else v /= ul.u === 'mg' ? 1000 : 1;   // µg
+  const per = /(\d+)\s*[x×]\s*(?:tägl|am tag|pro tag)/i.exec(s); if (per) v *= Number(per[1]);
+  return v;
+}
+function doseCheck(h) {
+  const key = suppKey(h); const ul = SUPP_UL[key]; const v = parseDose(h.dose, key); if (!ul || !v) return null;
+  const fmtU = (x) => (key === 'vitd' || key === 'd3k2' ? `${fmt(Math.round(x * 40 / 100) * 100)} IE` : `${fmt(x, x < 10 ? 1 : 0)} ${ul.u}`);
+  const share = suppShare(h); const avg = v * (share || 0);
+  if (v < ul.v * 0.9) return null;
+  if (share && avg <= ul.v * 0.8) return { ok: true, text: `Pro Einnahme ${fmtU(v)} – durch den Rhythmus im Schnitt ${fmtU(avg)}/Tag. Passt.` };
+  if (suppRhythm(h) === 'need') return { ok: true, text: `${fmtU(v)} pro Einnahme – als Dauerdosis an der Obergrenze, gelegentlich ok.` };
+  return { ok: false, text: `${fmtU(v)} pro Tag ${v > ul.v ? 'liegt über' : 'ist an'} der Obergrenze für ${ul.n} (${fmtU(ul.v)} inkl. Essen, EFSA). Tipp: Rhythmus auf „Jeden 2. Tag“ stellen${v > ul.v ? ' oder niedriger dosieren' : ''}.` };
+}
+function openSuppCfg(id) {
+  const h = S.habits.find((x) => x.id === id); if (!h) return;
+  const r = suppRhythm(h); const sel = r === 'every' ? ([2, 3, 7].includes(h.every) ? String(h.every) : 'n') : r === 'daily' ? '1' : r;
+  const dc = doseCheck(h);
+  openSheet(`<h2>${esc(h.name)}</h2>
+    <form data-form="supp-cfg" data-id="${h.id}" class="supp-cfg">
+      <label>Name<input name="name" value="${esc(h.name)}" required></label>
+      <label>Dosis pro Einnahme<input name="dose" value="${esc(h.dose || '')}" placeholder="z. B. 25 mg, 2.000 IE, 5 g"></label>
+      <label>Einnahmezeit<select name="time">${SUPP_TIMES.map(([v, l]) => `<option value="${v}" ${suppSlot(h) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <label>Wie oft?<select name="rhythm" data-bind="supp-rhythm">${RHYTHM_OPTS.map(([v, l]) => `<option value="${v}" ${sel === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <label class="rh-n" ${sel === 'n' ? '' : 'hidden'}>Alle wie viele Tage?<input name="n" type="number" min="2" max="30" inputmode="numeric" value="${h.every || 4}"></label>
+      <div class="rh-days" ${sel === 'days' ? '' : 'hidden'}><div class="small muted">An diesen Tagen</div><div class="chips">${WD_SHORT.map((d, i) => `<label class="chip-check"><input type="checkbox" name="d" value="${i}" ${(h.days || []).includes(i) ? 'checked' : ''}><span>${d}</span></label>`).join('')}</div></div>
+      <label class="rh-start" ${r === 'every' ? '' : 'hidden'}>Nächste Einnahme / Start<input name="start" type="date" value="${h.start && r === 'every' ? (suppDue(h, dayKey()) ? dayKey() : suppNext(h, dayKey()) || dayKey()) : dayKey()}"></label>
+      ${dc ? `<div class="hint ${dc.ok ? '' : 'strong supp-conflict'}">${dc.ok ? '✅' : '⚠️'} ${esc(dc.text)}</div>` : ''}
+      <button class="primary">Speichern</button>
+    </form>`);
+}
 function suppConflicts(list = activeSupps()) {
   const out = [];
   for (const [a, b, text, strong] of SUPP_CONFLICTS) {
@@ -1544,15 +1617,21 @@ function suppList(k) {
     const done = habitDone(h, k); const st = habitStreak(h); const key = suppKey(h);
     return `<li class="${suppEdit ? '' : 'tap'} ${done ? 'done' : ''}" ${suppEdit ? '' : `data-action="habit" data-id="${h.id}"`}>
       <span class="chk-circle">${done ? '✓' : ''}</span>
-      <div class="grow"><div class="title">${esc(h.name)}</div><div class="sub">${[h.dose, key ? SUPP_INFO[key].how : ''].filter(Boolean).map(esc).join(' · ')}</div>
+      <div class="grow"><div class="title">${esc(h.name)}</div><div class="sub">${[h.dose, rhythmText(h) ? '🔁 ' + rhythmText(h) : '', key ? SUPP_INFO[key].how : ''].filter(Boolean).map(esc).join(' · ')}</div>
+        ${(() => { const dc = doseCheck(h); return dc && !dc.ok ? `<div class="small warn">⚠️ ${esc(dc.text)}</div>` : ''; })()}
         ${suppEdit ? `<select class="supp-time" data-bind="supp-time" data-id="${h.id}" aria-label="Einnahmezeit">${SUPP_TIMES.map(([id, l]) => `<option value="${id}" ${suppSlot(h) === id ? 'selected' : ''}>${l}</option>`).join('')}</select>` : ''}</div>
       ${st >= 2 ? `<span class="small muted">🔥${st}</span>` : ''}
+      ${suppEdit ? `<button class="ghost" data-action="supp-cfg" data-id="${h.id}" aria-label="${esc(h.name)} einstellen">✎</button>` : ''}
       ${suppEdit ? `<button class="ghost" data-action="supp-remove" data-id="${h.id}" aria-label="${esc(h.name)} entfernen">✕</button>` : ''}</li>`;
   };
-  const groups = SUPP_TIMES.map(([id, l]) => [l, list.filter((h) => suppSlot(h) === id)]).filter(([, xs]) => xs.length);
+  const shown = suppEdit ? list : list.filter((h) => suppDue(h, k) || habitDone(h, k));
+  const off = suppEdit ? [] : list.filter((h) => !shown.includes(h));
+  const groups = SUPP_TIMES.map(([id, l]) => [l, shown.filter((h) => suppSlot(h) === id)]).filter(([, xs]) => xs.length);
+  const offLine = off.length ? `<div class="supp-off small muted">${off.map((h) => { const nx = suppNext(h, k);
+    return `<button class="ghost sm" data-action="habit" data-id="${h.id}" title="Trotzdem abhaken">${h.need ? '🕐' : '💤'} ${esc(h.name)}${h.need ? ' · bei Bedarf' : nx ? ` · wieder ${daysBetween(k, nx) === 1 ? 'morgen' : WD_SHORT[wdIdx(nx)]}` : ''}</button>`; }).join('')}</div>` : '';
   return `${conf.map((c) => `<div class="hint supp-conflict ${c.strong ? 'strong' : ''}">${c.strong ? '⚠️' : 'ℹ️'} <b>${esc(c.A.name)} + ${esc(c.B.name)}</b> zur selben Zeit: ${esc(c.text)}
       ${c.move ? `<button class="sm primary" data-action="supp-move" data-id="${c.move.id}" data-to="${c.to}">${esc(c.move.name)} → ${SUPP_TIMES.find((x) => x[0] === c.to)[1]}</button>` : ''}</div>`).join('')}
-    ${list.length ? groups.map(([label, xs]) => `${groups.length > 1 ? `<h3 class="supp-slot">${label}</h3>` : ''}<ul class="list supps">${xs.map(item).join('')}</ul>`).join('')
+    ${list.length ? groups.map(([label, xs]) => `${groups.length > 1 ? `<h3 class="supp-slot">${label}</h3>` : ''}<ul class="list supps">${xs.map(item).join('')}</ul>`).join('') + (off.length ? `${groups.length ? '' : '<div class="small muted">Heute steht nichts an.</div>'}<h3 class="supp-slot">Heute frei / bei Bedarf</h3>${offLine}` : '')
       : '<div class="empty small">Noch keine Supplemente. <button class="ghost sm" data-action="supp-guide">🧭 Welche brauche ich?</button></div>'}
     ${suppEdit ? `<form data-form="supp-add" class="supp-add">
       <input name="name" list="supp-names" placeholder="Supplement" required autocomplete="off">
@@ -1858,7 +1937,7 @@ const views = {
       </div>`,
         supps: () => `<div class="card">
         <div class="row between"><h2>💊 Supplemente</h2>
-          <div class="row"><span class="muted small">${activeSupps().filter((h) => habitDone(h, k)).length} / ${activeSupps().length}</span>
+          <div class="row"><span class="muted small">${dueSupps(k).filter((h) => habitDone(h, k)).length} / ${dueSupps(k).length}</span>
           <button class="ghost sm" data-action="supp-edit">${suppEdit ? 'Fertig' : 'Bearbeiten'}</button></div></div>
         ${suppList(k)}
       </div>`,
@@ -3216,6 +3295,7 @@ const actions = {
     for (const id of [...KW_STACK, 'noheat']) { const h = S.habits.find((x) => x.id === id); if (h) h.active = false; }
     save(); render(); openSuppGuide(); toast('Alles Gute euch dreien! 👶');
   },
+  'supp-cfg': (el) => openSuppCfg(el.dataset.id),
   'supp-remove': (el) => {
     const h = S.habits.find((x) => x.id === el.dataset.id); if (!h) return;
     if (!confirm(`${h.name} aus der Liste entfernen? (Der Verlauf bleibt erhalten.)`)) return;
@@ -3377,6 +3457,17 @@ const forms = {
     if (ex) Object.assign(ex, m); else S.measures.push(m);
     save(); closeSheet(); render(); toast('Maße gespeichert');
   },
+  'supp-cfg'(fd, form) {
+    const h = S.habits.find((x) => x.id === form.dataset.id); if (!h) return;
+    const name = String(fd.get('name') || '').trim(); if (name) h.name = name;
+    h.dose = String(fd.get('dose') || '').trim(); h.time = fd.get('time') || h.time;
+    const r = fd.get('rhythm'); delete h.every; delete h.days; delete h.need; delete h.start;
+    if (r === 'need') h.need = true;
+    else if (r === 'days') { const ds = fd.getAll('d').map(Number); if (!ds.length) return toast('Bitte mindestens einen Wochentag wählen'); if (ds.length < 7) h.days = ds; }
+    else { const n = r === 'n' ? Math.round(num(fd.get('n'))) : Number(r); if (n > 1) { h.every = Math.min(30, n); h.start = fd.get('start') || dayKey(); } }
+    save(); closeSheet(); render();
+    const dc = doseCheck(h); toast(dc && !dc.ok ? `⚠️ ${h.name}: Dosis über der Obergrenze` : `${h.name} gespeichert${rhythmText(h) ? ' · ' + rhythmText(h) : ''}`);
+  },
   'supp-add'(fd) {
     const name = String(fd.get('name') || '').trim(); const dose = String(fd.get('dose') || '').trim();
     if (!name) return;
@@ -3439,6 +3530,8 @@ document.addEventListener('input', (e) => {
 });
 document.addEventListener('change', (e) => {
   const t = e.target;
+  if (t.dataset.bind === 'supp-rhythm') { const f = t.form; const v = t.value;
+    f.querySelector('.rh-n').hidden = v !== 'n'; f.querySelector('.rh-days').hidden = v !== 'days'; f.querySelector('.rh-start').hidden = !['2', '3', '7', 'n'].includes(v); }
   if (t.dataset.bind === 'supp-time') { const h = S.habits.find((x) => x.id === t.dataset.id); if (h) { h.time = t.value; save(); render(); } }
   if (t.dataset.bind === 'dash-row') {
     const id = t.dataset.id; S.settings.mods = S.settings.mods || {};

@@ -360,6 +360,41 @@ test('Supplemente nach Einnahmezeit, Hinweise und Warnung bei Zink + Magnesium /
   noErrors(p);
 });
 
+test('Supplement-Rhythmus: jeden 2. Tag, Wochentage, bei Bedarf; Dosis-Warnung', async () => {
+  const p = await openApp(srv.url, baseState());
+  await evalS(p, () => { S.habits.push({ id: 'h-zn', icon: '💊', name: 'Zink', dose: '25 mg', type: 'check', cat: 'Supplemente', active: true, custom: true }); save(); render(); });
+  // 25 mg täglich → Warnung
+  assert.match(await p.textContent('#main'), /Obergrenze für Zink/);
+  assert.equal(await evalS(p, () => parseDose('5.000 IE', 'vitd')), 125);
+  assert.equal(await evalS(p, () => parseDose('1,5 mg', 'zinc')), 1.5);
+  // im Sheet auf „Jeden 2. Tag“ ab morgen stellen
+  await p.click('[data-action=supp-edit]');
+  await p.click('[data-action=supp-cfg][data-id=h-zn]');
+  await p.selectOption('#sheet select[name=rhythm]', '2');
+  assert.equal(await p.isVisible('#sheet input[name=start]'), true);
+  await p.fill('#sheet input[name=start]', await evalS(p, () => addDays(dayKey(), 1)));
+  await p.click('#sheet button.primary');
+  const h = await evalS(p, () => S.habits.find((x) => x.id === 'h-zn'));
+  assert.equal(h.every, 2);
+  assert.equal(await evalS(p, () => doseCheck(S.habits.find((x) => x.id === 'h-zn')).ok), true);   // im Schnitt 12,5 mg
+  await p.click('[data-action=supp-edit]');
+  const txt = await p.textContent('#main');
+  assert.doesNotMatch(txt, /Obergrenze für Zink/);
+  assert.match(txt, /Zink · wieder morgen/);
+  assert.equal(await evalS(p, () => suppDue(S.habits.find((x) => x.id === 'h-zn'), addDays(dayKey(), 3))), true);
+  // Ruhetage brechen die Serie nicht
+  await evalS(p, () => { const z = S.habits.find((x) => x.id === 'h-zn'); z.start = addDays(dayKey(), -4);
+    for (const d of [-4, -2]) { const k = addDays(dayKey(), d); S.habitLog[k] = { ...(S.habitLog[k] || {}), 'h-zn': true }; } save(); });
+  assert.equal(await evalS(p, () => habitStreak(S.habits.find((x) => x.id === 'h-zn'))), 2);
+  // bestimmte Wochentage + bei Bedarf
+  await evalS(p, () => { const z = S.habits.find((x) => x.id === 'h-zn'); delete z.every; z.days = [(keyToDate(dayKey()).getDay() + 6) % 7]; render(); });
+  assert.equal(await evalS(p, () => dueSupps(dayKey()).some((x) => x.id === 'h-zn')), true);
+  await evalS(p, () => { const z = S.habits.find((x) => x.id === 'h-zn'); delete z.days; z.need = true; render(); });
+  assert.equal(await evalS(p, () => dueSupps(dayKey()).some((x) => x.id === 'h-zn')), false);
+  assert.match(await p.textContent('#main'), /bei Bedarf/);
+  noErrors(p);
+});
+
 // ---------------------------------------------------------------- Naschen
 test('Nasch-Budget: Süßes wird erkannt und gezählt, Heißhunger-Knopf läuft', async () => {
   const p = await openApp(srv.url, baseState());
