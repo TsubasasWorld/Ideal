@@ -27,7 +27,7 @@ function weekStart(k = dayKey()) { const d = keyToDate(k); const wd = (d.getDay(
 
 // ---------------------------------------------------------------- Daten
 const STORE_KEY = 'ideal-v1';
-const APP_VERSION = '2026-12-12.3';
+const APP_VERSION = '2026-12-12.4';
 const MEALS = [['breakfast', 'Frühstück'], ['lunch', 'Mittagessen'], ['dinner', 'Abendessen'], ['snack', 'Snacks']];
 const ACTIVITY = [
   [1.3, 'Wenig Bewegung – Büro, < 5.000 Schritte'],
@@ -1548,10 +1548,35 @@ function rhythmText(h) {
 }
 // Fällig heute (oder trotzdem abgehakt) – nur diese zählen für Zähler, Score und Serie
 const dueSupps = (k) => activeSupps().filter((h) => suppDue(h, k) || habitDone(h, k));
-// Tolerierbare Obergrenzen (EFSA, Gesamtzufuhr inkl. Essen) pro Tag
-const SUPP_UL = { zinc: { v: 25, u: 'mg', n: 'Zink' }, vitd: { v: 100, u: 'µg', n: 'Vitamin D' }, d3k2: { v: 100, u: 'µg', n: 'Vitamin D' },
-  selen: { v: 255, u: 'µg', n: 'Selen' }, magnesium: { v: 250, u: 'mg', n: 'Magnesium (als Supplement)' }, folat: { v: 1000, u: 'µg', n: 'Folsäure' },
-  iodine: { v: 600, u: 'µg', n: 'Jod' }, iron: { v: 45, u: 'mg', n: 'Eisen' }, calcium: { v: 2500, u: 'mg', n: 'Kalzium' } };
+// Grenzen nach aktueller Studienlage (Dosis aus Supplementen, Tagesschnitt). hint = ℹ️ beobachten, warn = ⚠️ Risiko in Studien belegt.
+// Quellen: Zink – Kupfermangel ab ~50 mg/Tag (CRN-Review; Duncan 2023, Br J Clin Pharmacol). Vitamin D – Metaanalyse 22 RCTs, 12.952 Personen:
+// 3.200–4.000 IE täglich verdoppeln Hyperkalzämie (Zittermann 2023, Am J Clin Nutr); 10.000 IE: 9 %. Selen – SELECT/NPC: Haarausfall ab 330 µg,
+// mehr Typ-2-Diabetes mit 200 µg (Stranges 2007). Eisen – EFSA 2024 „safe level“ 40 mg. Kalzium – Metaanalysen (Bolland 2010/11) zu Herzinfarkt.
+const SUPP_UL = {
+  zinc: { u: 'mg', n: 'Zink', hint: 25, warn: 40,
+    hintT: 'Über Monate kann das Kupfer senken – ab und zu Kupferwert prüfen lassen oder Rhythmus „Jeden 2. Tag“.',
+    warnT: 'In Studien sinkt ab ~50 mg/Tag das Kupfer deutlich (Blutarmut, Nervenschäden möglich). Dosis senken oder seltener nehmen.' },
+  vitd: { u: 'µg', n: 'Vitamin D', hint: 75, warn: 101,
+    hintT: 'Metaanalyse (22 Studien, ~13.000 Personen, 2023): 3.200–4.000 IE täglich verdoppeln das Risiko für zu viel Kalzium im Blut. Ohne Blutwert lieber darunter.',
+    warnT: 'Über 4.000 IE täglich steigt das Risiko für zu viel Kalzium im Blut weiter (bei 10.000 IE in einer Studie 9 %). Nur nach Blutwert (25-OH-Vitamin-D) – sonst „Jeden 2. Tag“ oder niedriger.' },
+  selen: { u: 'µg', n: 'Selen', hint: 150, warn: 200,
+    hintT: 'Mit Essen (~50 µg) bist du nah an der Grenze. Langfristig reichen 50–100 µg.',
+    warnT: 'In großen Studien (NPC, SELECT) brachten 200 µg täglich mehr Typ-2-Diabetes und keinen Schutz; ab ~330 µg Haarausfall. Lieber 50–100 µg oder seltener.' },
+  magnesium: { u: 'mg', n: 'Magnesium', hint: 350, warn: 9e9,
+    hintT: 'Mehr als ~350 mg als Supplement machen oft Durchfall – ungefährlich, aber dann Dosis teilen.' },
+  folat: { u: 'µg', n: 'Folsäure', hint: 800, warn: 1001,
+    hintT: 'Mehr als 400–800 µg bringt keinen Zusatznutzen.',
+    warnT: 'Über 1.000 µg kann ein B12-Mangel verdeckt werden. 400 µg reichen (auch in der Schwangerschaft).' },
+  iodine: { u: 'µg', n: 'Jod', hint: 250, warn: 500,
+    hintT: '100–150 µg reichen; mehr nur nach Rücksprache (Schilddrüse).',
+    warnT: 'Hohe Jod-Dosen können die Schilddrüse stören. Mit Arzt/Ärztin klären.' },
+  iron: { u: 'mg', n: 'Eisen', hint: 25, warn: 9e9,
+    hintT: 'Nur sinnvoll bei nachgewiesenem Mangel (Ferritin) – dann ist die Dosis Sache des Arztes. Ohne Mangel: weglassen.' },
+  calcium: { u: 'mg', n: 'Kalzium', hint: 600, warn: 1000,
+    hintT: 'Kalzium am besten übers Essen (Milchprodukte, Mineralwasser). Supplement max. 500 mg auf einmal.',
+    warnT: 'Metaanalysen fanden bei Kalzium-Tabletten (ohne Mangel) etwas mehr Herzinfarkte. Lieber übers Essen decken.' },
+};
+SUPP_UL.d3k2 = SUPP_UL.vitd;
 // „25 mg“, „5.000 IE“, „1,5 mg“ → Menge in der Einheit der Obergrenze
 function parseDose(s, key) {
   const ul = SUPP_UL[key]; if (!ul || !s) return null;
@@ -1567,12 +1592,20 @@ function parseDose(s, key) {
 }
 function doseCheck(h) {
   const key = suppKey(h); const ul = SUPP_UL[key]; const v = parseDose(h.dose, key); if (!ul || !v) return null;
-  const fmtU = (x) => (key === 'vitd' || key === 'd3k2' ? `${fmt(Math.round(x * 40 / 100) * 100)} IE` : `${fmt(x, x < 10 ? 1 : 0)} ${ul.u}`);
-  const share = suppShare(h); const avg = v * (share || 0);
-  if (v < ul.v * 0.9) return null;
-  if (share && avg <= ul.v * 0.8) return { ok: true, text: `Pro Einnahme ${fmtU(v)} – durch den Rhythmus im Schnitt ${fmtU(avg)}/Tag. Passt.` };
-  if (suppRhythm(h) === 'need') return { ok: true, text: `${fmtU(v)} pro Einnahme – als Dauerdosis an der Obergrenze, gelegentlich ok.` };
-  return { ok: false, text: `${fmtU(v)} pro Tag ${v > ul.v ? 'liegt über' : 'ist an'} der Obergrenze für ${ul.n} (${fmtU(ul.v)} inkl. Essen, EFSA). Tipp: Rhythmus auf „Jeden 2. Tag“ stellen${v > ul.v ? ' oder niedriger dosieren' : ''}.` };
+  const vd = key === 'vitd' || key === 'd3k2';
+  const fmtU = (x) => (vd ? `${fmt(Math.round(x * 40 / 100) * 100)} IE` : `${fmt(x, x < 10 ? 1 : 0)} ${ul.u}`);
+  const share = suppShare(h); const need = suppRhythm(h) === 'need';
+  const avg = need ? 0 : v * share;
+  const per = share < 1 && !need ? `Pro Einnahme ${fmtU(v)}, im Schnitt ${fmtU(avg)}/Tag` : `${fmtU(v)}${need ? ' pro Einnahme' : ' täglich'}`;
+  // eigene Grenze (z. B. vom Arzt) hat Vorrang
+  const own = num(h.ul) > 0 ? (vd ? num(h.ul) / 40 : num(h.ul)) : 0;
+  if (own) return avg > own ? { level: 'warn', ok: false, text: `${per} – über deiner eigenen Grenze von ${fmtU(own)}.` }
+    : { level: 'ok', ok: true, text: `${per} – innerhalb deiner eigenen Grenze (${fmtU(own)}).` };
+  if (need) return v >= ul.hint ? { level: 'ok', ok: true, text: `${per} – als Dauerdosis zu viel, gelegentlich ok.` } : null;
+  if (avg >= ul.warn) return { level: 'warn', ok: false, text: `${per}: ${ul.warnT}` };
+  if (avg >= ul.hint) return { level: 'hint', ok: true, text: `${per}: ${ul.hintT}` };
+  if (share < 1 && v >= ul.hint) return { level: 'ok', ok: true, text: `${per} – durch den Rhythmus passt das.` };
+  return null;
 }
 function openSuppCfg(id) {
   const h = S.habits.find((x) => x.id === id); if (!h) return;
@@ -1587,7 +1620,8 @@ function openSuppCfg(id) {
       <label class="rh-n" ${sel === 'n' ? '' : 'hidden'}>Alle wie viele Tage?<input name="n" type="number" min="2" max="30" inputmode="numeric" value="${h.every || 4}"></label>
       <div class="rh-days" ${sel === 'days' ? '' : 'hidden'}><div class="small muted">An diesen Tagen</div><div class="chips">${WD_SHORT.map((d, i) => `<label class="chip-check"><input type="checkbox" name="d" value="${i}" ${(h.days || []).includes(i) ? 'checked' : ''}><span>${d}</span></label>`).join('')}</div></div>
       <label class="rh-start" ${r === 'every' ? '' : 'hidden'}>Nächste Einnahme / Start<input name="start" type="date" value="${h.start && r === 'every' ? (suppDue(h, dayKey()) ? dayKey() : suppNext(h, dayKey()) || dayKey()) : dayKey()}"></label>
-      ${dc ? `<div class="hint ${dc.ok ? '' : 'strong supp-conflict'}">${dc.ok ? '✅' : '⚠️'} ${esc(dc.text)}</div>` : ''}
+      <label>Eigene Obergrenze pro Tag <span class="muted small">(optional, z. B. vom Arzt – in ${SUPP_UL[suppKey(h)] ? (['vitd', 'd3k2'].includes(suppKey(h)) ? 'IE' : SUPP_UL[suppKey(h)].u) : 'derselben Einheit wie die Dosis'})</span><input name="ul" inputmode="decimal" value="${h.ul || ''}" placeholder="leer = nach Studienlage"></label>
+      ${dc ? `<div class="hint ${dc.level === 'warn' ? 'strong supp-conflict' : ''}">${dc.level === 'warn' ? '⚠️' : dc.level === 'hint' ? 'ℹ️' : '✅'} ${esc(dc.text)}</div>` : ''}
       <button class="primary">Speichern</button>
     </form>`);
 }
@@ -1618,7 +1652,7 @@ function suppList(k) {
     return `<li class="${suppEdit ? '' : 'tap'} ${done ? 'done' : ''}" ${suppEdit ? '' : `data-action="habit" data-id="${h.id}"`}>
       <span class="chk-circle">${done ? '✓' : ''}</span>
       <div class="grow"><div class="title">${esc(h.name)}</div><div class="sub">${[h.dose, rhythmText(h) ? '🔁 ' + rhythmText(h) : '', key ? SUPP_INFO[key].how : ''].filter(Boolean).map(esc).join(' · ')}</div>
-        ${(() => { const dc = doseCheck(h); return dc && !dc.ok ? `<div class="small warn">⚠️ ${esc(dc.text)}</div>` : ''; })()}
+        ${(() => { const dc = doseCheck(h); return !dc || dc.level === 'ok' ? '' : dc.level === 'warn' ? `<div class="small warn">⚠️ ${esc(dc.text)}</div>` : `<div class="small muted">ℹ️ ${esc(dc.text)}</div>`; })()}
         ${suppEdit ? `<select class="supp-time" data-bind="supp-time" data-id="${h.id}" aria-label="Einnahmezeit">${SUPP_TIMES.map(([id, l]) => `<option value="${id}" ${suppSlot(h) === id ? 'selected' : ''}>${l}</option>`).join('')}</select>` : ''}</div>
       ${st >= 2 ? `<span class="small muted">🔥${st}</span>` : ''}
       ${suppEdit ? `<button class="ghost" data-action="supp-cfg" data-id="${h.id}" aria-label="${esc(h.name)} einstellen">✎</button>` : ''}
@@ -3461,12 +3495,13 @@ const forms = {
     const h = S.habits.find((x) => x.id === form.dataset.id); if (!h) return;
     const name = String(fd.get('name') || '').trim(); if (name) h.name = name;
     h.dose = String(fd.get('dose') || '').trim(); h.time = fd.get('time') || h.time;
+    const ulv = num(fd.get('ul')); if (ulv > 0) h.ul = ulv; else delete h.ul;
     const r = fd.get('rhythm'); delete h.every; delete h.days; delete h.need; delete h.start;
     if (r === 'need') h.need = true;
     else if (r === 'days') { const ds = fd.getAll('d').map(Number); if (!ds.length) return toast('Bitte mindestens einen Wochentag wählen'); if (ds.length < 7) h.days = ds; }
     else { const n = r === 'n' ? Math.round(num(fd.get('n'))) : Number(r); if (n > 1) { h.every = Math.min(30, n); h.start = fd.get('start') || dayKey(); } }
     save(); closeSheet(); render();
-    const dc = doseCheck(h); toast(dc && !dc.ok ? `⚠️ ${h.name}: Dosis über der Obergrenze` : `${h.name} gespeichert${rhythmText(h) ? ' · ' + rhythmText(h) : ''}`);
+    const dc = doseCheck(h); toast(dc && dc.level === 'warn' ? `⚠️ ${h.name}: Dosis zu hoch` : `${h.name} gespeichert${rhythmText(h) ? ' · ' + rhythmText(h) : ''}`);
   },
   'supp-add'(fd) {
     const name = String(fd.get('name') || '').trim(); const dose = String(fd.get('dose') || '').trim();

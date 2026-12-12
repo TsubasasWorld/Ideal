@@ -363,8 +363,13 @@ test('Supplemente nach Einnahmezeit, Hinweise und Warnung bei Zink + Magnesium /
 test('Supplement-Rhythmus: jeden 2. Tag, Wochentage, bei Bedarf; Dosis-Warnung', async () => {
   const p = await openApp(srv.url, baseState());
   await evalS(p, () => { S.habits.push({ id: 'h-zn', icon: '💊', name: 'Zink', dose: '25 mg', type: 'check', cat: 'Supplemente', active: true, custom: true }); save(); render(); });
-  // 25 mg täglich → Warnung
-  assert.match(await p.textContent('#main'), /Obergrenze für Zink/);
+  // 25 mg täglich → Hinweis (Kupfer), 50 mg → Warnung, 5.000 IE Vitamin D täglich → Warnung
+  assert.match(await p.textContent('#main'), /Kupfer/);
+  assert.equal(await evalS(p, () => doseCheck({ ...S.habits.find((x) => x.id === 'h-zn'), dose: '50 mg' }).level), 'warn');
+  assert.equal(await evalS(p, () => doseCheck({ id: 'vitd', name: 'Vitamin D', dose: '5.000 IE' }).level), 'warn');
+  assert.equal(await evalS(p, () => doseCheck({ id: 'vitd', name: 'Vitamin D', dose: '1.000 IE' })), null);
+  // eigene Grenze hat Vorrang
+  assert.equal(await evalS(p, () => doseCheck({ id: 'vitd', name: 'Vitamin D', dose: '5.000 IE', ul: 6000 }).level), 'ok');
   assert.equal(await evalS(p, () => parseDose('5.000 IE', 'vitd')), 125);
   assert.equal(await evalS(p, () => parseDose('1,5 mg', 'zinc')), 1.5);
   // im Sheet auf „Jeden 2. Tag“ ab morgen stellen
@@ -379,7 +384,7 @@ test('Supplement-Rhythmus: jeden 2. Tag, Wochentage, bei Bedarf; Dosis-Warnung',
   assert.equal(await evalS(p, () => doseCheck(S.habits.find((x) => x.id === 'h-zn')).ok), true);   // im Schnitt 12,5 mg
   await p.click('[data-action=supp-edit]');
   const txt = await p.textContent('#main');
-  assert.doesNotMatch(txt, /Obergrenze für Zink/);
+  assert.doesNotMatch(txt, /Kupfer senken/);
   assert.match(txt, /Zink · wieder morgen/);
   assert.equal(await evalS(p, () => suppDue(S.habits.find((x) => x.id === 'h-zn'), addDays(dayKey(), 3))), true);
   // Ruhetage brechen die Serie nicht
