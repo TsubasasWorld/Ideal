@@ -55,6 +55,8 @@ Persönliche iPhone-App ohne App Store und ohne Entwickler-Lizenz:
 
 **Supplemente in der Wochenkarte** – wie oft jedes Supplement laut Rhythmus genommen wurde (z. B. Zink 3/4).
 
+**Sattmacher** – in der Lebensmittelsuche 🟢 für Lebensmittel, die pro kcal lange satt halten (wenig kcal pro Bissen, viel Eiweiß/Ballaststoffe, Suppen – z. B. Skyr, Erdäpfel, Linsen, Brokkoli) und 🔴 für solche, die kaum satt machen (Säfte, Limo, Bier, Schokolade, Öl). Beim Antippen steht, warum. Nach Satiety-Index (Holt 1995) und Energiedichte-Forschung (Rolls).
+
 **Supplement-Check** – „Was brauche ich wirklich?“ für alle: Ziel (Abnehmen / Muskelaufbau / Gesund bleiben), Ernährung (Mischkost / vegetarisch / vegan) und bei Frauen die Phase (Kinderwunsch / schwanger / Stillzeit). Basis / Optional / Nicht nötig, jeweils mit Zweck und Dosis, angepasst an Alter, Jahreszeit und deine Daten (Eiweißziel erreicht? Fisch pro Woche? Training?) – u. a. Vitamin D, B12, Jod, Folsäure, Eisen, Kalzium, Omega-3, Kreatin. Ein Tipp entfernt Unnötiges, der Verlauf bleibt.
 
 **Texteingabe & Rezepte** – „2 Eier, 1 Semmel mit 20 g Butter“ (auch per Diktat); Rezepte aus Zutaten mit Werten pro Portion.
@@ -118,7 +120,7 @@ Sprüche anpassen: `quotes.json` bearbeiten (gilt für App und Widget). Ohne `AP
 
 ## Tests
 
-42 automatische Tests prüfen die Hauptabläufe (Essen, Suche, Etiketten-Parser, Favoriten, Plan für morgen, Naschen, Supplemente, Schritte, Training, Check-in, Kinderwunsch, Module, Backup, Yazio-Import, Muster, Backup-Erinnerung, Meal-Prep, Portionen, Bewertung, neue Lebensmittellisten, Supplement-Check, Beste Wahl unterwegs, Diät-Pause, Wochenkonto, Meal-Prep für 2, schlankes Dashboard, „Heute“ anpassen, Supplement-Check für alle, Einnahmezeiten, Supplement-Rhythmus, Blutwerte/Vorrat/Eiweiß pro Mahlzeit/Tempo) in einem simulierten iPhone:
+43 automatische Tests prüfen die Hauptabläufe (Essen, Suche, Etiketten-Parser, Favoriten, Plan für morgen, Naschen, Supplemente, Schritte, Training, Check-in, Kinderwunsch, Module, Backup, Yazio-Import, Muster, Backup-Erinnerung, Meal-Prep, Portionen, Bewertung, neue Lebensmittellisten, Supplement-Check, Beste Wahl unterwegs, Diät-Pause, Wochenkonto, Meal-Prep für 2, schlankes Dashboard, „Heute“ anpassen, Supplement-Check für alle, Einnahmezeiten, Supplement-Rhythmus, Blutwerte/Vorrat/Eiweiß pro Mahlzeit/Tempo, Sattmacher) in einem simulierten iPhone:
 
 ```bash
 npm install

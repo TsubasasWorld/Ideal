@@ -27,7 +27,7 @@ function weekStart(k = dayKey()) { const d = keyToDate(k); const wd = (d.getDay(
 
 // ---------------------------------------------------------------- Daten
 const STORE_KEY = 'ideal-v1';
-const APP_VERSION = '2026-12-12.5';
+const APP_VERSION = '2026-12-12.6';
 const MEALS = [['breakfast', 'Frühstück'], ['lunch', 'Mittagessen'], ['dinner', 'Abendessen'], ['snack', 'Snacks']];
 const ACTIVITY = [
   [1.3, 'Wenig Bewegung – Büro, < 5.000 Schritte'],
@@ -2799,11 +2799,39 @@ function localMatches(q) {
   }).sort((x, y) => score(x) - score(y)).slice(0, 50);
 }
 
+// ---------------------------------------------------------------- Sattmacher: wie lange hält ein Lebensmittel pro kcal satt?
+// Nach Sättigungsstudien (Holt 1995 Satiety Index; Energiedichte nach Rolls): wenig kcal pro Gramm, viel Eiweiß und Ballaststoffe
+// machen satt; flüssige kcal und Süß-Fett-Kombis kaum.
+const DRINK_RE = /saft|nektar|limo|cola|fanta|sprite|eistee|ice tea|smoothie|energy|red bull|sirup|spritzer|bier\b|radler|wein\b|sekt|prosecco|frappé|frappe/i;
+const MILKY_RE = /milch|kefir|buttermilch|drink|shake|kakao|latte|cappuccino/i;
+const SOUP_RE = /suppe|eintopf|brühe|bouillon/i;
+function satiety(f) {
+  if (!f || !f.n || f.incomplete || isPortionFood(f)) return null;
+  const name = `${f.name || ''}`; const kcal = f.n.kcal || 0; if (kcal < (SOUP_RE.test(name) ? 5 : 15)) return null;
+  const why = []; let s = 0;
+  const drink = DRINK_RE.test(name); const milky = !drink && MILKY_RE.test(name) && kcal < 120 && !/schokolade|riegel|pulver/i.test(name);
+  if (drink) { s -= 2; why.push('flüssige kcal machen kaum satt'); }
+  else if (!milky) {
+    if (kcal <= 80) { s += 3; why.push('sehr wenig kcal pro Bissen'); } else if (kcal <= 120) { s += 2; why.push('wenig kcal pro Bissen'); }
+    else if (kcal <= 200) s += 1; else if (kcal > 400) { s -= 2; why.push('sehr viele kcal pro Bissen'); } else if (kcal > 300) { s -= 1; why.push('viele kcal pro Bissen'); }
+  }
+  const ps = (f.n.p * 4) / kcal;
+  if (ps >= 0.3) { s += 2; why.push('viel Eiweiß'); } else if (ps >= 0.18) s += 1;
+  const fib = f.n.m && f.n.m.fib; if (fib && (fib / kcal) * 100 >= 2.5) { s += 1; why.push('viele Ballaststoffe'); }
+  if (SOUP_RE.test(name)) { s += 1; why.push('Suppe füllt den Magen'); }
+  if (!drink && isTreatFood(f)) { s -= 1; why.push('Süß + Fett: schmeckt nach mehr'); }
+  return { s, level: s >= 3 ? 'good' : s <= -2 ? 'bad' : null, why };
+}
+const satDot = (f) => { const x = satiety(f); return !x || !x.level ? '' : x.level === 'good' ? '<span class="sat good" title="Sattmacher">🟢</span> ' : '<span class="sat bad" title="Macht kaum satt">🔴</span> '; };
+function satLine(f) {
+  const x = satiety(f); if (!x || !x.level) return '';
+  return `<p class="small sat-line ${x.level}">${x.level === 'good' ? '🟢 <b>Sattmacher</b>' : '🔴 <b>Macht kaum satt</b>'} – ${esc(x.why.join(', '))}${x.level === 'bad' ? '. Ruhig essen, aber bewusst die Menge.' : '.'}</p>`;
+}
 function foodList(list, title) {
   searchResults = list;
   if (!list.length) return `<div class="empty">Nichts gefunden. Tippe auf 🔍 für die Online-Suche.</div>`;
   return `${title ? `<p class="muted small" style="margin:8px 0 0">${title}</p>` : ''}<ul class="list">${list.map((f, i) => `
-    <li class="tap" data-action="pick-food" data-i="${i}"><div class="grow"><div class="title">${esc(f.name)}</div>
+    <li class="tap" data-action="pick-food" data-i="${i}"><div class="grow"><div class="title">${satDot(f)}${esc(f.name)}</div>
     <div class="sub">${f.at ? '🇦🇹 ' : ''}${esc(f.brand || '')} · ${f.incomplete ? 'Werte beim Antippen laden' : `${fmt(f.n.kcal)} kcal · ${fmt(f.n.p, 1)} g E / ${isPortionFood(f) ? (f.pp ? 'Stück' : 'Portion') : '100 g'}`}</div></div><span class="muted">›</span></li>`).join('')}</ul>`;
 }
 
@@ -2820,7 +2848,7 @@ function openAmount(food, entry) {
       <div class="chips">${[50, 100, 150, 200, 250].map((g) => `<button type="button" class="chip" data-action="set-grams" data-g="${g}">${g} g</button>`).join('')}
         ${food.portion ? `<button type="button" class="chip" data-action="set-grams" data-g="${food.portion}">${esc(food.portionName || 'Portion')}${/\d\s*(g|ml)\b/i.test(food.portionName || '') ? '' : ` (${fmt(food.portion)} g)`}</button>` : ''}
         ${food.pack ? [[0.25, '¼'], [0.5, '½'], [1, '1']].map(([f, l]) => `<button type="button" class="chip" data-action="set-grams" data-g="${Math.round(food.pack * f)}">${l} Packung (${fmt(food.pack * f)} g)</button>`).join('') : ''}</div>`;
-  openSheet(`<h2>${esc(food.name)}</h2><p class="muted small">${esc(food.brand || '')} · pro ${per ? (food.pp ? 'Stück' : 'Portion') : '100 g'}: ${fmt(food.n.kcal)} kcal, E ${fmt(food.n.p, 1)} g, K ${fmt(food.n.c, 1)} g, F ${fmt(food.n.f, 1)} g</p>
+  openSheet(`<h2>${esc(food.name)}</h2><p class="muted small">${esc(food.brand || '')} · pro ${per ? (food.pp ? 'Stück' : 'Portion') : '100 g'}: ${fmt(food.n.kcal)} kcal, E ${fmt(food.n.p, 1)} g, K ${fmt(food.n.c, 1)} g, F ${fmt(food.n.f, 1)} g</p>${satLine(food)}
     <form data-form="amount" data-food="${esc(food.id)}" data-entry="${entry ? entry.id : ''}">
       ${amountUi}
       <label>Mahlzeit</label><select name="meal">${MEALS.map(([id, l]) => `<option value="${id}" ${id === meal ? 'selected' : ''}>${l}</option>`).join('')}</select>

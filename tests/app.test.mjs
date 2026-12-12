@@ -449,6 +449,20 @@ test('Blutwerte, Vorrat, Eiweiß pro Mahlzeit, Tempo-Check, Supplemente in der W
   noErrors(p);
 });
 
+test('Sattmacher: 🟢/🔴 in der Suche und Erklärung beim Antippen', async () => {
+  const p = await openApp(srv.url, baseState());
+  await p.evaluate(() => loadBls()); await p.waitForFunction(() => typeof BLS !== 'undefined' && BLS && BLS.length);
+  const lv = (q) => evalS(p, (q) => { const x = satiety(localMatches(q)[0]); return x && x.level; }, q);
+  assert.equal(await lv('skyr'), 'good'); assert.equal(await lv('brokkoli'), 'good'); assert.equal(await lv('gemüsesuppe'), 'good');
+  assert.equal(await lv('orangensaft'), 'bad'); assert.equal(await lv('milchschokolade'), 'bad');
+  assert.equal(await lv('cola zero'), null);
+  await p.click('text=+ Essen eintragen'); await p.fill('#food-q', 'skyr'); await p.waitForTimeout(250);
+  assert.ok(await p.$('#food-results .sat.good'));
+  await p.click('#food-results li >> nth=0');
+  assert.match(await p.textContent('#sheet'), /Sattmacher.*viel Eiweiß/);
+  noErrors(p);
+});
+
 // ---------------------------------------------------------------- Naschen
 test('Nasch-Budget: Süßes wird erkannt und gezählt, Heißhunger-Knopf läuft', async () => {
   const p = await openApp(srv.url, baseState());

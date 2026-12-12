@@ -508,3 +508,7 @@ select.supp-time { margin-top: 6px; padding: 4px 8px; font-size: 13px; width: au
 .supp-week { margin-top: 8px; line-height: 1.5; }
 .supp-week .warn { color: var(--warn, #d97706); }
 .tempo-card { border-left: 4px solid var(--warn, #d97706); }
+.sat { font-size: 11px; vertical-align: 1px; }
+.sat-line { margin: 6px 0 10px; }
+.sat-line.good b { color: var(--good); }
+.sat-line.bad b { color: var(--bad); }
