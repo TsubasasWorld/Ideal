@@ -483,3 +483,8 @@ details.day-more[open] summary::before { content: '▾ '; }
 .seg.mini { display: inline-flex; margin-top: 6px; padding: 2px; }
 .seg.mini button { background: none; border: 0; padding: 4px 10px; font-size: 13px; border-radius: 9px; color: var(--text, inherit); min-height: 0; }
 .seg.mini button.on { background: var(--accent); color: #fff; }
+h3.supp-slot { font-size: 13px; color: var(--muted); margin: 10px 0 2px; font-weight: 600; }
+.supp-conflict { margin: 8px 0; font-size: 13px; }
+.supp-conflict button { margin-top: 6px; display: block; }
+select.supp-time { margin-top: 6px; padding: 4px 8px; font-size: 13px; width: auto; }
+.list.supps .sub { white-space: normal; overflow: visible; text-overflow: clip; }

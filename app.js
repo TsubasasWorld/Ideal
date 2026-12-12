@@ -27,7 +27,7 @@ function weekStart(k = dayKey()) { const d = keyToDate(k); const wd = (d.getDay(
 
 // ---------------------------------------------------------------- Daten
 const STORE_KEY = 'ideal-v1';
-const APP_VERSION = '2026-12-12.1';
+const APP_VERSION = '2026-12-12.2';
 const MEALS = [['breakfast', 'Frühstück'], ['lunch', 'Mittagessen'], ['dinner', 'Abendessen'], ['snack', 'Snacks']];
 const ACTIVITY = [
   [1.3, 'Wenig Bewegung – Büro, < 5.000 Schritte'],
@@ -1486,20 +1486,74 @@ function habitTiles(k) {
     </div>`;
   }).join('')}</div>`;
 }
+// Einnahmezeit & Verträglichkeit: wann was am besten wirkt und was sich gegenseitig stört
+const SUPP_TIMES = [['morning', '🌅 Früh'], ['noon', '☀️ Mittag'], ['evening', '🌙 Abend'], ['bed', '😴 Vor dem Schlafen'], ['flex', '⏱ Egal wann']];
+const SUPP_INFO = {
+  d3k2: { slot: 'morning', how: 'zu einer Mahlzeit mit etwas Fett (fettlöslich)', re: /vitamin d|d3/i },
+  vitd: { slot: 'morning', how: 'zu einer Mahlzeit mit etwas Fett (fettlöslich)', re: /vitamin d|d3/i },
+  omega3: { slot: 'noon', how: 'zum Essen – weniger Aufstoßen, bessere Aufnahme', re: /omega|fischöl|algenöl|dha|epa/i },
+  q10: { slot: 'morning', how: 'zu einer Mahlzeit mit Fett', re: /q10|coenzym/i },
+  folat: { slot: 'morning', how: 'egal ob mit oder ohne Essen – am besten jeden Tag gleich', re: /fols|folat/i },
+  b12: { slot: 'morning', how: 'morgens, mit oder ohne Essen', re: /b12|b-12|cobalamin/i },
+  vitb: { slot: 'morning', how: 'morgens zum Frühstück (kann wach machen)', re: /vitamin b\b|b-komplex|b komplex/i },
+  multi: { slot: 'morning', how: 'zum Frühstück oder Mittagessen', re: /multi/i },
+  iodine: { slot: 'morning', how: 'morgens, mit oder ohne Essen', re: /jod/i },
+  selen: { slot: 'morning', how: 'zum Frühstück', re: /selen/i },
+  carnitin: { slot: 'morning', how: 'zu einer Mahlzeit mit Kohlenhydraten', re: /carnitin/i },
+  iron: { slot: 'morning', how: 'nüchtern oder mit Vitamin C (z. B. Orangensaft) – nicht mit Kaffee, Tee oder Milch', re: /eisen|iron/i },
+  zinc: { slot: 'noon', how: 'zum Essen (nüchtern wird manchen übel) – nicht gleichzeitig mit Eisen oder Kalzium', re: /zink|zinc/i },
+  calcium: { slot: 'evening', how: 'zum Essen, max. 500 mg auf einmal – Abstand zu Eisen und Zink', re: /kalzium|calcium/i },
+  magnesium: { slot: 'bed', how: 'abends – entspannt die Muskeln; bei Durchfall Dosis teilen', re: /magnes/i },
+  creatine: { slot: 'flex', how: 'jeden Tag, Zeitpunkt egal – wichtig ist die Regelmäßigkeit', re: /kreatin|creatin/i },
+  shake: { slot: 'flex', how: 'wenn dir Eiweiß fehlt – z. B. nach dem Training oder als Snack', re: /shake|whey|protein|casein/i },
+};
+// [a, b, Hinweis, stark?] – stark = deutlich weniger Aufnahme, sonst nur bei hohen Dosen
+const SUPP_CONFLICTS = [
+  ['iron', 'calcium', 'Kalzium bremst die Eisenaufnahme stark – mind. 2 Stunden Abstand.', true],
+  ['iron', 'zinc', 'Eisen und Zink konkurrieren um die Aufnahme – besser getrennt.', true],
+  ['iron', 'magnesium', 'Magnesium kann die Eisenaufnahme bremsen – besser getrennt.', false],
+  ['calcium', 'zinc', 'Viel Kalzium bremst Zink – besser getrennt.', false],
+  ['zinc', 'magnesium', 'Bei üblichen Dosen kaum ein Problem; nur hoch dosiert stören sie sich. Getrennt ist es auf jeden Fall gut.', false],
+];
+const SUPP_ALT = { iron: ['morning'], calcium: ['evening', 'noon'], zinc: ['noon', 'evening'], magnesium: ['bed', 'evening'] };
+function suppKey(h) { if (SUPP_INFO[h.id]) return h.id; const n = h.name || ''; return Object.keys(SUPP_INFO).find((k) => SUPP_INFO[k].re.test(n)) || null; }
+function suppSlot(h) { const k = suppKey(h); return h.time || (k && SUPP_INFO[k].slot) || 'morning'; }
+function suppConflicts(list = activeSupps()) {
+  const out = [];
+  for (const [a, b, text, strong] of SUPP_CONFLICTS) {
+    const A = list.find((h) => suppKey(h) === a); const B = list.find((h) => suppKey(h) === b);
+    if (!A || !B || suppSlot(A) !== suppSlot(B) || suppSlot(A) === 'flex') continue;
+    // verschieben: das Supplement, das eine passende andere Zeit hat, auf eine Zeit ohne Konflikt
+    const busy = (h, slot) => SUPP_CONFLICTS.some(([x, y]) => { const other = x === suppKey(h) ? y : y === suppKey(h) ? x : null; const O = other && list.find((z) => suppKey(z) === other && z !== h); return O && suppSlot(O) === slot; });
+    let move = null; let to = null;
+    const def = (h) => SUPP_INFO[suppKey(h)].slot;
+    const cands = [B, A].sort((x, y) => (def(y) !== suppSlot(y)) - (def(x) !== suppSlot(x)));   // zuerst das, was nicht auf seiner üblichen Zeit liegt
+    for (const h of cands) { const alt = [def(h), ...(SUPP_ALT[suppKey(h)] || []), 'noon', 'evening', 'bed', 'morning'].find((sl) => sl !== 'flex' && sl !== suppSlot(h) && !busy(h, sl)); if (alt) { move = h; to = alt; break; } }
+    out.push({ A, B, text, strong, move, to });
+  }
+  return out;
+}
 let suppEdit = false;
 function suppList(k) {
   const list = activeSupps();
   const known = [...new Set([...S.habits.filter((h) => h.cat === 'Supplemente').map((h) => h.name),
     'Kreatin', 'Vitamin D3', 'Vitamin D3 + K2', 'Omega-3', 'Magnesium', 'Zink', 'Multivitamin', 'Whey Protein', 'Casein',
     'Eisen', 'Vitamin B12', 'Vitamin C', 'Ashwagandha', 'Koffein', 'Elektrolyte', 'Kollagen', 'Probiotika', 'Melatonin'])];
-  return `${list.length ? `<ul class="list supps">${list.map((h) => {
-    const done = habitDone(h, k); const st = habitStreak(h);
-    return `<li class="tap ${done ? 'done' : ''}" data-action="habit" data-id="${h.id}">
+  const conf = suppConflicts(list);
+  const item = (h) => {
+    const done = habitDone(h, k); const st = habitStreak(h); const key = suppKey(h);
+    return `<li class="${suppEdit ? '' : 'tap'} ${done ? 'done' : ''}" ${suppEdit ? '' : `data-action="habit" data-id="${h.id}"`}>
       <span class="chk-circle">${done ? '✓' : ''}</span>
-      <div class="grow"><div class="title">${esc(h.name)}</div>${h.dose ? `<div class="sub">${esc(h.dose)}</div>` : ''}</div>
+      <div class="grow"><div class="title">${esc(h.name)}</div><div class="sub">${[h.dose, key ? SUPP_INFO[key].how : ''].filter(Boolean).map(esc).join(' · ')}</div>
+        ${suppEdit ? `<select class="supp-time" data-bind="supp-time" data-id="${h.id}" aria-label="Einnahmezeit">${SUPP_TIMES.map(([id, l]) => `<option value="${id}" ${suppSlot(h) === id ? 'selected' : ''}>${l}</option>`).join('')}</select>` : ''}</div>
       ${st >= 2 ? `<span class="small muted">🔥${st}</span>` : ''}
       ${suppEdit ? `<button class="ghost" data-action="supp-remove" data-id="${h.id}" aria-label="${esc(h.name)} entfernen">✕</button>` : ''}</li>`;
-  }).join('')}</ul>` : '<div class="empty small">Noch keine Supplemente. <button class="ghost sm" data-action="supp-guide">🧭 Welche brauche ich?</button></div>'}
+  };
+  const groups = SUPP_TIMES.map(([id, l]) => [l, list.filter((h) => suppSlot(h) === id)]).filter(([, xs]) => xs.length);
+  return `${conf.map((c) => `<div class="hint supp-conflict ${c.strong ? 'strong' : ''}">${c.strong ? '⚠️' : 'ℹ️'} <b>${esc(c.A.name)} + ${esc(c.B.name)}</b> zur selben Zeit: ${esc(c.text)}
+      ${c.move ? `<button class="sm primary" data-action="supp-move" data-id="${c.move.id}" data-to="${c.to}">${esc(c.move.name)} → ${SUPP_TIMES.find((x) => x[0] === c.to)[1]}</button>` : ''}</div>`).join('')}
+    ${list.length ? groups.map(([label, xs]) => `${groups.length > 1 ? `<h3 class="supp-slot">${label}</h3>` : ''}<ul class="list supps">${xs.map(item).join('')}</ul>`).join('')
+      : '<div class="empty small">Noch keine Supplemente. <button class="ghost sm" data-action="supp-guide">🧭 Welche brauche ich?</button></div>'}
     ${suppEdit ? `<form data-form="supp-add" class="supp-add">
       <input name="name" list="supp-names" placeholder="Supplement" required autocomplete="off">
       <input name="dose" placeholder="Dosis, z. B. 5 g">
@@ -1508,7 +1562,6 @@ function suppList(k) {
     <datalist id="supp-names">${known.map((n) => `<option value="${esc(n)}">`).join('')}</datalist>
     <button class="ghost sm" style="margin-top:8px" data-action="supp-guide">🧭 Was brauche ich wirklich?</button>` : ''}`;
 }
-
 // ---------------------------------------------------------------- Supplement-Check: was brauche ich wirklich?
 // Stufen: basis = für Fettabbau & Muskelerhalt sinnvoll, optional = nur in bestimmten Fällen, skip = (nicht mehr) nötig
 const KW_STACK = ['carnitin', 'q10', 'folat', 'selen'];
@@ -1605,7 +1658,7 @@ function suppGuideHtml() {
     ${TIERS.map(([t, label]) => { const list = items.filter((x) => x.tier === t); return list.length ? `<h3 style="margin-top:14px">${label}</h3>
       <ul class="list supp-guide">${list.map(({ g, h, on }) => { const note = g.note ? g.note(c, on ? h : null) : '';
         return `<li><span class="hi">${g.icon}</span><div class="grow"><div class="title">${esc(on ? h.name : g.name)}${on ? ' <span class="tag-on">nehme ich</span>' : ''}</div>
-        <div class="sub">${esc(g.why)}</div>${note.trim() ? `<div class="sub note">${esc(note.trim())}</div>` : ''}${g.dose ? `<div class="sub">Dosis: ${esc(g.dose)}</div>` : ''}</div>
+        <div class="sub">${esc(g.why)}</div>${note.trim() ? `<div class="sub note">${esc(note.trim())}</div>` : ''}${g.dose ? `<div class="sub">Dosis: ${esc(g.dose)}</div>` : ''}${SUPP_INFO[g.ids[0]] ? `<div class="sub">Wann: ${SUPP_TIMES.find((x) => x[0] === SUPP_INFO[g.ids[0]].slot)[1].replace(/^\S+ /, '')} – ${esc(SUPP_INFO[g.ids[0]].how)}</div>` : ''}</div>
         <button class="${on || t === 'skip' ? 'ghost' : 'primary'} sm" data-action="supp-toggle" data-id="${esc(h ? h.id : g.ids[0])}">${on ? 'Entfernen' : '+ Nehmen'}</button></li>`; }).join('')}</ul>` : ''; }).join('')}
     <p class="muted small" style="margin-top:12px">Für niemanden nötig: Fatburner, BCAA (bei genug Eiweiß), „Detox“, Testo-Booster.${pregLike(c) ? ' In Schwangerschaft & Stillzeit: keine hochdosierten Vitamin-A-Präparate, Kräuter nur nach Rücksprache.' : ''}</p></div>`;
 }
@@ -3143,6 +3196,7 @@ const actions = {
   },
   'dash-reset': () => { delete S.settings.dash; for (const [, , m] of DASH_BLOCKS) if (m) delete (S.settings.mods || {})[m]; if (S.settings.mods) delete S.settings.mods.snack; save(); render(); openDash(); },
   'sg-set': (el) => { S.settings.supp = { ...(S.settings.supp || {}), [el.dataset.k]: el.dataset.v }; save(); refreshSuppGuide(); },
+  'supp-move': (el) => { const h = S.habits.find((x) => x.id === el.dataset.id); if (!h) return; h.time = el.dataset.to; save(); render(); toast(`${h.name}: jetzt ${SUPP_TIMES.find((x) => x[0] === h.time)[1]}`); },
   'supp-edit': () => { suppEdit = !suppEdit; render(); },
   'report-open': () => openSheet(reportCard().replace('<div class="card">', '<div>')),
   'supp-toggle': (el) => {
@@ -3385,6 +3439,7 @@ document.addEventListener('input', (e) => {
 });
 document.addEventListener('change', (e) => {
   const t = e.target;
+  if (t.dataset.bind === 'supp-time') { const h = S.habits.find((x) => x.id === t.dataset.id); if (h) { h.time = t.value; save(); render(); } }
   if (t.dataset.bind === 'dash-row') {
     const id = t.dataset.id; S.settings.mods = S.settings.mods || {};
     if (id === 'snack') { if (t.checked) delete S.settings.mods.snack; else S.settings.mods.snack = true; }

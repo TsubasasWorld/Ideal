@@ -339,6 +339,27 @@ test('„Heute“ anpassen: Vorlagen, Reihenfolge, An/Aus/Auto und Zeilen der Ta
   noErrors(p);
 });
 
+test('Supplemente nach Einnahmezeit, Hinweise und Warnung bei Zink + Magnesium / Eisen + Kalzium', async () => {
+  const p = await openApp(srv.url, baseState());
+  await evalS(p, () => { for (const id of ['magnesium', 'iron', 'calcium']) S.habits.find((h) => h.id === id).active = true;
+    S.habits.push({ id: 'h-zn', icon: '💊', name: 'Zink', dose: '10 mg', type: 'check', cat: 'Supplemente', active: true, custom: true, time: 'bed' });
+    S.habits.find((h) => h.id === 'calcium').time = 'morning'; save(); render(); });
+  const txt = await p.textContent('#main');
+  assert.match(txt, /Früh/); assert.match(txt, /Vor dem Schlafen/);
+  assert.match(txt, /mit etwas Fett/);                                     // Vitamin D: Einnahmehinweis
+  const warn = await p.$$eval('.supp-conflict', (e) => e.map((x) => x.textContent));
+  assert.ok(warn.some((w) => /Eisen \+ Kalzium|Kalzium \+ Eisen/.test(w)), 'Eisen/Kalzium: ' + warn);
+  assert.ok(warn.some((w) => /Zink \+ Magnesium|Magnesium \+ Zink/.test(w)), 'Zink/Magnesium: ' + warn);
+  // Ein Tipp trennt sie, bis keine Warnung mehr übrig ist
+  for (let i = 0; i < 5 && await p.$('.supp-conflict [data-action=supp-move]'); i++) await p.click('.supp-conflict [data-action=supp-move] >> nth=0');
+  assert.equal(await p.$('.supp-conflict'), null);
+  assert.equal(await evalS(p, () => suppConflicts().length), 0);
+  // Zeit selbst ändern (Bearbeiten-Modus)
+  await p.click('[data-action=supp-edit]');
+  await p.selectOption('select[data-id=creatine], select.supp-time >> nth=0', 'evening');
+  noErrors(p);
+});
+
 // ---------------------------------------------------------------- Naschen
 test('Nasch-Budget: Süßes wird erkannt und gezählt, Heißhunger-Knopf läuft', async () => {
   const p = await openApp(srv.url, baseState());
