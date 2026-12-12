@@ -33,13 +33,15 @@ Persönliche iPhone-App ohne App Store und ohne Entwickler-Lizenz:
 
 **Wochenkonto** (nur unter „Essen“) – die Woche Mo–So als Ganzes: Puffer bis gestern, Rest pro Tag, Mini-Kalender. Extra-Tag einplanen (z. B. Samstag +500 kcal) → die übrigen Tage bekommen automatisch etwas weniger.
 
+**„Heute“ anpassen** – ⚙️ unten auf „Heute“ oder im Profil: Vorlagen (🎯 Abnehmen, 🏋 Training, 💚 Gesund bleiben, 🧘 Minimal), Karten mit ↑↓ sortieren, An/Aus bzw. Auto/Immer/Aus, Zeilen der Tageskarte (Schritte, Naschen, Gewicht, Ziel, Details offen) ein- und ausblenden.
+
 **Heute schlank** – nur das Wichtige: Ring & Makros, Schritte, Naschen, Gewicht, Ziel. Verbrauch, Bilanz und Etappen sind eingeklappt; Morgen-Check und Trainingskarte erscheinen erst, wenn du trainierst; Supplemente hinzufügen über „Bearbeiten“; „Was soll ich essen?“ zeigt erst einen Vorschlag. Sonntag/Montag: kleine Karte „diese Woche vs. letzte“ (Ø kcal, Eiweiß-Tage, Gewichtstrend), der ganze Wochenbericht per Tipp.
 
 **Meal-Prep für 2** – „👥 für 2 Personen“: Einkaufsliste und Kochanleitung doppelt, eingetragen wird nur deine Portion.
 
 **Diät-Pause** – im Profil 1–6 Wochen „Erhaltung“ planen (z. B. rund um die Geburt): Kalorienziel = Verbrauch, Eiweiß bleibt, Banner auf „Heute“, danach automatisch wieder Defizit. Nach 12 Wochen Defizit gibt's einen Hinweis.
 
-**Supplement-Check** – „Was brauche ich wirklich?“: Basis / Optional / Nicht nötig, jeweils mit Zweck und Dosis, angepasst an deine Daten (Eiweißziel erreicht? Fisch pro Woche? Training? Winter?). Ein Tipp entfernt Unnötiges, der Verlauf bleibt.
+**Supplement-Check** – „Was brauche ich wirklich?“ für alle: Ziel (Abnehmen / Muskelaufbau / Gesund bleiben), Ernährung (Mischkost / vegetarisch / vegan) und bei Frauen die Phase (Kinderwunsch / schwanger / Stillzeit). Basis / Optional / Nicht nötig, jeweils mit Zweck und Dosis, angepasst an Alter, Jahreszeit und deine Daten (Eiweißziel erreicht? Fisch pro Woche? Training?) – u. a. Vitamin D, B12, Jod, Folsäure, Eisen, Kalzium, Omega-3, Kreatin. Ein Tipp entfernt Unnötiges, der Verlauf bleibt.
 
 **Texteingabe & Rezepte** – „2 Eier, 1 Semmel mit 20 g Butter“ (auch per Diktat); Rezepte aus Zutaten mit Werten pro Portion.
 
@@ -102,7 +104,7 @@ Sprüche anpassen: `quotes.json` bearbeiten (gilt für App und Widget). Ohne `AP
 
 ## Tests
 
-37 automatische Tests prüfen die Hauptabläufe (Essen, Suche, Etiketten-Parser, Favoriten, Plan für morgen, Naschen, Supplemente, Schritte, Training, Check-in, Kinderwunsch, Module, Backup, Yazio-Import, Muster, Backup-Erinnerung, Meal-Prep, Portionen, Bewertung, neue Lebensmittellisten, Supplement-Check, Beste Wahl unterwegs, Diät-Pause, Wochenkonto, Meal-Prep für 2, schlankes Dashboard) in einem simulierten iPhone:
+39 automatische Tests prüfen die Hauptabläufe (Essen, Suche, Etiketten-Parser, Favoriten, Plan für morgen, Naschen, Supplemente, Schritte, Training, Check-in, Kinderwunsch, Module, Backup, Yazio-Import, Muster, Backup-Erinnerung, Meal-Prep, Portionen, Bewertung, neue Lebensmittellisten, Supplement-Check, Beste Wahl unterwegs, Diät-Pause, Wochenkonto, Meal-Prep für 2, schlankes Dashboard, „Heute“ anpassen, Supplement-Check für alle) in einem simulierten iPhone:
 
 ```bash
 npm install

@@ -477,3 +477,9 @@ details.day-more[open] summary::before { content: '▾ '; }
 .chips.scroll { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; margin-right: -16px; padding-right: 16px; }
 .chips.scroll::-webkit-scrollbar { display: none; }
 .chips.scroll .chip { flex-shrink: 0; }
+.dash-list li { align-items: center; gap: 8px; }
+.dash-move { display: flex; flex-direction: column; gap: 2px; }
+.dash-move button { padding: 2px 10px; min-height: 0; }
+.seg.mini { display: inline-flex; margin-top: 6px; padding: 2px; }
+.seg.mini button { background: none; border: 0; padding: 4px 10px; font-size: 13px; border-radius: 9px; color: var(--text, inherit); min-height: 0; }
+.seg.mini button.on { background: var(--accent); color: #fff; }

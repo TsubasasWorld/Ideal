@@ -27,7 +27,7 @@ function weekStart(k = dayKey()) { const d = keyToDate(k); const wd = (d.getDay(
 
 // ---------------------------------------------------------------- Daten
 const STORE_KEY = 'ideal-v1';
-const APP_VERSION = '2026-12-11.6';
+const APP_VERSION = '2026-12-12.1';
 const MEALS = [['breakfast', 'Frühstück'], ['lunch', 'Mittagessen'], ['dinner', 'Abendessen'], ['snack', 'Snacks']];
 const ACTIVITY = [
   [1.3, 'Wenig Bewegung – Büro, < 5.000 Schritte'],
@@ -73,6 +73,10 @@ const HABIT_PRESETS = [
   { id: 'magnesium', icon: '🌙', name: 'Magnesium', type: 'check', cat: 'Supplemente', active: false },
   { id: 'zinc', icon: '🛡️', name: 'Zink', type: 'check', cat: 'Supplemente', active: false },
   { id: 'multi', icon: '💊', name: 'Multivitamin', type: 'check', cat: 'Supplemente', active: false },
+  { id: 'b12', icon: '🌱', name: 'Vitamin B12', type: 'check', cat: 'Supplemente', active: false },
+  { id: 'iodine', icon: '🧂', name: 'Jod', type: 'check', cat: 'Supplemente', active: false },
+  { id: 'iron', icon: '🩸', name: 'Eisen', type: 'check', cat: 'Supplemente', active: false },
+  { id: 'calcium', icon: '🦴', name: 'Kalzium', type: 'check', cat: 'Supplemente', active: false },
   { id: 'shake', icon: '🥤', name: 'Proteinshake', type: 'check', cat: 'Supplemente', active: false },
   { id: 'nosweets', icon: '🍫', name: 'Kein Naschen', type: 'check', cat: 'Ernährung', active: true },
   { id: 'noalcohol', icon: '🍺', name: 'Kein Alkohol', type: 'check', cat: 'Ernährung', active: true },
@@ -123,7 +127,10 @@ function load() {
     const raw = localStorage.getItem(STORE_KEY);
     if (raw) return Object.assign(defaultState(), JSON.parse(raw));
   } catch (e) { /* ignorieren */ }
-  return defaultState();
+  // Neu installiert: keine persönliche Supplement-Liste vorgeben – die Auswahl hilft beim Start
+  const fresh = defaultState(); fresh.suppsV2 = true;
+  fresh.habits.forEach((h) => { if (h.cat === 'Supplemente') h.active = false; });
+  return fresh;
 }
 function save() {
   try { localStorage.setItem(STORE_KEY, JSON.stringify(S)); }
@@ -1283,6 +1290,64 @@ function backupHint() {
     <div class="btns"><button class="primary sm" data-action="export">Jetzt sichern</button><button class="sm" data-action="backup-later">Später</button></div></div>`;
 }
 
+// ---------------------------------------------------------------- „Heute“ anpassen: Reihenfolge, An/Aus/Auto, Zeilen der Tageskarte
+// [id, Name, Modul-Schalter (für „Aus“), hat Auto-Modus]
+const DASH_BLOCKS = [['quote', '💬 Spruch des Tages', 'quote', false], ['day', '🎯 Tageskarte (Ring & Makros)', null, false],
+  ['suggest', '🍽 Was soll ich essen?', 'suggest', false], ['supps', '💊 Supplemente', 'supps', false], ['habits', '✅ Gewohnheiten', 'habits', false],
+  ['training', '🏋 Training', 'trainingCard', true], ['morning', '🌅 Morgen-Check', 'morning', true], ['kw', '👶 Kinderwunsch', 'kw', true],
+  ['week', '📅 Woche vs. Woche', 'report', true]];
+const DASH_AUTO = { training: 'wenn du trainierst', morning: 'wenn du trainierst', kw: 'wenn der Kinderwunsch-Modus an ist', week: 'Sonntag & Montag' };
+const DASH_ROWS = [['steps', '👟 Schritte'], ['snack', '🍬 Naschen'], ['weight', '⚖️ Gewicht'], ['goal', '🏁 Ziel & Prognose'], ['details', '📊 Verbrauch & Bilanz immer aufgeklappt']];
+const DASH_PRESETS = [
+  ['cut', '🎯 Abnehmen', { order: ['quote', 'day', 'suggest', 'supps', 'habits', 'week', 'training', 'morning', 'kw'], vis: {}, rows: {} }],
+  ['train', '🏋 Training', { order: ['day', 'training', 'morning', 'supps', 'suggest', 'habits', 'week', 'quote', 'kw'], vis: { training: 'on', morning: 'on' }, rows: {} }],
+  ['health', '💚 Gesund bleiben', { order: ['day', 'habits', 'supps', 'suggest', 'week', 'quote', 'training', 'morning', 'kw'], vis: {}, rows: { goal: false } }],
+  ['minimal', '🧘 Minimal', { order: ['day', 'supps', 'habits', 'suggest', 'quote', 'training', 'morning', 'kw', 'week'], vis: { quote: 'off', suggest: 'off', habits: 'off', morning: 'off', week: 'off' }, rows: { snack: false } }],
+];
+function dashCfg() { S.settings.dash = S.settings.dash || {}; return S.settings.dash; }
+function dashOrder() {
+  const o = (S.settings.dash && S.settings.dash.order) || []; const all = DASH_BLOCKS.map((b) => b[0]);
+  return [...o.filter((id) => all.includes(id)), ...all.filter((id) => !o.includes(id))];
+}
+function dashVis(id) {
+  const b = DASH_BLOCKS.find((x) => x[0] === id); if (!b) return 'off';
+  if (b[2] && !mod(b[2])) return 'off';
+  return ((S.settings.dash || {}).vis || {})[id] || (b[3] ? 'auto' : 'on');
+}
+function dashShown(id, isToday) {
+  if (id === 'day') return true;
+  const v = dashVis(id); if (v === 'off') return false;
+  if (!isToday) return id === 'supps' || id === 'habits';            // frühere Tage: nur Abhaken nachtragen
+  if (v === 'on') return true;
+  if (id === 'training') return !!S.active || S.workouts.some((w) => w.date >= addDays(dayKey(), -21));
+  if (id === 'morning') return !!S.active || S.workouts.some((w) => w.date >= addDays(dayKey(), -14));
+  if (id === 'week') return [0, 1].includes(new Date().getDay());
+  return true;
+}
+function dashRow(id) { if (id === 'snack') return mod('snack'); const r = (S.settings.dash || {}).rows || {}; return id === 'details' ? !!r.details : r[id] !== false; }
+function setDashVis(id, v) {
+  const b = DASH_BLOCKS.find((x) => x[0] === id); const c = dashCfg(); c.vis = c.vis || {};
+  S.settings.mods = S.settings.mods || {};
+  if (b[2]) { if (v === 'off') S.settings.mods[b[2]] = true; else delete S.settings.mods[b[2]]; }
+  if (v === 'off' || v === (b[3] ? 'auto' : 'on')) delete c.vis[id]; else c.vis[id] = v;
+}
+function openDash() {
+  const order = dashOrder();
+  openSheet(`<h2>⚙️ „Heute“ anpassen</h2>
+    <p class="small muted">Was dir wichtig ist, nach oben. Ausgeblendetes wird nicht gelöscht.</p>
+    <div class="chips">${DASH_PRESETS.map(([id, l]) => `<button class="chip ${(S.settings.dash || {}).preset === id ? 'on' : ''}" data-action="dash-preset" data-id="${id}">${l}</button>`).join('')}</div>
+    <h3 style="margin-top:14px">Karten</h3>
+    <ul class="list dash-list">${order.map((id, i) => { const [, label, , auto] = DASH_BLOCKS.find((b) => b[0] === id); const v = dashVis(id);
+      const opts = id === 'day' ? [] : auto ? [['auto', 'Auto'], ['on', 'Immer'], ['off', 'Aus']] : [['on', 'An'], ['off', 'Aus']];
+      return `<li data-id="${id}"><div class="grow"><div class="title">${label}</div>${auto ? `<div class="sub">Auto: ${DASH_AUTO[id]}</div>` : id === 'day' ? '<div class="sub">immer da</div>' : ''}
+        ${opts.length ? `<div class="seg mini">${opts.map(([o, l]) => `<button class="${v === o ? 'on' : ''}" data-action="dash-vis" data-id="${id}" data-v="${o}">${l}</button>`).join('')}</div>` : ''}</div>
+        <div class="dash-move"><button class="ghost sm" data-action="dash-move" data-id="${id}" data-d="-1" ${i === 0 ? 'disabled' : ''} aria-label="nach oben">↑</button>
+        <button class="ghost sm" data-action="dash-move" data-id="${id}" data-d="1" ${i === order.length - 1 ? 'disabled' : ''} aria-label="nach unten">↓</button></div></li>`; }).join('')}</ul>
+    <h3 style="margin-top:14px">In der Tageskarte</h3>
+    <ul class="list">${DASH_ROWS.map(([id, l]) => `<li><label class="switch"><input type="checkbox" data-bind="dash-row" data-id="${id}" ${dashRow(id) ? 'checked' : ''}><span></span></label><div class="grow">${l}</div></li>`).join('')}</ul>
+    <button class="ghost block" style="margin-top:10px" data-action="dash-reset">Auf Standard zurücksetzen</button>`);
+}
+
 const MODULES = [['quote', '💬 Spruch des Tages'], ['checkin', '📊 Wochen-Check-in'], ['morning', '🌅 Morgen-Check'], ['kw', '👶 Kinderwunsch-Karte'],
   ['snack', '🍬 Naschen & Heißhunger'], ['suggest', '🍽 Was soll ich essen?'], ['supps', '💊 Supplemente'], ['habits', '✅ Gewohnheiten'],
   ['trainingCard', '🏋 Training auf „Heute“'], ['report', '📅 Wochenbericht'], ['micro', '🧬 Mikronährstoffe'], ['muscles', '🗺 Muskelkarte'],
@@ -1434,7 +1499,7 @@ function suppList(k) {
       <div class="grow"><div class="title">${esc(h.name)}</div>${h.dose ? `<div class="sub">${esc(h.dose)}</div>` : ''}</div>
       ${st >= 2 ? `<span class="small muted">🔥${st}</span>` : ''}
       ${suppEdit ? `<button class="ghost" data-action="supp-remove" data-id="${h.id}" aria-label="${esc(h.name)} entfernen">✕</button>` : ''}</li>`;
-  }).join('')}</ul>` : '<div class="empty small">Noch keine Supplemente – tippe auf „Bearbeiten“.</div>'}
+  }).join('')}</ul>` : '<div class="empty small">Noch keine Supplemente. <button class="ghost sm" data-action="supp-guide">🧭 Welche brauche ich?</button></div>'}
     ${suppEdit ? `<form data-form="supp-add" class="supp-add">
       <input name="name" list="supp-names" placeholder="Supplement" required autocomplete="off">
       <input name="dose" placeholder="Dosis, z. B. 5 g">
@@ -1448,47 +1513,75 @@ function suppList(k) {
 // Stufen: basis = für Fettabbau & Muskelerhalt sinnvoll, optional = nur in bestimmten Fällen, skip = (nicht mehr) nötig
 const KW_STACK = ['carnitin', 'q10', 'folat', 'selen'];
 function suppContext() {
-  const today = dayKey(); const T = S.profile ? targets() : null;
+  const today = dayKey(); const T = S.profile ? targets() : null; const p = S.profile || {};
+  const cfg = (S.settings && S.settings.supp) || {};
   const days = Array.from({ length: 14 }, (_, i) => addDays(today, -1 - i)).filter((k) => dayTotals(k).kcal >= 800);
   const pHit = T && days.length >= 5 ? days.filter((k) => dayTotals(k).p >= T.protein * 0.9).length / days.length : null;
   let fish = 0;
   for (let i = 1; i <= 28; i++) for (const e of dayEntries(addDays(today, -i))) if (/lachs|thunfisch|makrele|hering|forelle|sardine|saibling|sardelle|matjes|fisch/i.test(e.name || '')) { fish++; break; }
   const from = addDays(today, -21); const training = S.workouts.filter((w) => w.date >= from).length;
   const mo = new Date().getMonth(); const winter = mo >= 9 || mo <= 2;
-  return { kw: !!(S.profile && S.profile.kw), pHit, fish: fish / 4, training, winter };
+  const female = p.sex === 'f';
+  return { kw: !female && !!p.kw, pHit, fish: fish / 4, training, winter, female, age: p.age || 30,
+    goal: cfg.goal || 'cut', diet: cfg.diet || 'mixed', phase: female ? cfg.phase || 'none' : 'none' };
 }
+const SUPP_GOALS = [['cut', '🎯 Abnehmen'], ['build', '💪 Muskelaufbau'], ['health', '💚 Gesund bleiben']];
+const SUPP_DIETS = [['mixed', '🍖 Mischkost'], ['veg', '🥚 Vegetarisch'], ['vegan', '🌱 Vegan']];
+const SUPP_PHASES = [['none', '–'], ['kw', 'Kinderwunsch'], ['preg', 'Schwanger'], ['still', 'Stillzeit']];
+const pregLike = (c) => ['kw', 'preg', 'still'].includes(c.phase);
 const SUPP_GUIDE = [
-  { ids: ['d3k2', 'vitd'], icon: '☀️', name: 'Vitamin D3', dose: '1.000–2.000 IE täglich (Oktober–März)',
-    why: 'In Österreich bildet die Haut von Oktober bis März kaum Vitamin D. Wichtig für Knochen, Muskeln und Immunsystem.',
-    tier: (c) => (c.winter ? 'basis' : 'optional'),
-    note: (c, h) => [c.winter ? 'Jetzt Winter → sinnvoll.' : 'Im Sommer reicht oft die Sonne.',
+  { ids: ['d3k2', 'vitd'], icon: '☀️', name: 'Vitamin D3', dose: '800–2.000 IE täglich (Oktober–März)',
+    why: 'In Österreich bildet die Haut von Oktober bis März kaum Vitamin D. Wichtig für Knochen, Muskeln und Immunsystem – für fast alle sinnvoll.',
+    tier: (c) => (c.winter || c.age >= 65 || pregLike(c) ? 'basis' : 'optional'),
+    note: (c, h) => [c.age >= 65 ? 'Ab 65 ganzjährig empfohlen.' : c.winter ? 'Jetzt Winter → sinnvoll.' : 'Im Sommer reicht oft die Sonne.',
       h && /5\.000/.test(h.dose || '') ? '⚠️ 5.000 IE täglich ist hoch – auf Dauer nur nach Blutwert (25-OH-Vitamin-D) beim Hausarzt.' : ''].join(' ') },
-  { ids: ['shake'], icon: '🥤', name: 'Proteinshake (Whey)', dose: '1 Portion (~25–30 g Eiweiß), wenn das Ziel sonst nicht reicht',
-    why: 'Eiweiß ist der wichtigste Hebel, um im Defizit Muskeln zu halten. Ein Shake ist nur ein bequemes Lebensmittel.',
-    tier: (c) => (c.pHit != null && c.pHit < 0.6 ? 'basis' : 'optional'),
-    note: (c) => (c.pHit == null ? 'Noch zu wenig Daten.' : `Du erreichst dein Eiweißziel an ${Math.round(c.pHit * 100)} % der Tage${c.pHit < 0.6 ? ' → ein Shake würde helfen.' : ' → mit Essen klappt es, Shake nur bei Bedarf.'}`) },
+  { ids: ['folat'], icon: '🤰', name: 'Folsäure', dose: '400 µg täglich', kw: true,
+    why: 'Für Frauen mit Kinderwunsch und in der Schwangerschaft die wichtigste Ergänzung (schützt das Baby). Bei Männern nur für die Spermien-DNA.',
+    tier: (c) => (c.female && ['kw', 'preg'].includes(c.phase) ? 'basis' : c.kw ? 'optional' : 'skip'),
+    note: (c) => (c.female && ['kw', 'preg'].includes(c.phase) ? 'Idealerweise schon 4 Wochen vor der Schwangerschaft beginnen.' : !c.female ? 'Ist deine Partnerin schwanger oder ihr plant ein Baby: für sie wichtig, nicht für dich.' : '') },
+  { ids: ['iodine'], icon: '🧂', name: 'Jod', dose: '100–150 µg täglich',
+    why: 'Schilddrüse und Gehirnentwicklung des Babys. Sonst reicht Jodsalz, Fisch und Milch.',
+    tier: (c) => (pregLike(c) ? 'basis' : c.diet === 'vegan' ? 'optional' : 'skip'),
+    note: (c) => (pregLike(c) ? 'Bei Schilddrüsen-Erkrankung vorher mit der Ärztin abklären.' : c.diet === 'vegan' ? 'Vegan ohne Jodsalz und Algen fehlt oft Jod.' : '') },
+  { ids: ['b12'], icon: '🌱', name: 'Vitamin B12', dose: '25–100 µg täglich oder 1.000 µg 2× pro Woche',
+    why: 'Steckt fast nur in tierischen Lebensmitteln. Ein Mangel schadet Nerven und Blutbildung.',
+    tier: (c) => (c.diet === 'vegan' ? 'basis' : c.diet === 'veg' || c.age >= 60 ? 'optional' : 'skip'),
+    note: (c) => (c.diet === 'vegan' ? 'Vegan: unverzichtbar.' : c.diet === 'veg' ? 'Vegetarisch: bei wenig Eiern & Milchprodukten sinnvoll.' : c.age >= 60 ? 'Ab 60 nimmt der Körper B12 schlechter auf – Blutwert prüfen lassen.' : '') },
+  { ids: ['shake'], icon: '🥤', name: 'Proteinshake', dose: '1 Portion (~25–30 g Eiweiß), wenn das Ziel sonst nicht reicht',
+    why: 'Eiweiß hält beim Abnehmen die Muskeln und baut sie im Training auf. Ein Shake ist nur ein bequemes Lebensmittel.',
+    tier: (c) => (c.goal === 'health' ? 'optional' : c.pHit != null && c.pHit < 0.6 ? 'basis' : 'optional'),
+    note: (c) => [c.pHit == null ? 'Noch zu wenig Daten.' : `Du erreichst dein Eiweißziel an ${Math.round(c.pHit * 100)} % der Tage${c.pHit < 0.6 && c.goal !== 'health' ? ' → ein Shake würde helfen.' : ' → mit Essen klappt es, Shake nur bei Bedarf.'}`,
+      c.diet === 'vegan' ? 'Vegan: Erbsen-/Reisprotein.' : ''].join(' ') },
   { ids: ['creatine'], icon: '💪', name: 'Kreatin', dose: '3–5 g täglich, Zeitpunkt egal',
-    why: 'Am besten untersuchtes Sport-Supplement: mehr Kraft, hilft Muskeln im Defizit zu halten. Lagert etwas Wasser ein (+1 kg auf der Waage).',
-    tier: (c) => (c.training >= 3 ? 'basis' : 'optional'),
-    note: (c) => (c.training >= 3 ? 'Du trainierst regelmäßig → lohnt sich.' : 'Bringt vor allem mit Krafttraining etwas – sobald du ins Studio gehst.') },
-  { ids: ['omega3'], icon: '🐟', name: 'Omega-3 (EPA/DHA)', dose: '~1 g EPA+DHA täglich',
-    why: 'Herz und Entzündungswerte. Nur nötig, wenn du selten fetten Fisch isst.',
-    tier: (c) => (c.fish < 1 ? 'optional' : 'skip'),
-    note: (c) => `Fisch: ~${fmt(c.fish, 1)}× pro Woche${c.fish < 1 ? ' → Kapsel kann Sinn machen (oder 1–2× Lachs/Makrele pro Woche).' : ' → reicht, keine Kapsel nötig.'}` },
+    why: 'Am besten untersuchtes Sport-Supplement: mehr Kraft und Muskeln, hilft sie beim Abnehmen zu halten. Lagert etwas Wasser ein (+1 kg auf der Waage).',
+    tier: (c) => (pregLike(c) ? 'skip' : c.goal === 'build' || c.training >= 3 ? 'basis' : 'optional'),
+    note: (c) => (pregLike(c) ? 'In Schwangerschaft & Stillzeit zu wenig untersucht – weglassen.' : c.goal === 'build' ? 'Für Muskelaufbau die erste Wahl.' : c.training >= 3 ? 'Du trainierst regelmäßig → lohnt sich.'
+      : `Bringt vor allem mit Krafttraining etwas${c.diet !== 'mixed' ? ' – vegetarisch/vegan ist der Effekt oft größer' : ''}${c.age >= 50 ? '; ab 50 hilft es zusätzlich gegen Muskelabbau' : ''}.`) },
+  { ids: ['omega3'], icon: '🐟', name: 'Omega-3 (EPA/DHA)', dose: '~250–500 mg EPA+DHA täglich (Schwangerschaft: mind. 200 mg DHA)',
+    why: 'Herz, Gehirn und Augen. Nur nötig, wenn du selten fetten Fisch isst.',
+    tier: (c) => (pregLike(c) && c.fish < 1 ? 'basis' : c.fish < 1 || c.diet === 'vegan' ? 'optional' : 'skip'),
+    note: (c) => `${c.diet === 'vegan' ? 'Vegan: Algenöl-Kapseln. ' : ''}Fisch: ~${fmt(c.fish, 1)}× pro Woche${c.fish < 1 ? ' → Kapsel kann Sinn machen (oder 1–2× Lachs/Makrele pro Woche).' : ' → reicht.'}` },
+  { ids: ['iron'], icon: '🩸', name: 'Eisen', dose: 'nur nach Blutwert (Ferritin)',
+    why: 'Frauen mit starker Regel, Schwangere und Veganer haben öfter zu wenig. Zu viel Eisen schadet – nie auf Verdacht.',
+    tier: (c) => (c.female && (pregLike(c) || c.diet !== 'mixed') ? 'optional' : c.female ? 'optional' : 'skip'),
+    note: (c) => (c.female ? 'Bei Müdigkeit Ferritin beim Hausarzt messen lassen.' : 'Männer: nur bei nachgewiesenem Mangel.') },
+  { ids: ['calcium'], icon: '🦴', name: 'Kalzium', dose: '500 mg, nur wenn es mit Essen nicht reicht',
+    why: 'Knochen. Mit Milch, Käse, Joghurt oder angereicherten Pflanzendrinks meist ausreichend.',
+    tier: (c) => (c.diet === 'vegan' ? 'optional' : 'skip'), note: (c) => (c.diet === 'vegan' ? 'Vegan: Pflanzendrinks „mit Calcium“ und kalziumreiches Mineralwasser zuerst.' : '') },
   { ids: ['magnesium'], icon: '🌙', name: 'Magnesium', dose: '200–300 mg abends',
-    why: 'Nur bei Wadenkrämpfen oder wenig Vollkorn/Nüssen. Für den Schlaf ist die Wirkung schwach belegt.', tier: () => 'optional' },
+    why: 'Nur bei Wadenkrämpfen (auch in der Schwangerschaft häufig) oder wenig Vollkorn/Nüssen. Für den Schlaf schwach belegt.', tier: () => 'optional' },
   { ids: ['multi'], icon: '💊', name: 'Multivitamin', dose: '1 Tablette',
-    why: 'Absicherung bei langem, starkem Defizit oder einseitigem Essen – ersetzt kein Gemüse.', tier: () => 'optional' },
-  { ids: ['zinc'], icon: '🛡️', name: 'Zink', dose: '10 mg',
-    why: 'Nur wenn du wenig Fleisch, Käse und Vollkorn isst. Auf Dauer nicht über 25 mg.', tier: () => 'optional' },
+    why: 'Absicherung bei starkem Defizit, sehr einseitigem Essen oder im Alter – ersetzt kein Gemüse. In der Schwangerschaft ein eigenes Präparat statt normalem Multi.',
+    tier: () => 'optional' },
+  { ids: ['zinc'], icon: '🛡️', name: 'Zink', dose: '7–10 mg',
+    why: 'Nur wenn du wenig Fleisch, Käse und Vollkorn isst. Auf Dauer nicht über 25 mg.', tier: (c) => (c.diet === 'vegan' ? 'optional' : 'optional'),
+    note: (c) => (c.diet !== 'mixed' ? 'Vegetarisch/vegan: Hülsenfrüchte & Vollkorn einweichen – oder 7 mg ergänzen.' : '') },
   { ids: ['vitb'], icon: '💊', name: 'Vitamin-B-Komplex', dose: '',
-    why: 'Bei normaler Mischkost mit Fleisch, Milch und Eiern kein Bedarf. B12 nur bei veganer Ernährung.', tier: () => 'skip' },
+    why: 'Bei normaler Mischkost kein Bedarf. Wichtig ist nur B12 bei veganer Ernährung (siehe oben).', tier: () => 'skip' },
   { ids: ['carnitin'], icon: '💊', name: 'L-Carnitin', dose: '', kw: true,
     why: 'Für Spermien-Beweglichkeit genommen. Für Fettabbau wirkungslos – der Körper bildet genug selbst.', tier: (c) => (c.kw ? 'optional' : 'skip') },
   { ids: ['q10'], icon: '💊', name: 'Coenzym Q10', dose: '', kw: true,
-    why: 'Für Spermienqualität genommen. Sonst kein Nutzen für gesunde Männer.', tier: (c) => (c.kw ? 'optional' : 'skip') },
-  { ids: ['folat'], icon: '💊', name: 'Folsäure', dose: '', kw: true,
-    why: 'Beim Mann nur für die Spermien-DNA. Wichtig ist sie jetzt für deine Partnerin, nicht für dich.', tier: (c) => (c.kw ? 'optional' : 'skip') },
+    why: 'Für Spermienqualität genommen. Sonst kein belegter Nutzen für Gesunde.', tier: (c) => (c.kw ? 'optional' : 'skip') },
   { ids: ['selen'], icon: '💊', name: 'Selen', dose: '', kw: true,
     why: 'Für Spermien-Beweglichkeit genommen. 200 µg täglich auf Dauer nicht empfohlen (zusammen mit Essen nahe an der Obergrenze).', tier: (c) => (c.kw ? 'optional' : 'skip') },
 ];
@@ -1503,15 +1596,18 @@ function suppGuideHtml() {
   const kwOn = items.filter((x) => x.g.kw && x.on);
   const cut = items.filter((x) => x.on && x.tier === 'skip');
   return `<div id="supp-guide"><h2>💊 Was brauche ich wirklich?</h2>
-    <p class="muted small">Ausgerichtet auf Fettabbau mit Muskelerhalt – mit deinen Daten der letzten Wochen. Kein Ersatz für ärztlichen Rat.</p>
-    ${cut.length ? `<div class="card flat" style="margin:10px 0"><b>${!c.kw && kwOn.length ? '👶 Kinderwunsch vorbei' : '🧹 Aufräumen'}</b><p class="small">${cut.map((x) => esc(x.h.name)).join(', ')} brauchst du nicht (mehr).</p>
+    <p class="muted small">Passend zu deinem Ziel, deiner Ernährung und deinen Daten der letzten Wochen. Kein Ersatz für ärztlichen Rat.</p>
+    <div class="chips scroll">${SUPP_GOALS.map(([id, l]) => `<button class="chip ${c.goal === id ? 'on' : ''}" data-action="sg-set" data-k="goal" data-v="${id}">${l}</button>`).join('')}</div>
+    <div class="chips scroll">${SUPP_DIETS.map(([id, l]) => `<button class="chip ${c.diet === id ? 'on' : ''}" data-action="sg-set" data-k="diet" data-v="${id}">${l}</button>`).join('')}</div>
+    ${c.female ? `<div class="chips scroll"><span class="small muted" style="align-self:center">Phase:</span>${SUPP_PHASES.map(([id, l]) => `<button class="chip ${c.phase === id ? 'on' : ''}" data-action="sg-set" data-k="phase" data-v="${id}">${l}</button>`).join('')}</div>` : ''}
+    ${cut.length ? `<div class="card flat" style="margin:10px 0"><b>${!c.kw && kwOn.length && !c.female ? '👶 Kinderwunsch vorbei' : '🧹 Aufräumen'}</b><p class="small">${cut.map((x) => esc(x.h.name)).join(', ')} brauchst du nicht (mehr).</p>
       <button class="primary block" data-action="supp-cut">Nicht nötige entfernen (${cut.length})</button></div>` : ''}
     ${TIERS.map(([t, label]) => { const list = items.filter((x) => x.tier === t); return list.length ? `<h3 style="margin-top:14px">${label}</h3>
       <ul class="list supp-guide">${list.map(({ g, h, on }) => { const note = g.note ? g.note(c, on ? h : null) : '';
         return `<li><span class="hi">${g.icon}</span><div class="grow"><div class="title">${esc(on ? h.name : g.name)}${on ? ' <span class="tag-on">nehme ich</span>' : ''}</div>
         <div class="sub">${esc(g.why)}</div>${note.trim() ? `<div class="sub note">${esc(note.trim())}</div>` : ''}${g.dose ? `<div class="sub">Dosis: ${esc(g.dose)}</div>` : ''}</div>
         <button class="${on || t === 'skip' ? 'ghost' : 'primary'} sm" data-action="supp-toggle" data-id="${esc(h ? h.id : g.ids[0])}">${on ? 'Entfernen' : '+ Nehmen'}</button></li>`; }).join('')}</ul>` : ''; }).join('')}
-    <p class="muted small" style="margin-top:12px">Unnötig im Defizit: Fatburner, BCAA (bei genug Eiweiß), Kollagen, „Detox“.</p></div>`;
+    <p class="muted small" style="margin-top:12px">Für niemanden nötig: Fatburner, BCAA (bei genug Eiweiß), „Detox“, Testo-Booster.${pregLike(c) ? ' In Schwangerschaft & Stillzeit: keine hochdosierten Vitamin-A-Präparate, Kräuter nur nach Rücksprache.' : ''}</p></div>`;
 }
 function openSuppGuide() { openSheet(suppGuideHtml()); }
 function refreshSuppGuide() { const el = $('#supp-guide'); if (el) el.outerHTML = suppGuideHtml(); render(); }
@@ -1655,15 +1751,15 @@ const views = {
     const ex = dayExpenditure(k); const bal = d.kcal - ex.kcal;
     const fc = goalForecast();
     return `<h1>${isToday ? greeting() : fmtDay(k)}</h1>
-      ${isToday ? `${mod('quote') ? `<div class="card quote slim">${esc(q.t)}${q.a ? ` <span class="by">— ${esc(q.a)}</span>` : ''}</div>` : ''}
+      ${isToday ? `
       ${pauseBanner()}
       ${dietBreakBanner()}
       ${backupHint()}
       ${mod('checkin') ? checkinCard() : ''}
-      ${mod('morning') && (S.active || S.workouts.some((w) => w.date >= addDays(dayKey(), -14))) ? morningCard() : ''}
-      ${mod('kw') ? kwCard() : ''}
       ${rateCard()}` : ''}
-      <div class="card">
+      ${dashOrder().filter((id) => dashShown(id, isToday)).map((id) => ({
+        quote: () => `<div class="card quote slim">${esc(q.t)}${q.a ? ` <span class="by">— ${esc(q.a)}</span>` : ''}</div>`,
+        day: () => `<div class="card">
         <div class="daynav"><button data-action="day" data-d="-1" aria-label="Vortag">‹</button><b>${fmtDay(k)}</b>
           <button data-action="day" data-d="1" ${k > dayKey() ? 'disabled' : ''} aria-label="Nächster Tag">›</button></div>
         ${k > dayKey() ? `<div class="hint" style="margin:0 0 10px">📝 <b>Plan für ${fmtDay(k).toLowerCase()}</b>: Was du jetzt einträgst, ist dein Plan. So siehst du vorab, wie viel Platz bleibt – auch fürs Nasch-Budget.</div>` : ''}
@@ -1677,20 +1773,20 @@ const views = {
           </div>
         </div>
         <ul class="kv">
-          <li><span>👟 Schritte</span>
+          ${dashRow('steps') ? `<li><span>👟 Schritte</span>
             <span class="row" style="gap:6px">${ex.steps ? `<b class="num">${fmt(ex.steps)}</b>` : '<span class="muted small">noch keine</span>'}
-            <button class="sm steps-btn" data-action="steps-paste">📋 ${ex.steps ? 'Aktualisieren' : 'Einsetzen'}</button></span></li>
+            <button class="sm steps-btn" data-action="steps-paste">📋 ${ex.steps ? 'Aktualisieren' : 'Einsetzen'}</button></span></li>` : ''}
           ${mod('snack') && (snackBudget() > 0 || isToday) ? `<li class="treat-row"><span>🍬 Naschen</span><span class="row" style="gap:6px">
             ${snackBudget() > 0 ? `<b class="num ${treatKcal(k) > snackBudget() ? 'bad' : treatKcal(k) ? '' : 'good'}">${fmt(treatKcal(k))} / ${fmt(snackBudget())} kcal</b>` : `<b class="num">${fmt(treatKcal(k))} kcal</b>`}
             ${isToday ? '<button class="sm sos-btn" data-action="sos">🆘 Heißhunger</button>' : ''}</span></li>
           ${mod('snack') && snackBudget() > 0 ? `<li class="goalbar"><div class="track"><div class="fill" style="width:${Math.min(100, (treatKcal(k) / snackBudget()) * 100)}%;background:${treatKcal(k) > snackBudget() ? 'var(--bad)' : 'var(--carbs)'}"></div></div></li>` : ''}` : ''}
-          <li><span>Gewicht morgens${wc && isToday ? ` <span class="small ${rateClass(wc.perWeek)}">${wc.perWeek > 0 ? '+' : ''}${fmt(wc.perWeek, 2)} kg/Wo.</span>` : ''}</span>
+          ${dashRow('weight') ? `<li><span>Gewicht morgens${wc && isToday ? ` <span class="small ${rateClass(wc.perWeek)}">${wc.perWeek > 0 ? '+' : ''}${fmt(wc.perWeek, 2)} kg/Wo.</span>` : ''}</span>
             ${dayWeight ? `<b class="num">${fmt(dayWeight.kg, 1)} kg</b>`
-              : `<form data-form="weight" class="inline-weight"><input type="hidden" name="date" value="${k}"><input name="kg" inputmode="decimal" placeholder="kg" required aria-label="Gewicht"><button class="primary sm">OK</button></form>`}</li>
-          ${fc ? `<li><span>Ziel ${fmt(fc.goal || S.profile.goalWeight, 0)} kg</span><b class="num">${fc.done ? '🎉 erreicht!' : `≈ ${fc.date.toLocaleDateString('de-AT', { month: 'long', year: 'numeric' })} <span class="muted small">noch ${fmt(fc.left, 1)} kg</span>`}</b></li>
+              : `<form data-form="weight" class="inline-weight"><input type="hidden" name="date" value="${k}"><input name="kg" inputmode="decimal" placeholder="kg" required aria-label="Gewicht"><button class="primary sm">OK</button></form>`}</li>` : ''}
+          ${fc && dashRow('goal') ? `<li><span>Ziel ${fmt(fc.goal || S.profile.goalWeight, 0)} kg</span><b class="num">${fc.done ? '🎉 erreicht!' : `≈ ${fc.date.toLocaleDateString('de-AT', { month: 'long', year: 'numeric' })} <span class="muted small">noch ${fmt(fc.left, 1)} kg</span>`}</b></li>
             <li class="goalbar"><div class="track"><div class="fill" style="width:${Math.round(fc.pct * 100)}%;background:var(--good)"></div></div></li>` : ''}
         </ul>
-        <details class="day-more"><summary>Verbrauch, Bilanz & Etappen</summary>
+        <details class="day-more" ${dashRow('details') ? 'open' : ''}><summary>Verbrauch, Bilanz & Etappen</summary>
           <ul class="kv">
             <li><span>Verbrauch${ex.steps ? ` <span class="muted small">inkl. ${fmt(ex.steps)} Schritte</span>` : ''}</span><b class="num">${fmt(ex.kcal)} kcal*</b></li>
             <li><span>${isToday ? 'Bilanz bisher' : 'Bilanz'}</span><b class="num ${bal < 0 ? 'good' : 'bad'}">${bal > 0 ? '+' : ''}${fmt(bal)} kcal</b></li>
@@ -1701,33 +1797,37 @@ const views = {
         </details>
         ${isToday ? proteinHint(d, T) : ''}
         <div class="btns" style="margin-top:12px"><button class="primary" data-action="add-food" data-meal="${isToday ? mealNow() : 'snack'}">+ Essen eintragen</button></div>
-      </div>
-      ${isToday && mod('suggest') ? `<div class="card">
+      </div>`,
+        suggest: () => `<div class="card">
         <h2>🍽 Was soll ich essen?</h2>
         <div class="chips scroll">${[['home', '🍳 Mahlzeit'], ['single', '🥄 Einzeln'], ...Object.entries(PLACE_TIPS).filter(([, v]) => v).map(([id, v]) => [id, v.label])].map(([id, l]) => `<button class="chip ${suggestPlace === id ? 'on' : ''}" data-action="suggest" data-place="${id}">${l}</button>`).join('')}</div>
         <div id="suggest">${suggestHtml(suggestPlace)}</div>
-      </div>` : ''}
-      ${mod('supps') ? `<div class="card">
+      </div>`,
+        supps: () => `<div class="card">
         <div class="row between"><h2>💊 Supplemente</h2>
           <div class="row"><span class="muted small">${activeSupps().filter((h) => habitDone(h, k)).length} / ${activeSupps().length}</span>
           <button class="ghost sm" data-action="supp-edit">${suppEdit ? 'Fertig' : 'Bearbeiten'}</button></div></div>
         ${suppList(k)}
-      </div>` : ''}
-      ${mod('habits') ? `<div class="card">
+      </div>`,
+        habits: () => `<div class="card">
         <div class="row between"><h2>Gewohnheiten</h2>
           <div class="row"><span class="muted small">${activeNonSupps().filter((h) => habitDone(h, k)).length} / ${activeNonSupps().length}</span>
           <button class="ghost sm" data-action="habits-manage">Bearbeiten</button></div></div>
         ${habitTiles(k)}
-      </div>` : ''}
-      ${isToday && mod('trainingCard') && (S.active || S.workouts.some((w) => w.date >= addDays(dayKey(), -21))) ? `<div class="card">
+      </div>`,
+        training: () => `<div class="card">
         <div class="row between"><h2>Training</h2><span class="muted small">${workoutsThisWeek()} / ${S.profile.trainDays || 3} diese Woche</span></div>
         ${S.active ? `<p>Training läuft: <b>${esc(S.active.name)}</b></p><button class="primary block" data-nav="training">Weitermachen</button>`
           : trainedToday ? '<p class="good">✓ Heute schon trainiert – stark!</p>'
           : np ? `<p class="muted small">Als Nächstes dran:</p><p><b>${esc(np.name)}</b></p>
                  <button class="primary block" data-action="start-workout" data-id="${np.id}">Training starten</button>` : ''}
-      </div>` : ''}
-      ${isToday && mod('report') && [0, 1].includes(new Date().getDay()) ? weekMiniCard() : ''}
-      ${isToday && streak > 1 ? `<p class="muted small" style="text-align:center">🔥 ${streak} Tage in Folge Essen eingetragen</p>` : ''}`;
+      </div>`,
+        morning: () => morningCard(),
+        kw: () => kwCard(),
+        week: () => weekMiniCard(),
+      })[id]()).join('')}
+      ${isToday && streak > 1 ? `<p class="muted small" style="text-align:center">🔥 ${streak} Tage in Folge Essen eingetragen</p>` : ''}
+      ${isToday ? '<button class="ghost sm block" data-action="dash-open" style="margin-top:4px">⚙️ „Heute“ anpassen</button>' : ''}`;
   },
 
   food() {
@@ -1875,6 +1975,7 @@ const views = {
       <div class="card">
         <h2>🧩 Module</h2>
         <p class="small muted">Blende aus, was du nicht brauchst – es wird nichts gelöscht.</p>
+        <button class="block" style="margin:8px 0" data-action="dash-open">⚙️ „Heute“ anpassen (Reihenfolge & Vorlagen)</button>
         <ul class="list">${MODULES.map(([id, l]) => `<li><label class="switch"><input type="checkbox" data-bind="mod" data-id="${id}" ${mod(id) ? 'checked' : ''}><span></span></label><div class="grow">${l}</div></li>`).join('')}</ul>
       </div>
       <div class="card">
@@ -3026,6 +3127,22 @@ const actions = {
   },
   'habits-manage': () => openHabitManager(),
   'supp-guide': () => openSuppGuide(),
+  'dash-open': () => openDash(),
+  'dash-vis': (el) => { setDashVis(el.dataset.id, el.dataset.v); delete dashCfg().preset; save(); render(); openDash(); },
+  'dash-move': (el) => {
+    const o = dashOrder(); const i = o.indexOf(el.dataset.id); const j = i + Number(el.dataset.d); if (j < 0 || j >= o.length) return;
+    [o[i], o[j]] = [o[j], o[i]]; dashCfg().order = o; delete dashCfg().preset; save(); render(); openDash();
+  },
+  'dash-preset': (el) => {
+    const [, label, p] = DASH_PRESETS.find((x) => x[0] === el.dataset.id);
+    S.settings.mods = S.settings.mods || {};
+    for (const [id] of DASH_BLOCKS) if (id !== 'day') setDashVis(id, p.vis[id] || (DASH_BLOCKS.find((b) => b[0] === id)[3] ? 'auto' : 'on'));
+    const c = dashCfg(); c.order = [...p.order]; c.rows = Object.fromEntries(Object.entries(p.rows).filter(([k]) => k !== 'snack'));
+    if (p.rows.snack === false) S.settings.mods.snack = true; else delete S.settings.mods.snack;
+    c.preset = el.dataset.id; save(); render(); openDash(); toast(`Vorlage „${label.replace(/^\S+ /, '')}“ übernommen`);
+  },
+  'dash-reset': () => { delete S.settings.dash; for (const [, , m] of DASH_BLOCKS) if (m) delete (S.settings.mods || {})[m]; if (S.settings.mods) delete S.settings.mods.snack; save(); render(); openDash(); },
+  'sg-set': (el) => { S.settings.supp = { ...(S.settings.supp || {}), [el.dataset.k]: el.dataset.v }; save(); refreshSuppGuide(); },
   'supp-edit': () => { suppEdit = !suppEdit; render(); },
   'report-open': () => openSheet(reportCard().replace('<div class="card">', '<div>')),
   'supp-toggle': (el) => {
@@ -3268,6 +3385,12 @@ document.addEventListener('input', (e) => {
 });
 document.addEventListener('change', (e) => {
   const t = e.target;
+  if (t.dataset.bind === 'dash-row') {
+    const id = t.dataset.id; S.settings.mods = S.settings.mods || {};
+    if (id === 'snack') { if (t.checked) delete S.settings.mods.snack; else S.settings.mods.snack = true; }
+    else { const c = dashCfg(); c.rows = c.rows || {}; if (id === 'details') c.rows.details = t.checked; else if (t.checked) delete c.rows[id]; else c.rows[id] = false; }
+    delete dashCfg().preset; save(); render();
+  }
   if (t.dataset.bind === 'mod') { S.settings.mods = S.settings.mods || {}; if (t.checked) delete S.settings.mods[t.dataset.id]; else S.settings.mods[t.dataset.id] = true; save(); }
   if (t.dataset.bind === 'snack-budget') { S.settings.snackBudget = Number(t.value); const h = S.habits.find((x) => x.id === 'nosweets'); if (h && Number(t.value) > 0) { h.name = 'Im Nasch-Budget'; h.active = true; } else if (h) h.name = 'Kein Naschen'; save(); toast('Gespeichert'); }
   if (t.dataset.bind === 'ask-trigger') { S.settings.askTrigger = t.checked; save(); }

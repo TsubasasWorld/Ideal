@@ -286,6 +286,59 @@ test('Schlankes Dashboard + Sonntags-Karte „diese Woche vs. letzte“', async 
   noErrors(p);
 });
 
+test('Supplement-Check für alle: Ziel, Ernährung und Lebensphase ändern die Empfehlung', async () => {
+  const st = baseState(); st.profile = { ...st.profile, sex: 'f', age: 31 };
+  const p = await openApp(srv.url, st);
+  const tierOf = (name) => evalS(p, (n) => { const c = suppContext(); const g = SUPP_GUIDE.find((x) => x.name === n); return g.tier(c); }, name);
+  await evalS(p, () => openSuppGuide());
+  assert.equal(await tierOf('Vitamin B12'), 'skip');
+  await p.click('[data-action=sg-set][data-k=diet][data-v=vegan]');
+  assert.equal(await tierOf('Vitamin B12'), 'basis');
+  assert.match(await p.textContent('#supp-guide'), /Algenöl/);
+  await p.click('[data-action=sg-set][data-k=phase][data-v=preg]');
+  assert.equal(await tierOf('Folsäure'), 'basis');
+  assert.equal(await tierOf('Jod'), 'basis');
+  assert.equal(await tierOf('Kreatin'), 'skip');
+  await p.click('[data-action=sg-set][data-k=phase][data-v=none]');
+  await p.click('[data-action=sg-set][data-k=goal][data-v=build]');
+  assert.equal(await tierOf('Kreatin'), 'basis');
+  assert.equal(await tierOf('Folsäure'), 'skip');
+  // neue Supplemente lassen sich direkt aufnehmen
+  await p.click('#supp-guide [data-action=supp-toggle][data-id=b12]');
+  assert.ok(await evalS(p, () => S.habits.find((h) => h.id === 'b12').active));
+  noErrors(p);
+});
+
+test('„Heute“ anpassen: Vorlagen, Reihenfolge, An/Aus/Auto und Zeilen der Tageskarte', async () => {
+  const p = await openApp(srv.url, baseState());
+  const cards = () => p.$$eval('#main > .card h2, #main > .card .daynav', (e) => e.map((x) => x.textContent.trim().slice(0, 14)));
+  await p.click('[data-action=dash-open]');
+  await p.waitForSelector('.dash-list');
+  // Vorlage Minimal: kein „Was soll ich essen?“, keine Gewohnheiten
+  await p.click('[data-action=dash-preset][data-id=minimal]');
+  let c = await cards();
+  assert.ok(!c.some((x) => /Was soll/.test(x)) && !c.some((x) => /Gewohnheit/.test(x)), 'Minimal: ' + c);
+  assert.equal(await p.$('.treat-row'), null);                              // Naschen-Zeile aus
+  // Training immer zeigen, obwohl noch nie trainiert
+  await p.click('.dash-list [data-action=dash-vis][data-id=training][data-v=on]');
+  c = await cards();
+  assert.ok(c.some((x) => /^Training/.test(x)), 'Training sichtbar: ' + c);
+  // Supplemente ganz nach oben
+  for (let i = 0; i < 3; i++) { const b = await p.$('.dash-list li[data-id=supps] [data-d="-1"]:not([disabled])'); if (b) await b.click(); }
+  assert.equal(await evalS(p, () => dashOrder()[0]), 'supps');
+  c = await cards(); assert.match(c[0], /Supplemente/);
+  // Ziel-Zeile ausblenden, Details offen
+  await p.click('#sheet label.switch:has(input[data-bind=dash-row][data-id=goal])');
+  await p.click('#sheet label.switch:has(input[data-bind=dash-row][data-id=details])');
+  assert.doesNotMatch(await p.textContent('#main .card .kv'), /Ziel 80/);
+  assert.equal(await p.$eval('details.day-more', (d) => d.open), true);
+  // zurücksetzen
+  await p.click('[data-action=dash-reset]');
+  assert.equal(await evalS(p, () => dashOrder()[0]), 'quote');
+  assert.ok(await p.$('.treat-row'));
+  noErrors(p);
+});
+
 // ---------------------------------------------------------------- Naschen
 test('Nasch-Budget: Süßes wird erkannt und gezählt, Heißhunger-Knopf läuft', async () => {
   const p = await openApp(srv.url, baseState());
