@@ -121,6 +121,7 @@ window.BASIC_FOODS = [
   ['Spinat', 23, 2.9, 1, 0.4, null, null, 450],
   ['Karotten', 36, 0.9, 7, 0.2, 80, '1 Stück', 1000],
   ['Zwiebel', 33, 1.2, 6, 0.1, 80, '1 Stück', 300],
+  ['Frühlingszwiebel', 32, 1.8, 4.7, 0.2, 15, '1 Stange', 100],
   ['Zucchini', 20, 1.6, 2.2, 0.4, null, null, 750],
   ['Champignons', 22, 3, 1, 0.3, null, null, 500],
   ['Kaisergemüse (TK)', 30, 2.3, 3.5, 0.3, 150, '1 Portion', 750],
