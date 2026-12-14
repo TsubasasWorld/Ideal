@@ -519,6 +519,7 @@ function mealRecHtml(kLeft, pLeft) {
       <div class="row between"><b>${m.tpl.own ? '⭐ ' : ''}${rateBadge(tplKey(m.tpl))}${esc(m.tpl.name)}</b>${m.tpl.own ? '' : `<span class="muted small">⏱ ${m.tpl.min} Min</span>`}</div>
       <div class="small muted" style="margin:2px 0 6px">${fmt(m.kcal)} kcal · <b class="good">${fmt(m.p)} g Eiweiß</b>${m.fits ? '' : ' · <span class="warn">etwas über deinem Rest</span>'}</div>
       <ul class="mr-items">${m.rows.map((r) => `<li><span>${esc(r.food.name.replace(/ \((roh oder gekocht|roh|gekocht)\)/, ''))}</span><span class="num muted">${amountText(r.food, r.grams)}</span></li>`).join('')}</ul>
+      ${m.tpl.steps && m.tpl.steps.length ? `<ol class="small muted" style="margin:4px 0 0;padding-left:20px">${m.tpl.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}
       ${m.tpl.tip ? `<p class="small muted" style="margin:4px 0 0">${m.tpl.own ? '🔁' : '💡'} ${esc(m.tpl.tip)}</p>` : ''}
       <div class="btns" style="margin-top:8px"><button class="sm primary" data-action="mr-add" data-i="${i}">Eintragen</button>
         <button class="sm" data-action="mr-plan" data-i="${i}">📝 Für morgen</button></div>
@@ -3618,6 +3619,7 @@ document.addEventListener('input', (e) => {
       window._onl = setTimeout(() => { if ($('#food-q')?.value === q) forms['food-search'](null, null); }, 900);
     }
   }
+  if (t.dataset.bind === 'plan-q') { const q = t.value.trim().toLowerCase(); document.querySelectorAll('#plan-dis [data-q]').forEach((b) => { b.hidden = !!q && !b.dataset.q.includes(q); }); }
   if (t.dataset.bind === 'amount') updateAmountPreview();
   if (t.dataset.bind === 'tp-g') {
     const r = textPlan[Number(t.dataset.i)]; if (r) r.grams = num(t.value);
@@ -3725,6 +3727,7 @@ function openPrep() {
   }).join('');
   openSheet(`<h2>📦 Meal-Prep-Woche</h2>
     <p class="small muted">Pro Mahlzeit <b>ein</b> Gericht für alle Tage – einmal kochen, fertig. Mengen passen zu deinem Ziel.</p>
+    <button class="block sm" data-action="plan-open" style="margin-bottom:8px">🪄 Plan automatisch erstellen</button>
     <div class="chips"><button class="chip ${d.start === 'tomorrow' ? 'on' : ''}" data-action="prep-start" data-v="tomorrow">ab morgen</button>
       <button class="chip ${d.start === 'mon' ? 'on' : ''}" data-action="prep-start" data-v="mon">ab Montag</button>
       <span style="width:8px"></span>
@@ -3746,6 +3749,7 @@ function prepGuide(prep) {
     const items = m.rows.map((r) => `<li><span>${esc(r.food.name.replace(/ \((roh oder gekocht|roh|gekocht)\)/, ''))}</span><span class="num muted">${shopAmount(r.food, r.grams * n)}</span></li>`).join('');
     return `<div class="prep-guide"><b>${SLOT_LABEL[slot]}: ${esc(m.tpl.name)}</b> <span class="muted small">× ${n} Portionen</span>
       <ul class="mr-items">${items}</ul>
+      ${m.tpl.steps && m.tpl.steps.length ? `<ol class="small" style="margin:6px 0 0;padding-left:20px">${m.tpl.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}
       <p class="small muted" style="margin:4px 0 0">${warm
         ? `🍳 Alles auf einmal kochen, in ${n} Boxen teilen. Im Kühlschrank hält's 3–4 Tage${prep.days.length > 4 ? ` – Boxen ab Tag 4 gleich einfrieren und am Vorabend in den Kühlschrank` : ''}.`
         : (() => { const prepTodo = [m.rows.some((r) => VEG_RE.test(r.food.name)) && 'Gemüse für 2–3 Tage schneiden (in einer Box mit Küchenrolle)', m.rows.some((r) => /^Ei \(/.test(r.food.name)) && 'Eier für mehrere Tage auf einmal kochen'].filter(Boolean);
@@ -3794,7 +3798,7 @@ function openShop() {
   openSheet(`<h2>🛒 Einkaufsliste</h2>
     ${sh.from ? `<p class="small muted">Für ${fmtDay(sh.from)}${sh.to !== sh.from ? ` – ${fmtDay(sh.to)}` : ''} · ${open} offen</p>` : ''}
     ${groups.length ? groups.map(([, label, xs]) => `<h3 style="margin:14px 0 4px">${label}</h3><ul class="list shop">${xs.map((x) => `<li class="tap ${x.done ? 'done' : ''}" data-action="shop-toggle" data-id="${x.id}">
-        <span class="check">${x.done ? '✓' : ''}</span><div class="grow"><div class="title">${esc(x.name)}</div></div><span class="num muted">${esc(x.amount || '')}</span></li>`).join('')}</ul>`).join('')
+        <span class="check">${x.done ? '✓' : ''}</span><div class="grow"><div class="title">${esc(x.name)}</div>${x.sub ? `<div class="sub">${esc(x.sub)}</div>` : ''}</div><span class="num muted">${esc(x.amount || '')}</span></li>`).join('')}</ul>`).join('')
       : '<div class="empty small">Noch leer. Plane eine Meal-Prep-Woche oder trag etwas für morgen ein – dann entsteht die Liste automatisch.</div>'}
     ${sh.items.some((x) => /Port\.$/.test(x.amount || '')) && portionHint() ? `<div class="hint" style="margin-top:10px">„Port.“ = Yazio-Portion. ${portionHint()}</div>` : ''}
     <form data-form="shop-add" class="row" style="margin-top:12px;gap:8px"><input name="name" placeholder="Eigener Eintrag (z. B. Küchenrolle)" style="flex:1"><button class="sm">+</button></form>
@@ -3807,6 +3811,7 @@ function prepCard() {
   const prep = S.prep && S.prep.days && S.prep.days[S.prep.days.length - 1] >= dayKey() ? S.prep : null;
   return `<div class="card"><div class="row between"><h2 style="margin:0">📦 Meal-Prep</h2>${prep ? `<span class="muted small">bis ${fmtDay(prep.days[prep.days.length - 1])}</span>` : ''}</div>
     <div class="btns" style="margin-top:10px"><button class="sm primary" data-action="prep-open">${prep ? 'Neue Woche planen' : 'Woche planen'}</button>
+      <button class="sm" data-action="plan-open">🪄 Auto-Plan</button>
       <button class="sm" data-action="shop-open">🛒 Einkaufsliste${open ? ` (${open})` : ''}</button>${prep ? '<button class="sm" data-action="prep-guide">🍳 Kochanleitung</button>' : ''}</div></div>`;
 }
 Object.assign(actions, {
@@ -3837,7 +3842,10 @@ Object.assign(actions, {
   'shop-open': () => openShop(),
   'shop-toggle': (el) => { const x = S.shop.items.find((i) => i.id === el.dataset.id); if (x) { x.done = !x.done; save(); openShop(); } },
   'shop-clear': () => { S.shop.items = S.shop.items.filter((x) => !x.done); save(); openShop(); },
-  'shop-refresh': () => { buildShop(addDays(dayKey(), 1), lastPlannedDay()); save(); openShop(); toast('Liste aus deinem Plan erstellt'); },
+  'shop-refresh': () => {
+    if (S.shop && S.shop.plan && S.plan) { planToShop(); save(); openShop(); return toast('Liste aus dem Wochenplaner neu erstellt'); }
+    buildShop(addDays(dayKey(), 1), lastPlannedDay()); save(); openShop(); toast('Liste aus deinem Plan erstellt');
+  },
   'shop-share': async () => {
     const txt = 'Einkaufsliste\n' + S.shop.items.filter((x) => !x.done).map((x) => `- ${x.name}${x.amount ? ` (${x.amount})` : ''}`).join('\n');
     if (navigator.share) { try { await navigator.share({ text: txt }); return; } catch (e) { if (e.name === 'AbortError') return; } }
@@ -3848,6 +3856,276 @@ Object.assign(forms, {
   'shop-add'(fd) {
     const name = String(fd.get('name') || '').trim(); if (!name) return;
     S.shop = S.shop || { items: [] }; S.shop.items.push({ id: uid(), name, amount: '', cat: shopCat(name), done: false, manual: true }); save(); openShop();
+  },
+});
+
+// ---------------------------------------------------------------- Automatischer Wochenplaner
+// Wählt passende Meal-Prep-Gerichte (Vorlieben, Bewertungen, Schwangerschaft), rechnet auf ganze Packungen und erzeugt
+// Wochentabelle, Kochanleitung und Einkaufsliste. Alles offline und deterministisch (Zufallssamen → „Neu mischen“).
+const PLAN_DEF = { dislike: null, tk: true, preg: true, people: 2, cookDays: 1, dishes: 2, lunch: true, dinner: true, days: 6 };
+const PLAN_RAW_RE = /blattsalat|gurke|rucola|radieschen/i;                                  // rohes Salatgemüse
+const PLAN_PREG_RE = /räucher|rohschinken|thunfisch|leber|rohmilch|tatar|carpaccio|sushi|rohwurst/i;
+const PLAN_TK_RE = /^(Brokkoli|Karfiol|Erbsen|Karotten|Paprika|Zucchini|Kaisergemüse|Spinat|Fisolen|Zwiebel)/;
+const PLAN_LETTERS = 'ABCDEFGH';
+let planOpenPrefs = true; let planFoodMap = null;
+function planPrefs() {
+  const p = S.planPrefs = { ...PLAN_DEF, ...(S.planPrefs || {}) };
+  if (!Array.isArray(p.dislike)) p.dislike = ['Blattsalat', 'Gurke', 'Skyr natur'].filter((n) => BASIC_FOODS.some((f) => f[0] === n));
+  const cl = (v, a, b, d) => (Number.isFinite(Number(v)) ? Math.min(b, Math.max(a, Math.round(Number(v)))) : d);
+  p.people = cl(p.people, 1, 4, 2); p.cookDays = cl(p.cookDays, 1, 2, 1); p.dishes = cl(p.dishes, 2, 4, 2); p.days = cl(p.days, 1, 7, 6);
+  if (!p.lunch && !p.dinner) p.lunch = p.dinner = true;
+  return p;
+}
+function planSig(p) { return [p.people, p.cookDays, p.dishes, p.days, +p.lunch, +p.dinner, +p.tk, +p.preg, [...p.dislike].sort().join('|')].join(';'); }
+function planFood(name) {
+  if (!planFoodMap) { allFoods(); planFoodMap = new Map(allFoods.basics.map((f) => [f.name, f])); }
+  return planFoodMap.get(name) || null;
+}
+const planClean = (n) => n.replace(/ \((roh oder gekocht|roh|gekocht)\)/, '');
+function planIngredients() {
+  const set = new Set(planPrefs().dislike);
+  for (const t of window.MEAL_TEMPLATES || []) if (t.types.some((x) => x === 'lunch' || x === 'dinner') && (t.styles.includes('prep') || t.styles.includes('warm'))) t.items.forEach((i) => set.add(i[0]));
+  return [...set].sort((a, b) => planClean(a).localeCompare(planClean(b), 'de'));
+}
+function planEligible(t, P) {
+  if (!t.types.some((x) => (x === 'lunch' && P.lunch) || (x === 'dinner' && P.dinner))) return false;
+  if (!(t.styles.includes('prep') || t.styles.includes('warm'))) return false;
+  if (ratingOf(tplKey(t)) === -1) return false;
+  const names = t.items.map((i) => i[0]);
+  if (names.some((n) => P.dislike.includes(n))) return false;
+  if (!t.styles.includes('prep') && names.some((n) => /^Ei(klar| \()/.test(n))) return false;   // frische Pfannengerichte mit Ei taugen nicht für die Box
+  if (!t.styles.includes('prep') && names.some((n) => /garnelen|lachs|forelle|kabeljau|fisch/i.test(n))) return false;   // aufgewärmter Fisch schmeckt nicht
+  if (P.tk && names.some((n) => PLAN_RAW_RE.test(n) || (!t.styles.includes('warm') && /paradeiser/i.test(n)))) return false;
+  if (P.preg && (PLAN_PREG_RE.test(t.name) || names.some((n) => PLAN_PREG_RE.test(n)))) return false;
+  return true;
+}
+function planRng(seed) {
+  let a = (Math.imul(seed + 1, 2654435761) + 12345) >>> 0;
+  return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+function planWeight(t) {
+  let w = 1; const r = ratingOf(tplKey(t));
+  if (t.styles.includes('fav')) w += 1.5;
+  if (r === 2) w += 1.5; else if (r === 1) w += 0.8; else if (r === 0) w *= 0.5;
+  if (t.fixed) w += 1.5;
+  if (t.styles.includes('prep')) w += 0.5; else w *= 0.4;
+  if ((S.planHistory || []).includes(t.name)) w *= 0.15;   // letzte Woche schon gehabt
+  return w;
+}
+function planMain(rows) { return rows.reduce((b, r) => ((r.pp * r.food.n.p > (b ? b.pp * b.food.n.p : -1)) ? r : b), null); }
+// Mengen pro Portion → Gesamtmengen für `portions` Boxen; Hauptzutat wird auf ganze Packungen gerundet, der Rest skaliert mit.
+function planScale(t, portions, target) {
+  const rows = buildMeal(t, target).rows.map((r) => ({ food: r.food, name: r.food.name, pp: r.grams }));
+  const countable = (f) => !!f.portion && /^1 Ei$/.test(f.portionName || '');
+  const totalOf = (r, f) => (countable(r.food) ? Math.max(r.food.portion, Math.round(r.pp * f * portions / r.food.portion) * r.food.portion) : Math.max(5, Math.round(r.pp * f / 5) * 5) * portions);
+  let factor = 1; const main = planMain(rows);
+  if (!t.fixed && main && main.food.pack) {
+    const need = main.pp * portions; const packs = Math.max(1, Math.round(need / main.food.pack));
+    factor = packs * main.food.pack / need;
+    if (factor > 1.35 || factor < 0.75) factor = 1;
+    else main.exact = packs * main.food.pack;
+  }
+  rows.forEach((r) => { r.total = r.exact || totalOf(r, factor); });
+  return rows;
+}
+function planStats(d) {
+  let kcal = 0; let p = 0; let g = 0;
+  for (const r of d.rows) { const f = planFood(r.name); const k = r.total / d.portions; g += k; if (f) { kcal += f.n.kcal * k / 100; p += f.n.p * k / 100; } }
+  d.kcal = kcal; d.p = p; d.portionG = Math.round(g);
+}
+function makePlan(seed) {
+  const P = planPrefs(); const T = targets();
+  const slots = ['lunch', 'dinner'].filter((s) => P[s]); const mon = nextMonday(); const sunday = addDays(mon, -1);
+  const cooks = P.cookDays === 2 ? [0, 3] : [0];
+  const share = slots.reduce((a, s) => a + MEAL_SHARE[s], 0) / slots.length;
+  const target = Math.max(150, T.kcal * share);
+  const cands = (window.MEAL_TEMPLATES || []).filter((t) => planEligible(t, P));
+  if (!cands.length) return null;
+  const rng = planRng(seed); const used = new Set(); const dishes = [];
+  const mainOf = (t) => { const m = planMain(t.items.map(([n, g]) => ({ pp: g, food: planFood(n) })).filter((r) => r.food)); return m ? m.food.name : ''; };
+  cooks.forEach((cook, gi) => {
+    const cells = [];
+    for (let d = 1; d <= P.days; d++) if (cooks.filter((c) => c < d).length - 1 === gi) slots.forEach((s) => cells.push({ d, slot: s }));
+    if (!cells.length) return;
+    const nd = Math.min(P.dishes, cells.length); const picked = [];
+    for (let i = 0; i < nd; i++) {
+      let pool = cands.filter((t) => !used.has(t.name));
+      if (!pool.length) { used.clear(); pool = cands.filter((t) => !picked.includes(t)); }
+      if (!pool.length) pool = cands;
+      const ws = pool.map((t) => planWeight(t) * (picked.some((q) => mainOf(q) === mainOf(t)) ? 0.3 : 1));
+      let x = rng() * ws.reduce((a, b) => a + b, 0); let k = 0;
+      while (k < pool.length - 1 && x >= ws[k]) { x -= ws[k]; k++; }
+      picked.push(pool[k]); used.add(pool[k].name);
+    }
+    const sets = picked.map(() => []);
+    cells.forEach((c, idx) => sets[(idx + Math.floor(idx / nd)) % nd].push(c));
+    picked.forEach((t, i) => {
+      if (!sets[i].length) return;
+      const portions = sets[i].length * P.people;
+      const d = { id: PLAN_LETTERS[dishes.length], key: tplKey(t), name: t.name, tip: t.tip || '', steps: t.steps || null, fixed: !!t.fixed, cook, portions, cells: sets[i], rows: planScale(t, portions, target) };
+      planStats(d); d.kcalBase = d.kcal; dishes.push(d);
+    });
+  });
+  planFit(dishes);
+  const plan = { seed, mon, sunday, sig: planSig(P), people: P.people, slots, days: P.days, cooks, tk: P.tk, preg: P.preg, target: Math.round(target), dishes };
+  plan.shop = planShopItems(plan);
+  return plan;
+}
+// Einkauf über alle Gerichte: Rest > 25 % einer Packung → Mengen so anpassen, dass ganze Packungen aufgehen (max. 8 % kcal-Änderung je Portion)
+function planAgg(dishes) {
+  const agg = {};
+  for (const d of dishes) for (const r of d.rows) { const f = planFood(r.name); if (!f) continue; const a = agg[r.name] || (agg[r.name] = { name: r.name, food: f, total: 0, uses: [] }); a.total += r.total; a.uses.push({ d, r }); }
+  return Object.values(agg);
+}
+function planFit(dishes) {
+  for (const a of planAgg(dishes)) {
+    const pack = a.food.pack; if (!pack) continue;
+    const packs = Math.max(1, Math.ceil(a.total / pack - 1e-6)); const up = packs * pack; const down = (packs - 1) * pack;
+    if (up - a.total <= pack * 0.25 + 1e-6) continue;
+    const flex = a.uses.filter((u) => !u.d.fixed); const flexTot = flex.reduce((s, u) => s + u.r.total, 0);
+    if (!flex.length || flexTot <= 0) continue;
+    for (const goal of (down > 0 && a.total - down < up - a.total ? [down, up] : [up, down])) {
+      if (goal <= 0) continue;
+      const k = (flexTot + goal - a.total) / flexTot; if (k <= 0) continue;
+      const isEgg = !!a.food.portion && /^1 Ei$/.test(a.food.portionName || '');
+      const next = flex.map((u) => (isEgg ? Math.max(a.food.portion, Math.round(u.r.total * k / a.food.portion) * a.food.portion) : Math.max(5, Math.round(u.r.total * k / 5) * 5)));
+      next[next.indexOf(Math.max(...next))] += goal - a.total - (next.reduce((s, x) => s + x, 0) - flexTot);   // Rundungsdifferenz ausgleichen
+      const ok = flex.every((u, i) => {
+        const old = u.r.total; u.r.total = next[i]; planStats(u.d); const fine = Math.abs(u.d.kcal - u.d.kcalBase) <= u.d.kcalBase * 0.08; u.r.total = old; planStats(u.d); return fine && next[i] > 0;
+      });
+      if (ok) { flex.forEach((u, i) => { u.r.total = next[i]; }); flex.forEach((u) => planStats(u.d)); break; }
+    }
+  }
+}
+function planPackText(food, packs) {
+  const pack = food.pack; const egg = !!food.portion && /^1 Ei$/.test(food.portionName || '');
+  const one = egg ? `${Math.round(pack / food.portion)} Eier` : pack >= 1000 ? `${fmt(pack / 1000, pack % 1000 ? 2 : 0)} kg` : `${fmt(pack)} g`;
+  return `${packs} × ${one}`;
+}
+function planShopItems(plan) {
+  const items = [];
+  for (const a of planAgg(plan.dishes)) {
+    const pack = a.food.pack; let amount; let sub = '';
+    if (pack) {
+      const packs = Math.max(1, Math.ceil(a.total / pack - 1e-6)); const rest = Math.round(packs * pack - a.total);
+      amount = planPackText(a.food, packs);
+      if (rest > pack * 0.25 + 1e-6) sub = `Rest ca. ${fmt(rest)} g bleibt übrig`;
+    } else amount = shopAmount(a.food, a.total);
+    const base = planClean(a.name); const isTk = plan.tk && PLAN_TK_RE.test(base) && !/TK|Dose/.test(base); const name = isTk ? `${base} (TK)` : base;
+    if (isTk && !pack) amount = `${fmt(Math.ceil(a.total / 50) * 50)} g`;   // TK-Gemüse nach Gewicht, nicht „Stück“
+    items.push({ id: uid(), name, amount, sub, cat: shopCat(name), done: false, plan: true });
+  }
+  return items;
+}
+function planToShop() {
+  const plan = S.plan; if (!plan) return;
+  const old = (S.shop && S.shop.items) || []; const done = new Set(old.filter((x) => x.done && x.plan).map((x) => x.name));
+  const last = addDays(plan.sunday, plan.days);
+  S.shop = { from: plan.sunday, to: last, plan: true, items: [...plan.shop.map((x) => ({ ...x, id: uid(), done: done.has(x.name) })), ...old.filter((x) => x.manual && !x.done)] };
+}
+function planCellInfo(plan, c, dish) { const age = c.d - dish.cook; return { age, frozen: age >= 4 }; }
+function planStepsHtml(d) {
+  if (d.steps && d.steps.length) return `<ol class="small" style="margin:6px 0 0;padding-left:20px">${d.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>`;
+  return d.tip ? `<p class="small muted" style="margin:6px 0 0">💡 ${esc(d.tip)}</p>` : '';
+}
+function planDishHtml(plan, d) {
+  const boxes = d.cells.length * plan.people; const frozen = d.cells.filter((c) => planCellInfo(plan, c, d).frozen).length * plan.people;
+  const cookTxt = `${fmtDay(addDays(plan.sunday, d.cook))}`;
+  const rows = d.rows.map((r) => { const f = planFood(r.name); const egg = f && f.portion && /^1 Ei$/.test(f.portionName || '');
+    return `<li><span>${esc(planClean(r.name))}</span><span class="num muted">${egg ? `${fmt(r.total / f.portion)} Eier` : `${fmt(r.total)} g`}</span></li>`; }).join('');
+  return `<div class="mr-card"><div class="row between"><b>${d.id} · ${rateBadge(d.key)}${esc(d.name)}</b><span class="muted small">🍳 ${esc(cookTxt)}</span></div>
+    <div class="small muted" style="margin:2px 0 6px">${d.portions} Boxen · ${fmt(d.kcal)} kcal · <b class="good">${fmt(d.p)} g Eiweiß</b> pro Box${d.fixed ? ' · feste Portion' : ''}</div>
+    <ul class="mr-items">${rows}</ul>
+    <p class="small" style="margin:6px 0 0">Nach dem Kochen alles zusammen wiegen und durch <b>${d.portions}</b> teilen – das sind ca. <b>${fmt(d.portionG)} g</b> pro Box (Rohgewicht der Zutaten). ${frozen ? `${boxes - frozen} Boxen kommen in den Kühlschrank, ${frozen} in die Truhe.` : 'Alle Boxen kommen in den Kühlschrank.'}</p>
+    ${planStepsHtml(d)}</div>`;
+}
+function planTableHtml(plan) {
+  const byCell = {}; plan.dishes.forEach((d) => d.cells.forEach((c) => { byCell[c.d + c.slot] = { d, c }; }));
+  const wd = (d) => FMT_LONG.format(keyToDate(addDays(plan.sunday, d)));
+  let anyFrozen = false;
+  const cell = (day, slot) => {
+    const x = byCell[day + slot]; if (!x) return '<div class="small muted">–</div>';
+    const fr = planCellInfo(plan, x.c, x.d).frozen; if (fr) anyFrozen = true;
+    return `<div><b>${x.d.id}</b>${fr ? ' ❄️' : ''}</div>`;
+  };
+  const rows = [`<div></div>${plan.slots.map((s) => `<div class="small muted">${SLOT_LABEL[s]}</div>`).join('')}`];
+  if (plan.cooks.includes(0)) rows.push(`<div class="small">${wd(0)} 🍳</div>${plan.slots.map(() => '<div class="small muted">kochen</div>').join('')}`);
+  for (let d = 1; d <= plan.days; d++) rows.push(`<div class="small">${wd(d)}${plan.cooks.includes(d) ? ' 🍳' : ''}</div>${plan.slots.map((s) => cell(d, s)).join('')}`);
+  return `<div class="prep-slot"><div style="display:grid;grid-template-columns:auto repeat(${plan.slots.length},1fr);gap:4px 10px;align-items:center">${rows.join('')}</div></div>
+    <p class="small muted" style="margin:0 0 6px">🍳 = Kochtag. Kühlschrank: Tag 1–3 nach dem Kochen${anyFrozen ? ' · ❄️ Truhe ab Tag 4 – am Vorabend in den Kühlschrank zum Auftauen' : ''}.</p>`;
+}
+function openPlanner() {
+  const P = planPrefs(); const plan = S.plan; const stale = plan && plan.sig !== planSig(P);
+  const chip = (k, v, label, on) => `<button class="chip ${on ? 'on' : ''}" data-action="plan-pref" data-k="${k}" data-v="${v}">${label}</button>`;
+  const ing = planIngredients();
+  const prefs = `<details class="stock-box" ${planOpenPrefs ? 'open' : ''} data-plan-prefs><summary>⚙️ Vorlieben</summary>
+    <label>Personen</label><div class="chips">${[1, 2, 3, 4].map((n) => chip('people', n, n, P.people === n)).join('')}</div>
+    <label>Kochtage pro Woche</label><div class="chips">${[[1, '1 (Sonntag)'], [2, '2 (So + Mi)']].map(([n, l]) => chip('cookDays', n, l, P.cookDays === n)).join('')}</div>
+    <label>Gerichte pro Kochtag</label><div class="chips">${[2, 3, 4].map((n) => chip('dishes', n, n, P.dishes === n)).join('')}</div>
+    <label>Aus der Box essen</label><div class="chips">${chip('lunch', P.lunch ? 0 : 1, '☀️ Mittag', P.lunch)}${chip('dinner', P.dinner ? 0 : 1, '🌙 Abend', P.dinner)}</div>
+    <label>Tage pro Woche aus Boxen</label><div class="chips">${[3, 4, 5, 6, 7].map((n) => chip('days', n, n, P.days === n)).join('')}</div>
+    <div class="chips" style="margin-top:12px">${chip('tk', P.tk ? 0 : 1, '🧊 Nur TK-Gemüse', P.tk)}${chip('preg', P.preg ? 0 : 1, '🤰 Schwangerschaft im Haushalt', P.preg)}</div>
+    <label>Mag ich nicht <span class="muted small">(${P.dislike.length} gewählt)</span></label>
+    ${ing.length > 12 ? '<input type="search" data-bind="plan-q" placeholder="Zutat suchen …" autocomplete="off">' : ''}
+    <div class="chips" id="plan-dis" style="max-height:170px;overflow:auto">${ing.map((n) => `<button class="chip ${P.dislike.includes(n) ? 'on' : ''}" data-action="plan-dis" data-v="${esc(n)}" data-q="${esc(planClean(n).toLowerCase())}">${esc(planClean(n))}</button>`).join('')}</div>
+  </details>`;
+  let res = '';
+  if (plan) {
+    const perDay = plan.slots.reduce((a, s) => a + 1, 0);
+    const dayKcal = plan.dishes.length ? plan.dishes.reduce((a, d) => a + d.kcal * d.cells.length, 0) / plan.dishes.reduce((a, d) => a + d.cells.length, 0) * perDay : 0;
+    res = `<h3 style="margin:14px 0 4px">📅 Woche ab ${fmtDay(addDays(plan.sunday, 1))}</h3>
+      ${stale ? '<div class="hint">Vorlieben geändert – oben auf „Plan erstellen“ tippen, damit der Plan dazu passt.</div>' : ''}
+      ${planTableHtml(plan)}
+      <div class="small muted" style="margin-bottom:6px">${plan.dishes.map((d) => `<b>${d.id}</b> = ${esc(d.name)}`).join(' · ')}</div>
+      <div class="hint" style="margin:6px 0">Aus den Boxen: ca. <b>${fmt(dayKcal)} kcal</b> pro Tag (${perDay === 2 ? 'Mittag + Abend' : 'eine Mahlzeit'}) – der Rest kommt vom Frühstück & Snacks.</div>
+      <div class="btns" style="margin:10px 0"><button class="sm" data-action="plan-shop">🛒 Einkaufsliste</button><button class="sm primary" data-action="plan-apply">📝 In die Woche eintragen</button></div>
+      <h3 style="margin:14px 0 2px">🍳 Kochen am ${fmtDay(plan.sunday)}${plan.cooks.length > 1 ? ` und ${fmtDay(addDays(plan.sunday, plan.cooks[1]))}` : ''}</h3>
+      ${plan.dishes.map((d) => planDishHtml(plan, d)).join('')}
+      ${plan.preg ? `<div class="hint">🤰 <b>Schwangerschaft:</b> Fleisch und Fisch immer ganz durchgaren · TK-Beeren für sie kurz erhitzen · Boxen höchstens 3 Tage im Kühlschrank, alles andere einfrieren · Boxen dampfend heiß aufwärmen · Aufschnitt nur frisch kaufen und nicht lagern.</div>` : ''}`;
+  }
+  openSheet(`<h2>🪄 Wochenplaner</h2>
+    <p class="small muted">Sucht passende Meal-Prep-Gerichte, rechnet auf ganze Packungen und macht Wochentabelle, Kochanleitung und Einkaufsliste.</p>
+    ${prefs}
+    <div class="btns"><button class="primary" data-action="plan-make" data-v="new">🪄 ${plan ? 'Plan neu erstellen' : 'Plan automatisch erstellen'}</button>${plan ? '<button data-action="plan-make" data-v="mix">🔀 Neu mischen</button>' : ''}</div>
+    ${res}`);
+}
+function planRefresh() { const st = $('#sheet').scrollTop; openPlanner(); $('#sheet').scrollTop = st; }
+Object.assign(actions, {
+  'plan-open': () => { planOpenPrefs = !S.plan; openPlanner(); },
+  'plan-pref': (el) => {
+    const p = planPrefs(); const k = el.dataset.k; const v = Number(el.dataset.v);
+    if (k === 'lunch' || k === 'dinner') { const other = k === 'lunch' ? 'dinner' : 'lunch'; if (!v && !p[other]) return toast('Mindestens eine Mahlzeit'); p[k] = !!v; }
+    else if (k === 'tk' || k === 'preg') p[k] = !!v;
+    else p[k] = v;
+    save(); planOpenPrefs = true; planRefresh();
+  },
+  'plan-dis': (el) => {
+    const p = planPrefs(); const n = el.dataset.v; const i = p.dislike.indexOf(n);
+    if (i >= 0) p.dislike.splice(i, 1); else p.dislike.push(n);
+    save(); planOpenPrefs = true; const q = $('[data-bind="plan-q"]'); const qv = q ? q.value : ''; planRefresh();
+    const q2 = $('[data-bind="plan-q"]'); if (q2 && qv) { q2.value = qv; q2.dispatchEvent(new Event('input', { bubbles: true })); }
+  },
+  'plan-make': (el) => {
+    const base = dayNum(nextMonday()) % 997; const seed = S.plan ? S.plan.seed + (el.dataset.v === 'mix' ? 1 : 0) : base;
+    const plan = makePlan(seed);
+    if (!plan) return toast('Keine passenden Gerichte – „Mag ich nicht“ lockern');
+    S.plan = plan; save(); planOpenPrefs = false; openPlanner(); toast('🪄 Plan erstellt');
+  },
+  'plan-shop': () => { planToShop(); save(); render(); openShop(); },
+  'plan-apply': () => {
+    const plan = S.plan; if (!plan) return; let n = 0; let skip = 0;
+    for (const d of plan.dishes) for (const c of d.cells) {
+      const k = addDays(plan.sunday, c.d);
+      if (dayEntries(k).some((e) => e.meal === c.slot)) { skip++; continue; }   // schon Geplantes/Gegessenes bleibt
+      for (const r of d.rows) {
+        const f = planFood(r.name); if (!f) continue; const grams = Math.max(1, Math.round(r.total / d.portions));
+        addEntry(k, { id: uid(), foodId: f.id, name: f.name, brand: f.brand, n: f.n, portion: f.portion, portionName: f.portionName, grams, meal: c.slot, treat: isTreatFood(f), prep: true, tpl: d.key, ...macrosFor(f.n, grams) });
+      }
+      n++;
+    }
+    S.planHistory = plan.dishes.map((d) => d.name);
+    planToShop(); save(); render();
+    toast(`📝 ${n} Mahlzeiten eingetragen${skip ? ` (${skip} schon belegt)` : ''}`); openShop();
   },
 });
 
@@ -3878,7 +4156,7 @@ function convertPortion(id, G, extra = {}) {
     e.grams = Math.round(e.grams * G / 100); e.n = f.n; e.portion = G; e.portionName = f.portionName;
   }
   ownMealsCache = null;
-  if (S.shop && S.shop.from) {   // Einkaufsliste neu rechnen, Abgehaktes bleibt abgehakt
+  if (S.shop && S.shop.from && !S.shop.plan) {   // Einkaufsliste neu rechnen, Abgehaktes bleibt abgehakt
     const done = new Set(S.shop.items.filter((x) => x.done).map((x) => x.name));
     buildShop(S.shop.from, S.shop.to); S.shop.items.forEach((x) => { if (done.has(x.name)) x.done = true; });
   }
