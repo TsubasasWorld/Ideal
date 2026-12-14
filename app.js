@@ -477,7 +477,7 @@ function buildMeal(tpl, target) {
   const items = tpl.own ? tpl.items.map(([food, g]) => ({ food, g })).filter((x) => x.food && x.food.n)
     : tpl.items.map(([name, g]) => ({ food: allFoods().find((f) => f.name === name && f.id === 'b:' + name) || allFoods().find((f) => f.name === name), g })).filter((x) => x.food);
   const kcal0 = items.reduce((x, i) => x + (i.food.n.kcal * i.g) / 100, 0) || 1;
-  const fct = tpl.own ? Math.min(1.25, Math.max(0.75, target / kcal0)) : Math.min(1.5, Math.max(0.6, target / kcal0));   // eigene Mahlzeiten nur sanft anpassen
+  const fct = tpl.fixed ? 1 : tpl.own ? Math.min(1.25, Math.max(0.75, target / kcal0)) : Math.min(1.5, Math.max(0.6, target / kcal0));   // fixed: feste Portion aus dem Essensplan   // eigene Mahlzeiten nur sanft anpassen
   const rows = items.map(({ food, g }) => {
     let grams = g * fct;
     if (isPortionFood(food)) grams = Math.max(food.pp ? 100 : 25, Math.round(grams / (food.pp ? 100 : 25)) * (food.pp ? 100 : 25));   // Portionen in Vierteln, Stück ganz
@@ -507,7 +507,7 @@ function mealRecHtml(kLeft, pLeft) {
     const score = t.own   // eigene: vor allem wie oft & wie kürzlich, Eiweiß als Zweites
       ? Math.log2(t.n) * 4 + (m.p / Math.max(m.kcal, 1)) * 40 + (daysBetween(t.last, dayKey()) < 60 ? 2 : 0) + (fits ? 0 : -5) + jitter(mrSeed * 31 + i) * 4
       : (m.p / Math.max(m.kcal, 1)) * 100 + known * 0.4 + (fits ? 0 : -5) + Math.min(m.p, pLeft) / 50 + jitter(mrSeed * 31 + i) * 1.6;
-    return { ...m, score: score + rateBonus(tplKey(t)), fits };
+    return { ...m, score: score + rateBonus(tplKey(t)) + (t.fixed ? 50 : 0), fits };   // Gerichte aus dem Essensplan zuerst
   }).sort((x, y) => y.score - x.score);
   mrList = scored.slice(0, mrShow);
   const typeLabel = { breakfast: 'Frühstück', lunch: 'Mittag', dinner: 'Abend', snack: 'Snack' };
