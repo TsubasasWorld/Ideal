@@ -3870,7 +3870,7 @@ const PLAN_LETTERS = 'ABCDEFGH';
 let planOpenPrefs = true; let planFoodMap = null;
 function planPrefs() {
   const p = S.planPrefs = { ...PLAN_DEF, ...(S.planPrefs || {}) };
-  if (!Array.isArray(p.dislike)) p.dislike = ['Blattsalat', 'Gurke', 'Skyr natur'].filter((n) => BASIC_FOODS.some((f) => f[0] === n));
+  if (!Array.isArray(p.dislike)) p.dislike = ['Blattsalat', 'Gurke', 'Skyr natur', 'Reis (roh)', 'Reis (gekocht)', 'Vollkornreis (roh)'].filter((n) => BASIC_FOODS.some((f) => f[0] === n));
   const cl = (v, a, b, d) => (Number.isFinite(Number(v)) ? Math.min(b, Math.max(a, Math.round(Number(v)))) : d);
   p.people = cl(p.people, 1, 4, 2); p.cookDays = cl(p.cookDays, 1, 2, 1); p.dishes = cl(p.dishes, 2, 4, 2); p.days = cl(p.days, 1, 7, 6);
   if (!p.lunch && !p.dinner) p.lunch = p.dinner = true;
