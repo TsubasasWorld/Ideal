@@ -536,6 +536,42 @@ function addMealRec(i, k, mealType) {
   save();
 }
 
+// ---------------------------------------------------------------- Reiter „Gerichte“
+// Gerichte direkt eintragen: feste Gramm aus der Vorlage (nie auf Kalorienziel skaliert), optional x Portionen.
+let gdMeal = null; let gdPort = 1; let gdQ = ''; let gdType = '';
+const GD_TYPES = [['breakfast', 'Frühstück'], ['lunch', 'Mittag'], ['dinner', 'Abend'], ['snack', 'Snack']];
+function gdRows(t, port) {
+  const items = t.own ? t.items.map(([food, g]) => ({ food, g })).filter((x) => x.food && x.food.n)
+    : t.items.map(([name, g]) => ({ food: allFoods().find((f) => f.name === name && f.id === 'b:' + name) || allFoods().find((f) => f.name === name), g })).filter((x) => x.food);
+  const rows = items.map(({ food, g }) => { const grams = Math.max(1, Math.round(g * port * 10) / 10); return { food, grams, m: macrosFor(food.n, grams) }; });
+  return { rows, kcal: rows.reduce((x, r) => x + r.m.kcal, 0), p: rows.reduce((x, r) => x + r.m.p, 0) };
+}
+function gdCard(t) {
+  const m = gdRows(t, 1); const key = esc(tplKey(t));
+  return `<div class="mr-card">
+    <div class="row between"><b>${t.own ? '⭐ ' : ''}${rateBadge(tplKey(t))}${esc(t.name)}</b>${t.own ? '' : `<span class="muted small">⏱ ${t.min} Min</span>`}</div>
+    <div class="small muted" style="margin:2px 0 6px">${fmt(m.kcal * gdPort)} kcal · <b class="good">${fmt(m.p * gdPort)} g Eiweiß</b>${gdPort !== 1 ? ` · ${fmt(gdPort, 1)} Portionen` : ' pro Portion'}</div>
+    <ul class="mr-items">${m.rows.map((r) => `<li><span>${esc(r.food.name.replace(/ \((roh oder gekocht|roh|gekocht)\)/, ''))}</span><span class="num muted">${amountText(r.food, r.grams * gdPort)}</span></li>`).join('')}</ul>
+    ${t.tip ? `<p class="small muted" style="margin:4px 0 0">${t.own ? '🔁' : '💡'} ${esc(t.tip)}</p>` : ''}
+    <div class="btns" style="margin-top:8px"><button class="sm primary" data-action="gd-add" data-k="${key}">Eintragen</button></div>
+  </div>`;
+}
+function gdRecipesHtml() {
+  const q = gdQ.trim().toLowerCase();
+  const list = (window.MEAL_TEMPLATES || []).filter((t) => !t.fixed && (!gdType || t.types.includes(gdType)) && (!q || t.name.toLowerCase().includes(q)));
+  return list.length ? list.map(gdCard).join('') : '<div class="empty small">Nichts gefunden – anderer Suchbegriff oder Filter?</div>';
+}
+function gdAdd(key) {
+  const t = findTpl(key); if (!t) return;
+  const meal = gdMeal || mealNow(); const m = gdRows(t, gdPort); if (!m.rows.length) return;
+  m.rows.forEach((r) => {
+    addEntry(dayKey(), { id: uid(), foodId: r.food.id, name: r.food.name, brand: r.food.brand, n: r.food.n, portion: r.food.portion, portionName: r.food.portionName,
+      grams: r.grams, meal, treat: isTreatFood(r.food), tpl: tplKey(t), ...r.m });
+    rememberFood(r.food);
+  });
+  save(); render(); toast(`${t.name} eingetragen · ${fmt(m.kcal)} kcal`);
+}
+
 function suggestHtml(place) {
   const T = targets(); const d = dayTotals(foodDate);
   const kLeft = Math.round(T.kcal - d.kcal); const pLeft = Math.max(0, Math.round(T.protein - d.p));
@@ -2079,6 +2115,25 @@ const views = {
           <span class="muted num small">${fmt(w.volume)} kg</span></li>`).join('')}</ul>` : '<div class="empty">Noch keine Trainings. Starte oben mit einem Plan!</div>'}</div>`;
   },
 
+  dishes() {
+    if (!S.profile) return viewSetup();
+    const meal = gdMeal || mealNow(); const own = ownMeals();
+    const plan = (window.MEAL_TEMPLATES || []).filter((t) => t.fixed);
+    return `<h1>Gerichte</h1>
+      <div class="card">
+        <p class="small muted" style="margin:0 0 6px">Eintragen für <b>heute</b> als:</p>
+        <div class="chips scroll">${GD_TYPES.map(([id, l]) => `<button class="chip ${meal === id ? 'on' : ''}" data-action="gd-meal" data-v="${id}">${l}</button>`).join('')}</div>
+        <p class="small muted" style="margin:10px 0 6px">Portionen:</p>
+        <div class="chips scroll">${[0.5, 1, 1.5, 2].map((x) => `<button class="chip ${gdPort === x ? 'on' : ''}" data-action="gd-port" data-v="${x}">${fmt(x, 1)}×</button>`).join('')}</div>
+      </div>
+      <div class="card"><h2>📋 Mein Essensplan</h2>${plan.map(gdCard).join('')}</div>
+      ${own.length ? `<div class="card"><h2>⭐ Meine Mahlzeiten</h2>${own.map(gdCard).join('')}</div>` : ''}
+      <div class="card"><h2>🍲 Alle Rezepte</h2>
+        <input type="search" data-bind="gd-q" placeholder="Gericht suchen …" autocomplete="off" value="${esc(gdQ)}">
+        <div class="chips scroll" style="margin-top:8px"><button class="chip ${gdType ? '' : 'on'}" data-action="gd-type" data-v="">Alle</button>${GD_TYPES.map(([id, l]) => `<button class="chip ${gdType === id ? 'on' : ''}" data-action="gd-type" data-v="${id}">${l}</button>`).join('')}</div>
+        <div id="gd-recipes">${gdRecipesHtml()}</div>
+      </div>`;
+  },
   progress() {
     if (!S.profile) return viewSetup();
     const T = targets(); const tr = weightTrend(); const wc = weeklyChange();
@@ -3080,6 +3135,10 @@ const actions = {
     document.querySelectorAll('[data-action=suggest]').forEach((b) => b.classList.toggle('on', b === el));
     const box = $('#suggest'); if (box) box.innerHTML = suggestHtml(el.dataset.place);
   },
+  'gd-meal': (el) => { gdMeal = el.dataset.v; render(); },
+  'gd-port': (el) => { gdPort = Number(el.dataset.v); render(); },
+  'gd-type': (el) => { gdType = el.dataset.v; render(); },
+  'gd-add': (el) => gdAdd(el.dataset.k),
   'mr-type': (el) => { mrType = el.dataset.v; mrSeed = 0; const box = $('#suggest'); if (box) box.innerHTML = suggestHtml('home'); },
   'mr-style': (el) => { mrStyle = el.dataset.v; mrSeed = 0; const box = $('#suggest'); if (box) box.innerHTML = suggestHtml('home'); },
   'mr-show': () => { mrShow = 3; const box = $('#suggest'); if (box) box.innerHTML = suggestHtml('home'); },
@@ -3619,6 +3678,7 @@ document.addEventListener('input', (e) => {
       window._onl = setTimeout(() => { if ($('#food-q')?.value === q) forms['food-search'](null, null); }, 900);
     }
   }
+  if (t.dataset.bind === 'gd-q') { gdQ = t.value; const r = $('#gd-recipes'); if (r) r.innerHTML = gdRecipesHtml(); }
   if (t.dataset.bind === 'plan-q') { const q = t.value.trim().toLowerCase(); document.querySelectorAll('#plan-dis [data-q]').forEach((b) => { b.hidden = !!q && !b.dataset.q.includes(q); }); }
   if (t.dataset.bind === 'amount') updateAmountPreview();
   if (t.dataset.bind === 'tp-g') {
