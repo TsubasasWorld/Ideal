@@ -561,15 +561,45 @@ function gdRecipesHtml() {
   const list = (window.MEAL_TEMPLATES || []).filter((t) => !t.fixed && (!gdType || t.types.includes(gdType)) && (!q || t.name.toLowerCase().includes(q)));
   return list.length ? list.map(gdCard).join('') : '<div class="empty small">Nichts gefunden – anderer Suchbegriff oder Filter?</div>';
 }
-function gdAdd(key) {
-  const t = findTpl(key); if (!t) return;
-  const meal = gdMeal || mealNow(); const m = gdRows(t, gdPort); if (!m.rows.length) return;
+function gdInsert(t, meal, port, k) {
+  const m = gdRows(t, port); if (!m.rows.length) return null;
   m.rows.forEach((r) => {
-    addEntry(dayKey(), { id: uid(), foodId: r.food.id, name: r.food.name, brand: r.food.brand, n: r.food.n, portion: r.food.portion, portionName: r.food.portionName,
+    addEntry(k, { id: uid(), foodId: r.food.id, name: r.food.name, brand: r.food.brand, n: r.food.n, portion: r.food.portion, portionName: r.food.portionName,
       grams: r.grams, meal, treat: isTreatFood(r.food), tpl: tplKey(t), ...r.m });
     rememberFood(r.food);
   });
+  return m;
+}
+function gdAdd(key) {
+  const t = findTpl(key); if (!t) return;
+  const m = gdInsert(t, gdMeal || mealNow(), gdPort, dayKey()); if (!m) return;
   save(); render(); toast(`${t.name} eingetragen · ${fmt(m.kcal)} kcal`);
+}
+// Gerichte im „Essen eintragen“-Dialog: feste Gramm, 1 Portion, Mahlzeit = die geöffnete
+function gdSheetRows(list, title) {
+  if (!list.length) return '';
+  return `<p class="muted small" style="margin:12px 0 0">${title}</p><ul class="list">${list.map((t) => {
+    const m = gdRows(t, 1);
+    return `<li><div class="grow"><div class="title">🍲 ${t.own ? '⭐ ' : ''}${esc(t.name)}</div>
+      <div class="sub">Gericht · ${fmt(m.kcal)} kcal · ${fmt(m.p, 1)} g E pro Portion</div></div>
+      <button type="button" class="sm primary" data-action="gd-add-sheet" data-k="${esc(tplKey(t))}">Eintragen</button></li>`;
+  }).join('')}</ul>`;
+}
+function gdSheetPlan() {
+  const plan = (window.MEAL_TEMPLATES || []).filter((t) => t.fixed);
+  if (!plan.length) return '';
+  return `<div class="gd-sheet"><div style="max-height:250px;overflow-y:auto;overscroll-behavior:contain">${gdSheetRows(plan, '🍲 Gerichte · Mein Essensplan')}</div>
+    <div class="btns" style="margin-top:6px"><button class="sm" data-action="gd-open-tab">🍲 Alle Gerichte</button></div></div>`;
+}
+function gdSheetMatches(q) {
+  const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean); if (!words.length) return '';
+  const list = [...ownMeals(), ...(window.MEAL_TEMPLATES || [])].filter((t) => { const n = t.name.toLowerCase(); return words.every((w) => n.includes(w)); }).slice(0, 5);
+  return gdSheetRows(list, 'Gerichte');
+}
+function gdAddSheet(key) {
+  const t = findTpl(key); if (!t) return;
+  const m = gdInsert(t, addMeal, 1, foodDate); if (!m) return;
+  entryAdded({ name: t.name, grams: 0, kcal: m.kcal, p: m.p, treat: m.rows.some((r) => isTreatFood(r.food)) }, foodDate);
 }
 
 function suggestHtml(place) {
@@ -2818,6 +2848,7 @@ function openAddFood(meal, keep) {
       <button class="sm" data-action="text-add">✍️ Text</button>
       <button class="sm" data-action="recipe">📖 Rezept</button>
     </div>
+    ${gdSheetPlan()}
     ${favoritesHtml()}
     ${savedMealsHtml()}
     <div id="food-results" style="margin-top:8px">${foodList(localMatches(''), 'Zuletzt & Favoriten')}</div>`);
@@ -3139,6 +3170,8 @@ const actions = {
   'gd-port': (el) => { gdPort = Number(el.dataset.v); render(); },
   'gd-type': (el) => { gdType = el.dataset.v; render(); },
   'gd-add': (el) => gdAdd(el.dataset.k),
+  'gd-add-sheet': (el) => gdAddSheet(el.dataset.k),
+  'gd-open-tab': () => { closeSheet(); go('dishes'); },
   'mr-type': (el) => { mrType = el.dataset.v; mrSeed = 0; const box = $('#suggest'); if (box) box.innerHTML = suggestHtml('home'); },
   'mr-style': (el) => { mrStyle = el.dataset.v; mrSeed = 0; const box = $('#suggest'); if (box) box.innerHTML = suggestHtml('home'); },
   'mr-show': () => { mrShow = 3; const box = $('#suggest'); if (box) box.innerHTML = suggestHtml('home'); },
@@ -3510,14 +3543,15 @@ const forms = {
     const res = $('#food-results');
     if (/^\d{8,14}$/.test(q)) return onBarcode(q);
     const local = localMatches(q);
-    res.innerHTML = foodList(local, local.length ? 'Gespeichert' : '') + '<p class="muted small" style="text-align:center">Suche online…</p>';
+    const gm = gdSheetMatches(q);
+    res.innerHTML = gm + foodList(local, local.length ? 'Gespeichert' : '') + '<p class="muted small" style="text-align:center">Suche online…</p>';
     try {
       const online = await offSearch(q);
       if (!res.isConnected || $('#food-q')?.value.trim() !== q) return;
       const ids = new Set(local.map((f) => f.id));
-      res.innerHTML = foodList([...local, ...online.filter((f) => !ids.has(f.id))], 'Ergebnisse');
+      res.innerHTML = gm + foodList([...local, ...online.filter((f) => !ids.has(f.id))], 'Ergebnisse');
     } catch (e) {
-      if (res.isConnected) res.innerHTML = foodList(local, 'Gespeichert') + '<p class="muted small" style="text-align:center">Online-Suche gerade nicht erreichbar.</p>';
+      if (res.isConnected) res.innerHTML = gm + foodList(local, 'Gespeichert') + '<p class="muted small" style="text-align:center">Online-Suche gerade nicht erreichbar.</p>';
     }
   },
   amount(fd, form) {
@@ -3671,7 +3705,8 @@ document.addEventListener('input', (e) => {
   if (t.id === 'food-q') {
     const r = $('#food-results'); const q = t.value;
     const local = localMatches(q);
-    if (r) r.innerHTML = foodList(local, q.trim() ? 'Gespeichert' : 'Zuletzt & Favoriten');
+    if (r) r.innerHTML = gdSheetMatches(q) + foodList(local, q.trim() ? 'Gespeichert' : 'Zuletzt & Favoriten');
+    const gp = document.querySelector('.gd-sheet'); if (gp) gp.hidden = !!q.trim();
     clearTimeout(window._onl);
     // automatisch online suchen, wenn lokal wenig passt (nach kurzer Tipp-Pause)
     if (q.trim().length >= 3 && !/^\d+$/.test(q.trim())) {
