@@ -2025,7 +2025,7 @@ const views = {
           <button data-action="day" data-d="1" ${k > dayKey() ? 'disabled' : ''} aria-label="Nächster Tag">›</button></div>
         ${k > dayKey() ? `<div class="hint" style="margin:0 0 10px">📝 <b>Plan für ${fmtDay(k).toLowerCase()}</b>: Was du jetzt einträgst, ist dein Plan. So siehst du vorab, wie viel Platz bleibt – auch fürs Nasch-Budget.</div>` : ''}
         ${k <= dayKey() && plannedOf(k).length ? `<div class="hint plan-hint" style="margin:0 0 10px">🕒 ${plannedOf(k).length} geplante Einträge (${fmt(plannedOf(k).reduce((x, e) => x + e.kcal, 0))} kcal) – gegessen wie geplant?
-          <button class="sm" data-action="plan-confirm">Alle bestätigen ✓</button> <button class="sm ghost" data-nav="food">einzeln</button></div>` : ''}
+          <button class="sm" data-action="plan-confirm">Alle bestätigen ✓</button> <button class="sm ghost" data-nav="food">einzeln</button>${plannedFromToday().n ? ' <button class="sm ghost" data-action="plan-clear">🗑 Alle geplanten ab heute entfernen</button>' : ''}</div>` : ''}
         <div class="ring-wrap">${ring(d.kcal, T.kcal)}
           <div class="grow">
             ${bar('Eiweiß', d.p, T.protein, 'var(--protein)')}
@@ -2974,6 +2974,7 @@ function addEntry(k, entry) {
   S.diary[k].push(entry);
 }
 const plannedOf = (k) => dayEntries(k).filter((e) => e.planned);
+const plannedFromToday = () => { let n = 0; let days = 0; for (const k of Object.keys(S.diary)) { if (k < dayKey()) continue; const c = plannedOf(k).length; if (c) { n += c; days++; } } return { n, days }; };
 
 function openQuickAdd(entry) {
   openSheet(`<h2>${entry ? 'Eintrag bearbeiten' : 'Schnell eintragen'}</h2>
@@ -3287,6 +3288,12 @@ const actions = {
     const k = foodDate; const ids = el.dataset.id ? [el.dataset.id] : plannedOf(k).map((e) => e.id);
     dayEntries(k).forEach((e) => { if (ids.includes(e.id)) delete e.planned; });
     save(); render(); toast(ids.length > 1 ? `${ids.length} geplante Einträge bestätigt ✓` : 'Als gegessen bestätigt ✓');
+  },
+  'plan-clear': () => {
+    const { n, days } = plannedFromToday(); if (!n) return;
+    if (!confirm(`${n} geplante Einträge an ${days} ${days === 1 ? 'Tag' : 'Tagen'} entfernen?`)) return;
+    for (const k of Object.keys(S.diary)) { if (k < dayKey()) continue; S.diary[k] = dayEntries(k).filter((e) => !e.planned); if (!S.diary[k].length) delete S.diary[k]; }
+    save(); render(); toast(`${n} geplante Einträge entfernt`);
   },
   'plan-drop': (el) => { S.diary[foodDate] = dayEntries(foodDate).filter((e) => e.id !== el.dataset.id); save(); render(); toast('Aus dem Plan entfernt'); },
   'fav-add': (el) => addFavorite(Number(el.dataset.i)),
@@ -3906,7 +3913,7 @@ function prepCard() {
   const prep = S.prep && S.prep.days && S.prep.days[S.prep.days.length - 1] >= dayKey() ? S.prep : null;
   return `<div class="card"><div class="row between"><h2 style="margin:0">📦 Meal-Prep</h2>${prep ? `<span class="muted small">bis ${fmtDay(prep.days[prep.days.length - 1])}</span>` : ''}</div>
     <div class="btns" style="margin-top:10px"><button class="sm primary" data-action="prep-open">${prep ? 'Neue Woche planen' : 'Woche planen'}</button>
-      <button class="sm" data-action="plan-open">🪄 Auto-Plan</button>
+      <button class="sm" data-action="plan-open">🪄 Auto-Plan</button>${plannedFromToday().n ? '<button class="sm ghost" data-action="plan-clear">🗑 Geplante Einträge entfernen</button>' : ''}
       <button class="sm" data-action="shop-open">🛒 Einkaufsliste${open ? ` (${open})` : ''}</button>${prep ? '<button class="sm" data-action="prep-guide">🍳 Kochanleitung</button>' : ''}</div></div>`;
 }
 Object.assign(actions, {
