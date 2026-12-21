@@ -13,7 +13,7 @@ Persönliche iPhone-App ohne App Store und ohne Entwickler-Lizenz:
 - Fett 0,8 g/kg, Rest Kohlenhydrate
 - Passen sich an, wenn das Gewicht sinkt; manuell überschreibbar
 
-**Essen** – 7.140 Lebensmittel aus dem BLS 4.0 offline (mit österreichischen Synonymen: Topfen, Erdäpfel, Paradeiser …), rund 45.000 Markenprodukte offline (in Österreich verkauft plus die meistgescannten aus Deutschland – dm, Hofer, Lidl, Spar …), Suche in Open Food Facts, Barcode-Scanner, ~260 Grundnahrungsmittel und Gasthaus-Gerichte offline (Schnitzel, Schweinsbraten, Käsespätzle, Leberkässemmel … als ganze Portion), McDonald's Österreich pro Stück (`chains.js`), eigene Lebensmittel, eigene Lebensmittel, „Nur kcal“-Schnelleintrag, Vortag übernehmen.
+**Essen** – 7.140 Lebensmittel aus dem BLS 4.0 offline (mit österreichischen Synonymen: Topfen, Erdäpfel, Paradeiser …), rund 45.000 Markenprodukte offline (in Österreich verkauft plus die meistgescannten aus Deutschland – dm, Hofer, Lidl, Spar …), Suche in Open Food Facts, Barcode-Scanner, ~260 Grundnahrungsmittel und Gasthaus-Gerichte offline (Schnitzel, Schweinsbraten, Käsespätzle, Leberkässemmel … als ganze Portion), McDonald's Österreich pro Stück (`chains.js`), eigene Lebensmittel, „Nur kcal“-Schnelleintrag, Vortag übernehmen.
 
 **Training** – Ganzkörper A/B fürs Fitnessstudio (abwechselnd, 3× pro Woche), eigene Pläne, Satz-Logging mit Werten vom letzten Mal, Pausen-Timer mit Ton, Verlauf.
 
@@ -83,6 +83,10 @@ Persönliche iPhone-App ohne App Store und ohne Entwickler-Lizenz:
 
 **Meal-Prep-Woche & Einkaufsliste** – pro Mahlzeit ein Gericht für 3/5/7 Tage (eigene ⭐ oder ❤️-Vorlagen), Mengen passend zum Ziel, als Plan eingetragen; Kochanleitung mit Gesamtmengen und Haltbarkeits-Tipp; Einkaufsliste nach Supermarkt-Bereichen zum Abhaken und Teilen.
 
+**Wochenplaner (🪄 Auto-Plan)** – wählt nach Vorlieben Meal-Prep-Gerichte, rechnet auf ganze Packungen und macht Wochentabelle, Kochanleitung und Einkaufsliste; vergangene Tage werden nie nachträglich eingetragen.
+
+**Gerichte** – eigener Reiter und Abschnitt im Eintragen-Dialog: Essensplan, eigene Mahlzeiten und Rezepte mit festen Mengen direkt eintragen.
+
 **Gerichte bewerten** – nach dem Essen 👎 😐 👍 🤩; Lieblingsgerichte kommen bei Empfehlung und Meal-Prep zuerst, 👎 wird nicht mehr vorgeschlagen.
 
 **Yazio-Portionen in Gramm** – importierte Lebensmittel einmal umrechnen (Vorschlag aus der Datenbank, eintippen oder Packung scannen), gilt rückwirkend fürs Tagebuch.
@@ -120,7 +124,7 @@ Sprüche anpassen: `quotes.json` bearbeiten (gilt für App und Widget). Ohne `AP
 
 ## Tests
 
-44 automatische Tests prüfen die Hauptabläufe (Essen, Suche, Etiketten-Parser, Favoriten, Plan für morgen, Naschen, Supplemente, Schritte, Training, Check-in, Kinderwunsch, Module, Backup, Yazio-Import, Muster, Backup-Erinnerung, Meal-Prep, Portionen, Bewertung, neue Lebensmittellisten, Supplement-Check, Beste Wahl unterwegs, Diät-Pause, Wochenkonto, Meal-Prep für 2, schlankes Dashboard, „Heute“ anpassen, Supplement-Check für alle, Einnahmezeiten, Supplement-Rhythmus, Blutwerte/Vorrat/Eiweiß pro Mahlzeit/Tempo, Sattmacher, Tempo mit einem Jahr Daten) in einem simulierten iPhone:
+48 automatische Tests prüfen die Hauptabläufe (Essen, Suche, Etiketten-Parser, Favoriten, Plan für morgen, Naschen, Supplemente, Schritte, Training, Check-in, Kinderwunsch, Module, Backup, Yazio-Import, Muster, Backup-Erinnerung, Meal-Prep, Portionen, Bewertung, neue Lebensmittellisten, Supplement-Check, Beste Wahl unterwegs, Diät-Pause, Wochenkonto, Meal-Prep für 2, schlankes Dashboard, „Heute“ anpassen, Supplement-Check für alle, Einnahmezeiten, Supplement-Rhythmus, Blutwerte/Vorrat/Eiweiß pro Mahlzeit/Tempo, Sattmacher, Tempo mit einem Jahr Daten) in einem simulierten iPhone:
 
 ```bash
 npm install

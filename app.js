@@ -34,7 +34,7 @@ function weekStart(k = dayKey()) { const d = keyToDate(k); const wd = (d.getDay(
 
 // ---------------------------------------------------------------- Daten
 const STORE_KEY = 'ideal-v1';
-const APP_VERSION = '2026-12-12.7';
+const APP_VERSION = '2026-12-21.1';
 const MEALS = [['breakfast', 'Frühstück'], ['lunch', 'Mittagessen'], ['dinner', 'Abendessen'], ['snack', 'Snacks']];
 const ACTIVITY = [
   [1.3, 'Wenig Bewegung – Büro, < 5.000 Schritte'],
@@ -165,9 +165,9 @@ function targets(p = S.profile, kg = currentWeight(), day = dayKey()) {
   const floor = p.sex === 'm' ? 1500 : 1200;
   let kcal = Math.max(floor, Math.round((tdee - deficit) / 10) * 10);
   if (p.kcalOverride) kcal = p.kcalOverride;
-  const brk = dietBreakOn(day);
+  const brk = day === null ? null : dietBreakOn(day);   // day = null: reines Grundziel ohne Diät-Pause und Wochenkonto
   if (brk) kcal = Math.max(floor, Math.round(tdee / 10) * 10);   // Diät-Pause: Erhaltung, Eiweiß bleibt
-  else kcal = Math.max(floor, kcal + weekShift(day));             // Wochenkonto: Extra-Tag, dafür andere Tage etwas weniger
+  else if (day !== null) kcal = Math.max(floor, kcal + weekShift(day));             // Wochenkonto: Extra-Tag, dafür andere Tage etwas weniger
   // Bei starkem Übergewicht Eiweiß an einem Referenzgewicht (BMI 27) bemessen
   const h = p.height / 100;
   const bmi = kg / (h * h);
@@ -234,7 +234,7 @@ function energyEstimate(days = 21) {
   const raw = avgIn - slope * 7700;
   const formula = targets({ ...S.profile, tdeeFactor: 1 }).formulaTdee;
   const factor = Math.min(1.25, Math.max(0.75, raw / formula));
-  const newT = targets({ ...S.profile, tdeeFactor: factor, kcalOverride: null });
+  const newT = targets({ ...S.profile, tdeeFactor: factor, kcalOverride: null }, currentWeight(), null);
   return { ready: true, avgIn, dTrend, span, perWeek: slope * 7, est: formula * factor, formula, factor, newKcal: newT.kcal, complete: intakes.length, weighIns: ws.length };
 }
 // Kinderwunsch: ein Spermienzyklus dauert ~74 Tage – Einnahme & Gewohnheiten über den Zyklus
@@ -475,7 +475,7 @@ const unitOf = (f) => (f && f.pp ? 'Stk.' : 'Port.');
 function amountText(food, grams) { return isPortionFood(food) ? `${fmt(grams / 100, grams % 100 ? 1 : 0)} ${unitOf(food)}` : `${fmt(grams)} g`; }
 function buildMeal(tpl, target) {
   const items = tpl.own ? tpl.items.map(([food, g]) => ({ food, g })).filter((x) => x.food && x.food.n)
-    : tpl.items.map(([name, g]) => ({ food: allFoods().find((f) => f.name === name && f.id === 'b:' + name) || allFoods().find((f) => f.name === name), g })).filter((x) => x.food);
+    : tpl.items.map(([name, g]) => ({ food: foodByName(name), g })).filter((x) => x.food);
   const kcal0 = items.reduce((x, i) => x + (i.food.n.kcal * i.g) / 100, 0) || 1;
   const fct = tpl.fixed ? 1 : tpl.own ? Math.min(1.25, Math.max(0.75, target / kcal0)) : Math.min(1.5, Math.max(0.6, target / kcal0));   // fixed: feste Portion aus dem Essensplan   // eigene Mahlzeiten nur sanft anpassen
   const rows = items.map(({ food, g }) => {
@@ -542,7 +542,7 @@ let gdMeal = null; let gdPort = 1; let gdQ = ''; let gdType = '';
 const GD_TYPES = [['breakfast', 'Frühstück'], ['lunch', 'Mittag'], ['dinner', 'Abend'], ['snack', 'Snack']];
 function gdRows(t, port) {
   const items = t.own ? t.items.map(([food, g]) => ({ food, g })).filter((x) => x.food && x.food.n)
-    : t.items.map(([name, g]) => ({ food: allFoods().find((f) => f.name === name && f.id === 'b:' + name) || allFoods().find((f) => f.name === name), g })).filter((x) => x.food);
+    : t.items.map(([name, g]) => ({ food: foodByName(name), g })).filter((x) => x.food);
   const rows = items.map(({ food, g }) => { const grams = Math.max(1, Math.round(g * port * 10) / 10); return { food, grams, m: macrosFor(food.n, grams) }; });
   return { rows, kcal: rows.reduce((x, r) => x + r.m.kcal, 0), p: rows.reduce((x, r) => x + r.m.p, 0) };
 }
@@ -550,7 +550,7 @@ function gdCard(t) {
   const m = gdRows(t, 1); const key = esc(tplKey(t));
   return `<div class="mr-card">
     <div class="row between"><b>${t.own ? '⭐ ' : ''}${rateBadge(tplKey(t))}${esc(t.name)}</b>${t.own ? '' : `<span class="muted small">⏱ ${t.min} Min</span>`}</div>
-    <div class="small muted" style="margin:2px 0 6px">${fmt(m.kcal * gdPort)} kcal · <b class="good">${fmt(m.p * gdPort)} g Eiweiß</b>${gdPort !== 1 ? ` · ${fmt(gdPort, 1)} Portionen` : ' pro Portion'}</div>
+    <div class="small muted" style="margin:2px 0 6px">${fmt(m.kcal * gdPort)} kcal · <b class="good">${fmt(m.p * gdPort)} g Eiweiß</b>${gdPort !== 1 ? ` · ${fmt(gdPort, gdPort % 1 ? 1 : 0)} Portionen` : ' pro Portion'}</div>
     <ul class="mr-items">${m.rows.map((r) => `<li><span>${esc(r.food.name.replace(/ \((roh oder gekocht|roh|gekocht)\)/, ''))}</span><span class="num muted">${amountText(r.food, r.grams * gdPort)}</span></li>`).join('')}</ul>
     ${t.tip ? `<p class="small muted" style="margin:4px 0 0">${t.own ? '🔁' : '💡'} ${esc(t.tip)}</p>` : ''}
     <div class="btns" style="margin-top:8px"><button class="sm primary" data-action="gd-add" data-k="${key}">Eintragen</button></div>
@@ -701,7 +701,7 @@ function checkinCard() {
   if (!checkinDue()) return '';
   const e = energyEstimate();
   if (!e || !e.ready) return '';
-  const T = targets(); const diff = e.newKcal - T.kcal;
+  const T = targets(S.profile, currentWeight(), null); const diff = e.newKcal - T.kcal;   // Grundziel vergleichen, nicht das von heute
   const same = Math.abs(diff) < 50;
   return `<div class="card checkin">
     <div class="row between"><h2>📊 Wochen-Check-in</h2><span class="muted small">letzte ${e.span} Tage</span></div>
@@ -725,21 +725,26 @@ function energyStatus() {
 }
 
 // ---------------------------------------------------------------- Mikronährstoffe
-// Referenzwerte für Männer (D-A-CH) und tolerierbare Obergrenzen (EFSA, nur wo relevant)
+// Referenzwerte für Männer (D-A-CH) und Grenzen für die Dauereinnahme (wie bei den Supplementen nach Studienlage)
 const MICROS = [
-  { k: 'zn', label: 'Zink', unit: 'mg', goal: 14, ul: 25, d: 1, why: 'Spermienbildung, Testosteron' },
-  { k: 'se', label: 'Selen', unit: 'µg', goal: 70, ul: 255, d: 0, why: 'Spermien-Beweglichkeit (im BLS nicht enthalten – nur Supplement)' },
-  { k: 'fol', label: 'Folat', unit: 'µg', goal: 300, ul: null, d: 0, why: 'DNA-Qualität der Spermien' },
-  { k: 'vd', label: 'Vitamin D', unit: 'µg', goal: 20, ul: 100, d: 1, why: 'Testosteron, Knochen (1 µg = 40 IE)' },
-  { k: 'b12', label: 'Vitamin B12', unit: 'µg', goal: 4, ul: null, d: 1, why: 'Spermienzahl, Energie' },
-  { k: 'n3', label: 'Omega-3', unit: 'g', goal: 1.5, ul: null, d: 1, why: 'Zellmembranen der Spermien' },
+  { k: 'zn', label: 'Zink', unit: 'mg', goal: 14, ul: 40, d: 1, why: 'Immunsystem, Haut, Testosteron' },
+  { k: 'se', label: 'Selen', unit: 'µg', goal: 70, ul: 255, d: 0, why: 'Schilddrüse, Zellschutz (im BLS nicht enthalten – nur Supplement)' },
+  { k: 'fol', label: 'Folat', unit: 'µg', goal: 300, ul: null, d: 0, why: 'Blutbildung, Zellteilung' },
+  { k: 'vd', label: 'Vitamin D', unit: 'µg', goal: 20, ul: 100, d: 1, why: 'Knochen, Muskeln, Immunsystem (1 µg = 40 IE)' },
+  { k: 'b12', label: 'Vitamin B12', unit: 'µg', goal: 4, ul: null, d: 1, why: 'Blutbildung, Nerven' },
+  { k: 'n3', label: 'Omega-3', unit: 'g', goal: 1.5, ul: null, d: 1, why: 'Herz, Gehirn, Augen' },
   { k: 'vc', label: 'Vitamin C', unit: 'mg', goal: 110, ul: null, d: 0, why: 'Antioxidans' },
   { k: 've', label: 'Vitamin E', unit: 'mg', goal: 14, ul: 300, d: 1, why: 'Antioxidans' },
   { k: 'mg', label: 'Magnesium', unit: 'mg', goal: 350, ul: null, d: 0, why: 'Muskeln, Schlaf' },
   { k: 'fib', label: 'Ballaststoffe', unit: 'g', goal: 30, ul: null, d: 0, why: 'Sättigung beim Abnehmen' },
 ];
-// Beitrag deiner Supplemente (laut Etikett), zählt nur an Tagen, an denen abgehakt
+// Beitrag deiner Supplemente, zählt nur an Tagen, an denen abgehakt: eingetragene Dosis, sonst Standardwert laut Etikett
 const SUPP_NUTRIENTS = { d3k2: { vd: 125 }, selen: { se: 200 }, folat: { fol: 400 }, vitd: { vd: 25 }, omega3: { n3: 1 }, zinc: { zn: 10 } };
+const SUPP_MICRO = { d3k2: ['vd', 'µg'], vitd: ['vd', 'µg'], selen: ['se', 'µg'], folat: ['fol', 'µg'], zinc: ['zn', 'mg'], b12: ['b12', 'µg'], magnesium: ['mg', 'mg'] };
+function suppNutrients(h) {
+  const key = suppKey(h); const m = SUPP_MICRO[key]; const v = m && parseDose(h.dose, key, m[1]);
+  return v ? { [m[0]]: v } : SUPP_NUTRIENTS[h.id] || null;
+}
 function microTotals(k) {
   const food = {}; const supp = {}; let kcalWith = 0; let kcalAll = 0;
   for (const e of dayEntries(k)) {
@@ -749,7 +754,7 @@ function microTotals(k) {
     for (const key in m) food[key] = (food[key] || 0) + (m[key] || 0) * e.grams / 100;
   }
   for (const h of activeSupps()) {
-    const add = SUPP_NUTRIENTS[h.id]; if (!add || !habitDone(h, k)) continue;
+    const add = habitDone(h, k) && suppNutrients(h); if (!add) continue;
     for (const key in add) supp[key] = (supp[key] || 0) + add[key];
   }
   return { food, supp, coverage: kcalAll ? kcalWith / kcalAll : 0 };
@@ -760,10 +765,12 @@ function microCard(k) {
   const rows = MICROS.map((m) => {
     const f = t.food[m.k] || 0; const s = t.supp[m.k] || 0; const tot = f + s;
     const pf = Math.min(100, (f / m.goal) * 100); const ps = Math.min(100 - pf, (s / m.goal) * 100);
-    const over = m.ul && tot > m.ul;
+    // passt die Dosis laut Blutwert, eigener Grenze oder Rhythmus, hier nicht noch einmal warnen
+    const fine = activeSupps().some((h) => (SUPP_MICRO[suppKey(h)] || [])[0] === m.k && (doseCheck(h) || {}).level === 'ok');
+    const over = m.ul && tot > m.ul && !fine;
     return `<div class="bar micro"><div class="lbl"><span>${m.label}</span><span class="num ${over ? 'warn' : tot >= m.goal ? 'good' : ''}">${fmt(tot, m.d)} / ${fmt(m.goal, m.d)} ${m.unit}${over ? ' ⚠️' : ''}</span></div>
       <div class="track"><div class="fill" style="width:${pf}%;background:var(--accent);float:left"></div><div class="fill" style="width:${ps}%;background:var(--protein);float:left;border-radius:0 99px 99px 0"></div></div>
-      ${over ? `<div class="small warn">Über der Obergrenze von ${fmt(m.ul)} ${m.unit} (EFSA) – mit Arzt/Ärztin besprechen.</div>` : ''}</div>`;
+      ${over ? `<div class="small warn">Mehr als ${fmt(m.ul)} ${m.unit} pro Tag ist auf Dauer nicht sinnvoll – Dosis oder Rhythmus beim Supplement anpassen.</div>` : ''}</div>`;
   }).join('');
   return `<div class="card">
     <div class="row between"><h2>🧬 Mikronährstoffe</h2><span class="small muted"><span class="dot" style="background:var(--accent)"></span>Essen <span class="dot" style="background:var(--protein)"></span>Supplemente</span></div>
@@ -829,7 +836,25 @@ function allFoods() {
   const offAt = OFFAT ? OFFAT.filter((f) => !S.foods[f.id]) : [];
   return [...own, ...allFoods.basics, ...offAt, ...(BLS || [])];
 }
-function getFood(id) { return id && (S.foods[id] || allFoods().find((f) => f.id === id)); }
+// Nachschlagen über Index statt jedes Mal ~52.000 Lebensmittel durchzugehen (Index je geladener Datenbank, einmal gebaut)
+const foodIdx = new WeakMap();
+function idxOf(list, key) {
+  if (!list) return null;
+  let o = foodIdx.get(list); if (!o) foodIdx.set(list, o = {});
+  if (!o[key]) { const m = o[key] = new Map(); for (const f of list) if (!m.has(f[key])) m.set(f[key], f); }
+  return o[key];
+}
+function lookupFood(key, v) {
+  if (!allFoods.basics) allFoods();
+  for (const l of [allFoods.basics, OFFAT, BLS]) { const f = l && idxOf(l, key).get(v); if (f) return f; }
+  return undefined;
+}
+function getFood(id) { return id && (S.foods[id] || lookupFood('id', id)); }
+function foodByName(name) {
+  if (!allFoods.basics) allFoods();
+  const b = idxOf(allFoods.basics, 'name').get(name); if (b && b.id === 'b:' + name) return b;
+  return Object.values(S.foods).find((f) => f.name === name) || lookupFood('name', name);
+}
 function rememberFood(food) {
   if (!food.id.startsWith('b:')) S.foods[food.id] = food;
   S.recent = [food.id, ...S.recent.filter((x) => x !== food.id)].slice(0, 40);
@@ -1115,7 +1140,8 @@ function platesFor(kg, bar = 20) {
   return { out, rest: Math.round(side * 100) / 100 };
 }
 function swapExercise(ei, name) {
-  const ex = S.active.exercises[ei]; if (!name || name === ex.name) return;
+  const ex = S.active && S.active.exercises[ei]; if (!ex) return closeSheet();   // Training inzwischen beendet
+  if (!name || name === ex.name) return;
   const old = ex.name;
   const fresh = newExercise(name, ex.sets.filter((s) => !s.warm).length, ex.target);
   // bereits erledigte Sätze behalten, offene mit Vorschlag der neuen Übung füllen
@@ -1149,7 +1175,9 @@ function weekReport() {
     const logged = days.filter((k) => dayEntries(k).length && dayTotals(k).kcal >= 800);
     const prs = wos.reduce((x, w) => x + w.exercises.reduce((y, e) => y + e.sets.filter((s) => s.pr).length, 0), 0);
     const hs = activeHabits().filter((h) => h.type !== 'auto');
-    const hab = days.length && hs.length ? days.reduce((x, k) => x + hs.filter((h) => habitDone(h, k)).length, 0) / (days.length * hs.length) : 0;
+    let habN = 0; let habD = 0;   // Ruhetage laut Supplement-Rhythmus zählen nicht mit
+    for (const k of days) for (const h of hs) { const d = habitDone(h, k); if (d || suppDue(h, k)) { habN++; if (d) habD++; } }
+    const hab = habN ? habD / habN : 0;
     const wt = S.weights.filter((w) => w.date >= from && w.date <= to);
     return { trainings: wos.length, sets: wos.reduce((x, w) => x + w.exercises.reduce((y, e) => y + e.sets.filter((s) => s.done).length, 0), 0),
       volume: wos.reduce((x, w) => x + (w.volume || 0), 0), prs, kcal: logged.length ? logged.reduce((x, k) => x + dayTotals(k).kcal, 0) / logged.length : null,
@@ -1457,7 +1485,7 @@ function habitDone(h, k) {
   if (h.type === 'check') return v;
   if (h.type === 'auto') {
     if (!S.profile) return false;
-    const T = targets();
+    const T = targets(S.profile, currentWeight(), k);   // Ziel des jeweiligen Tages (Extra-Tag, Diät-Pause)
     if (h.auto === 'protein') return v >= T.protein * 0.95;
     if (h.auto === 'kcal') return dayEntries(k).length > 0 && v >= T.kcal * 0.75 && v <= T.kcal * 1.05;
     return !!v;
@@ -1632,18 +1660,18 @@ function rhythmText(h) {
 const dueSupps = (k) => activeSupps().filter((h) => suppDue(h, k) || habitDone(h, k));
 // Grenzen nach aktueller Studienlage (Dosis aus Supplementen, Tagesschnitt). hint = ℹ️ beobachten, warn = ⚠️ Risiko in Studien belegt.
 // Quellen: Zink – Kupfermangel ab ~50 mg/Tag (CRN-Review; Duncan 2023, Br J Clin Pharmacol). Vitamin D – Metaanalyse 22 RCTs, 12.952 Personen:
-// 3.200–4.000 IE täglich verdoppeln Hyperkalzämie (Zittermann 2023, Am J Clin Nutr); 10.000 IE: 9 %. Selen – SELECT/NPC: Haarausfall ab 330 µg,
-// mehr Typ-2-Diabetes mit 200 µg (Stranges 2007). Eisen – EFSA 2024 „safe level“ 40 mg. Kalzium – Metaanalysen (Bolland 2010/11) zu Herzinfarkt.
+// 3.200–4.000 IE täglich verdoppeln Hyperkalzämie (Zittermann 2023, PMID 36853379); 10.000 IE: 9 %. Selen – SELECT: Haarausfall ab 330 µg gesamt; NPC:
+// mehr Typ-2-Diabetes mit 200 µg (Stranges 2007), Metaanalysen 2018: Vinceti RR 1,11, Kohler nicht signifikant. Eisen – EFSA 2024 „safe level“ 40 mg. Kalzium – Metaanalysen (Bolland 2010/11) zu Herzinfarkt.
 const SUPP_UL = {
   zinc: { u: 'mg', n: 'Zink', hint: 25, warn: 40,
     hintT: 'Über Monate kann das Kupfer senken – ab und zu Kupferwert prüfen lassen oder Rhythmus „Jeden 2. Tag“.',
-    warnT: 'In Studien sinkt ab ~50 mg/Tag das Kupfer deutlich (Blutarmut, Nervenschäden möglich). Dosis senken oder seltener nehmen.' },
+    warnT: 'Ab ~50 mg/Tag kann auf Dauer Kupfer fehlen (Blutarmut, Nervenschäden) – nicht jede Studie zeigt das, Einzelfälle sind aber belegt. Dosis senken oder seltener nehmen.' },
   vitd: { u: 'µg', n: 'Vitamin D', hint: 75, warn: 101,
     hintT: 'Metaanalyse (22 Studien, ~13.000 Personen, 2023): 3.200–4.000 IE täglich verdoppeln das Risiko für zu viel Kalzium im Blut. Ohne Blutwert lieber darunter.',
     warnT: 'Über 4.000 IE täglich steigt das Risiko für zu viel Kalzium im Blut weiter (bei 10.000 IE in einer Studie 9 %). Nur nach Blutwert (25-OH-Vitamin-D) – sonst „Jeden 2. Tag“ oder niedriger.' },
   selen: { u: 'µg', n: 'Selen', hint: 150, warn: 200,
     hintT: 'Mit Essen (~50 µg) bist du nah an der Grenze. Langfristig reichen 50–100 µg.',
-    warnT: 'In großen Studien (NPC, SELECT) brachten 200 µg täglich mehr Typ-2-Diabetes und keinen Schutz; ab ~330 µg Haarausfall. Lieber 50–100 µg oder seltener.' },
+    warnT: 'Mit 200 µg täglich gab es in der NPC-Studie mehr Typ-2-Diabetes; neuere Metaanalysen sind uneinig (kein bis +11 %). Ab ~330 µg gesamt Haarausfall. Lieber 50–100 µg oder seltener.' },
   magnesium: { u: 'mg', n: 'Magnesium', hint: 350, warn: 9e9,
     hintT: 'Mehr als ~350 mg als Supplement machen oft Durchfall – ungefährlich, aber dann Dosis teilen.' },
   folat: { u: 'µg', n: 'Folsäure', hint: 800, warn: 1001,
@@ -1660,10 +1688,10 @@ const SUPP_UL = {
 };
 SUPP_UL.d3k2 = SUPP_UL.vitd;
 // „25 mg“, „5.000 IE“, „1,5 mg“ → Menge in der Einheit der Obergrenze
-function parseDose(s, key) {
-  const ul = SUPP_UL[key]; if (!ul || !s) return null;
+function parseDose(s, key, unit) {
+  const ul = unit ? { u: unit } : SUPP_UL[key]; if (!ul || !s) return null;
   const m = String(s).match(/(\d{1,3}(?:\.\d{3})+|\d+(?:[,.]\d+)?)\s*(mg|µg|μg|ug|mcg|ie|i\.e\.|iu|g)(?![a-zäöü])/i); if (!m) return null;
-  let v = /^\d{1,3}(\.\d{3})+$/.test(m[1]) ? Number(m[1].replace(/\./g, '')) : Number(m[1].replace(',', '.'));
+  let v = /^[1-9]\d{0,2}(\.\d{3})+$/.test(m[1]) ? Number(m[1].replace(/\./g, '')) : Number(m[1].replace(',', '.'));
   const u = m[2].toLowerCase().replace('μ', 'µ').replace('i.e.', 'ie');
   if (u === 'ie' || u === 'iu') { if (ul.u !== 'µg') return null; v /= 40; }
   else if (u === 'g') v *= ul.u === 'mg' ? 1000 : 1e6;
@@ -1684,7 +1712,8 @@ function doseCheck(h) {
   if (own) return avg > own ? { level: 'warn', ok: false, text: `${per} – über deiner eigenen Grenze von ${fmtU(own)}.` }
     : { level: 'ok', ok: true, text: `${per} – innerhalb deiner eigenen Grenze (${fmtU(own)}).` };
   const labOk = (k, lo, hi) => { const l = labLatest(k); return l && daysBetween(l.date, dayKey()) <= 183 && l.vals[k] >= lo && l.vals[k] <= hi ? l : null; };
-  const lab = vd ? labOk('vitd', 30, 60) : key === 'zinc' && avg < 50 ? labOk('copper', 70, 155) : key === 'iron' ? labOk('ferritin', 0, 29.9) : null;
+  const lab = vd ? avg <= 250 && labOk('vitd', 30, 60)   // über 10.000 IE/Tag entwarnt auch ein guter Blutwert nicht
+     : key === 'zinc' && avg < 50 ? labOk('copper', 70, 155) : key === 'iron' ? labOk('ferritin', 0, 29.9) : null;
   if (lab && avg >= ul.hint) return { level: 'ok', ok: true, text: `${per} – dein Blutwert vom ${fmtDay(lab.date)} (${vd ? 'Vitamin D' : key === 'zinc' ? 'Kupfer' : 'Ferritin'} ${fmt(lab.vals[vd ? 'vitd' : key === 'zinc' ? 'copper' : 'ferritin'])}) passt dazu.` };
   if (need) return v >= ul.hint ? { level: 'ok', ok: true, text: `${per} – als Dauerdosis zu viel, gelegentlich ok.` } : null;
   if (avg >= ul.warn) return { level: 'warn', ok: false, text: `${per}: ${ul.warnT}` };
@@ -1878,9 +1907,10 @@ function habitHistory() {
   if (!list.length) return '<div class="empty small">Keine Gewohnheiten aktiv.</div>';
   return list.map((h) => {
     const done = days.filter((k) => habitDone(h, k)).length;
+    const due = days.filter((k) => suppDue(h, k) || habitDone(h, k)).length;
     const st = habitStreak(h);
     return `<div class="hrow"><div class="row between"><span>${esc(h.icon)} ${esc(h.name)}</span>
-      <span class="muted small num">${st >= 1 ? `🔥 ${st} ${st === 1 ? 'Tag' : 'Tage'} · ` : ''}${Math.round((done / 28) * 100)} %</span></div>
+      <span class="muted small num">${st >= 1 ? `🔥 ${st} ${st === 1 ? 'Tag' : 'Tage'} · ` : ''}${h.need ? `${done}×` : `${due ? Math.round((done / due) * 100) : 0} %`}</span></div>
       <div class="hgrid">${days.map((k) => {
         const d = habitDone(h, k);
         const part = !d && (h.type === 'count' || h.type === 'number') && habitValue(h, k) > 0;
@@ -2154,7 +2184,7 @@ const views = {
         <p class="small muted" style="margin:0 0 6px">Eintragen für <b>heute</b> als:</p>
         <div class="chips scroll">${GD_TYPES.map(([id, l]) => `<button class="chip ${meal === id ? 'on' : ''}" data-action="gd-meal" data-v="${id}">${l}</button>`).join('')}</div>
         <p class="small muted" style="margin:10px 0 6px">Portionen:</p>
-        <div class="chips scroll">${[0.5, 1, 1.5, 2].map((x) => `<button class="chip ${gdPort === x ? 'on' : ''}" data-action="gd-port" data-v="${x}">${fmt(x, 1)}×</button>`).join('')}</div>
+        <div class="chips scroll">${[0.5, 1, 1.5, 2].map((x) => `<button class="chip ${gdPort === x ? 'on' : ''}" data-action="gd-port" data-v="${x}">${fmt(x, x % 1 ? 1 : 0)}×</button>`).join('')}</div>
       </div>
       <div class="card"><h2>📋 Mein Essensplan</h2>${plan.map(gdCard).join('')}</div>
       ${own.length ? `<div class="card"><h2>⭐ Meine Mahlzeiten</h2>${own.map(gdCard).join('')}</div>` : ''}
@@ -3654,6 +3684,7 @@ const forms = {
   },
   'supp-cfg'(fd, form) {
     const h = S.habits.find((x) => x.id === form.dataset.id); if (!h) return;
+    if (fd.get('rhythm') === 'days' && !fd.getAll('d').length) return toast('Bitte mindestens einen Wochentag wählen');   // vor jeder Änderung prüfen
     const name = String(fd.get('name') || '').trim(); if (name) h.name = name;
     h.dose = String(fd.get('dose') || '').trim(); h.time = fd.get('time') || h.time;
     const ulv = num(fd.get('ul')); if (ulv > 0) h.ul = ulv; else delete h.ul;
@@ -3662,10 +3693,10 @@ const forms = {
     const price = num(fd.get('price')); if (price > 0) h.price = price; else delete h.price;
     const st = String(fd.get('stock') || '').trim();
     if (st === '') { delete h.stock; delete h.stockDate; }
-    else if (Math.round(num(st)) !== stockLeft(h)) { h.stock = Math.round(num(st)); h.stockDate = habitDone(h, dayKey()) ? addDays(dayKey(), 1) : dayKey(); }
+    else if (num(st) !== stockLeft(h)) { h.stock = num(st); h.stockDate = habitDone(h, dayKey()) ? addDays(dayKey(), 1) : dayKey(); }
     const r = fd.get('rhythm'); delete h.every; delete h.days; delete h.need; delete h.start;
     if (r === 'need') h.need = true;
-    else if (r === 'days') { const ds = fd.getAll('d').map(Number); if (!ds.length) return toast('Bitte mindestens einen Wochentag wählen'); if (ds.length < 7) h.days = ds; }
+    else if (r === 'days') { const ds = fd.getAll('d').map(Number); if (ds.length < 7) h.days = ds; }
     else { const n = r === 'n' ? Math.round(num(fd.get('n'))) : Number(r); if (n > 1) { h.every = Math.min(30, n); h.start = fd.get('start') || dayKey(); } }
     save(); closeSheet(); render();
     const dc = doseCheck(h); toast(dc && dc.level === 'warn' ? `⚠️ ${h.name}: Dosis zu hoch` : `${h.name} gespeichert${rhythmText(h) ? ' · ' + rhythmText(h) : ''}`);
@@ -4216,12 +4247,15 @@ Object.assign(actions, {
   'plan-shop': () => { planToShop(); save(); render(); openShop(); },
   'plan-apply': () => {
     const plan = S.plan; if (!plan) return; let n = 0; let skip = 0;
+    if (addDays(plan.sunday, plan.days) < dayKey()) return toast('Dieser Plan ist abgelaufen – oben „Plan neu erstellen“');
     for (const d of plan.dishes) for (const c of d.cells) {
       const k = addDays(plan.sunday, c.d);
+      if (k < dayKey()) continue;   // vergangene Tage nicht nachträglich als gegessen eintragen
       if (dayEntries(k).some((e) => e.meal === c.slot)) { skip++; continue; }   // schon Geplantes/Gegessenes bleibt
       for (const r of d.rows) {
         const f = planFood(r.name); if (!f) continue; const grams = Math.max(1, Math.round(r.total / d.portions));
         addEntry(k, { id: uid(), foodId: f.id, name: f.name, brand: f.brand, n: f.n, portion: f.portion, portionName: f.portionName, grams, meal: c.slot, treat: isTreatFood(f), prep: true, tpl: d.key, ...macrosFor(f.n, grams) });
+        if (k === dayKey()) dayEntries(k).at(-1).planned = true;   // heute: erst nach dem Bestätigen gegessen
       }
       n++;
     }
@@ -4433,7 +4467,7 @@ function suppCostMonth() {
 }
 function stockHints() {
   const low = activeSupps().map((h) => [h, stockInfo(h)]).filter(([, s]) => s && s.low);
-  return low.map(([h, s]) => `<div class="hint stock-low">🛒 <b>${esc(h.name)}</b>: noch ${fmt(s.left)} Stück${s.days != null ? ` (${s.days === 0 ? 'heute letzte' : `~${s.days} Tage`})` : ''} – nachkaufen
+  return low.map(([h, s]) => `<div class="hint stock-low">🛒 <b>${esc(h.name)}</b>: ${s.left ? `noch ${fmt(s.left, s.left % 1 ? 1 : 0)} Stück${s.days != null ? ` (${s.days < 1 ? 'reicht nicht mehr für morgen' : `~${s.days} ${s.days === 1 ? 'Tag' : 'Tage'}`})` : ''}` : 'aufgebraucht'} – nachkaufen
     <button class="sm" data-action="stock-refill" data-id="${h.id}">✓ Nachgekauft${h.pack ? ` (+${fmt(h.pack)})` : ''}</button></div>`).join('');
 }
 
@@ -4471,6 +4505,7 @@ function tempoCheck() {
   return { level: 'ok', pct, target, pHit, train };
 }
 function tempoBanner() {
+  if (dietBreakOn(dayKey()) || pauseOn(dayKey())) return '';
   const t = tempoCheck(); if (!t || t.level !== 'fast') return '';
   if (S.tempoSkip && daysBetween(S.tempoSkip, dayKey()) < 7) return '';
   const extra = [t.pHit != null && t.pHit < 0.7 ? `Eiweiß nur an ${Math.round(t.pHit * 100)} % der Tage erreicht – gerade jetzt wichtig.` : '',
@@ -4485,7 +4520,8 @@ function suppWeekLine(from, to) {
   const days = []; for (let k = from; k <= to && k <= dayKey(); k = addDays(k, 1)) days.push(k);
   // erst ab dem ersten Abhaken zählen (sonst zählt ein neues Supplement rückwirkend als vergessen)
   const first = (h) => Object.keys(S.habitLog).filter((k) => S.habitLog[k] && S.habitLog[k][h.id]).sort()[0];
-  const rows = activeSupps().filter((h) => !h.need).map((h) => { const f = first(h); const due = f ? days.filter((k) => k >= f && suppDue(h, k)) : []; return [h, due.filter((k) => habitDone(h, k)).length, due.length]; }).filter(([, , n]) => n);
+  const rows = activeSupps().filter((h) => !h.need).map((h) => { const f = first(h); const due = f ? days.filter((k) => k >= f && suppDue(h, k) && (k < dayKey() || habitDone(h, k))) : [];   // heute zählt erst, wenn abgehakt
+    return [h, due.filter((k) => habitDone(h, k)).length, due.length]; }).filter(([, , n]) => n);
   if (!rows.length) return '';
   const all = rows.reduce((a, r) => a + r[1], 0); const tot = rows.reduce((a, r) => a + r[2], 0);
   return `<div class="supp-week small"><b>💊 Supplemente ${Math.round((all / tot) * 100)} %</b> · ${rows.map(([h, d, n]) => `<span class="${d < n ? 'warn' : ''}">${esc(h.name)} ${d}/${n}</span>`).join(' · ')}</div>`;
@@ -4501,8 +4537,8 @@ Object.assign(actions, {
   },
   'tempo-skip': () => { S.tempoSkip = dayKey(); save(); render(); },
   'tempo-accept': (el) => {
-    const add = Number(el.dataset.add) || 0; S.profile.kcalOverride = targets().kcal + add; S.tempoSkip = dayKey();
-    save(); render(); toast(`Neues Ziel: ${fmt(targets().kcal)} kcal – Muskeln bedankt sich 💪`);
+    const add = Number(el.dataset.add) || 0; S.profile.kcalOverride = targets(S.profile, currentWeight(), null).kcal + add; S.tempoSkip = dayKey();
+    save(); render(); toast(`Neues Ziel: ${fmt(targets().kcal)} kcal – deine Muskeln danken es dir 💪`);
   },
 });
 Object.assign(forms, {

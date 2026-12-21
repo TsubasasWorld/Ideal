@@ -43,7 +43,7 @@ test('Lokale Suche mit österreichischen Begriffen (BLS geladen)', async () => {
 test('Lebensmittel hinzufügen, Menge ändern, Summen stimmen', async () => {
   const p = await openApp(srv.url, baseState());
   await p.click('text=+ Essen eintragen'); await p.fill('#food-q', 'skyr'); await p.waitForTimeout(200);
-  await p.click('#food-results li >> nth=0');
+  await p.click('#food-results [data-action=pick-food] >> nth=0');
   await p.fill('#amount-g', '300'); await p.click('text=Hinzufügen');
   const e = await evalS(p, () => dayEntries(dayKey())[0]);
   assert.equal(e.grams, 300); assert.ok(e.kcal > 150 && e.kcal < 250);
@@ -99,7 +99,7 @@ test('Morgen vorplanen und am Tag bestätigen', async () => {
   await p.click('#nav [data-nav=food]'); await p.click('[data-action=day][data-d="1"]');
   assert.match(await p.textContent('.daynav b'), /Morgen/);
   await p.click('[data-action=add-food][data-meal=lunch]'); await p.fill('#food-q', 'skyr'); await p.waitForTimeout(200);
-  await p.click('#food-results li >> nth=0'); await p.click('text=Hinzufügen'); await p.click('[data-action=add-done]');
+  await p.click('#food-results [data-action=pick-food] >> nth=0'); await p.click('text=Hinzufügen'); await p.click('[data-action=add-done]');
   const planned = await evalS(p, () => dayEntries(addDays(dayKey(), 1))[0].planned);
   assert.equal(planned, true);
   // Am nächsten Tag: Uhr vorstellen und bestätigen
@@ -115,7 +115,7 @@ test('Mehrere Sachen hintereinander eintragen, ohne neu zu starten', async () =>
   await p.click('[data-action=add-food][data-meal=breakfast]');
   for (const q of ['semmel', 'kochschinken', 'gurke']) {
     await p.fill('#food-q', q); await p.waitForTimeout(250);
-    await p.click('#food-results li >> nth=0'); await p.click('text=Hinzufügen');
+    await p.click('#food-results [data-action=pick-food] >> nth=0'); await p.click('text=Hinzufügen');
     await p.waitForSelector('#food-q');                       // wieder im Suchfenster
   }
   assert.match(await p.textContent('.add-basket'), /3 eingetragen/);
@@ -135,9 +135,9 @@ test("Neue Listen: McDonald's pro Stück, Gasthaus-Gerichte, Produkte aus Deutsc
   await p.click('[data-action=add-food][data-meal=lunch]');
   // McDonald's: Suche auch ohne Apostroph, Eingabe in Stück
   await p.fill('#food-q', 'mcdonalds big mac'); await p.waitForTimeout(250);
-  assert.match(await p.textContent('#food-results li >> nth=0'), /Big Mac/);
-  assert.match(await p.textContent('#food-results li >> nth=0'), /\/ Stück/);
-  await p.click('#food-results li >> nth=0');
+  assert.match(await p.textContent('#food-results [data-action=pick-food] >> nth=0'), /Big Mac/);
+  assert.match(await p.textContent('#food-results [data-action=pick-food] >> nth=0'), /\/ Stück/);
+  await p.click('#food-results [data-action=pick-food] >> nth=0');
   assert.match(await p.textContent('#sheet'), /Anzahl \(Stück\)/);
   await p.click('[data-action=set-grams][data-g="2"]');
   await p.click('text=Hinzufügen');
@@ -145,7 +145,7 @@ test("Neue Listen: McDonald's pro Stück, Gasthaus-Gerichte, Produkte aus Deutsc
   assert.equal(e.grams, 200); assert.equal(Math.round(e.kcal), 2 * e.n.kcal); assert.equal(e.pp, true);
   // Gasthaus-Gericht mit Portion
   await p.fill('#food-q', 'schweinsbraten knödel'); await p.waitForTimeout(250);
-  assert.match(await p.textContent('#food-results li >> nth=0'), /Schweinsbraten/);
+  assert.match(await p.textContent('#food-results [data-action=pick-food] >> nth=0'), /Schweinsbraten/);
   await p.click('[data-action=add-done]');
   assert.match(await p.textContent('#main'), /2 Stk\./);
   // Produkt aus Deutschland per Barcode, ohne Internet
@@ -458,7 +458,7 @@ test('Sattmacher: 🟢/🔴 in der Suche und Erklärung beim Antippen', async ()
   assert.equal(await lv('cola zero'), null);
   await p.click('text=+ Essen eintragen'); await p.fill('#food-q', 'skyr'); await p.waitForTimeout(250);
   assert.ok(await p.$('#food-results .sat.good'));
-  await p.click('#food-results li >> nth=0');
+  await p.click('#food-results [data-action=pick-food] >> nth=0');
   assert.match(await p.textContent('#sheet'), /Sattmacher.*viel Eiweiß/);
   noErrors(p);
 });
@@ -480,11 +480,85 @@ test('Tempo: „Heute“ und „Verlauf“ bleiben mit einem Jahr Daten flott', 
   noErrors(p);
 });
 
+test('Wochenplaner: Plan erstellen und eintragen, alter Plan trägt nichts rückwirkend ein', async () => {
+  const p = await openApp(srv.url, baseState());
+  await p.click('#nav [data-nav=food]'); await p.click('[data-action=plan-open]');
+  await p.click('[data-action=plan-make][data-v=new]');
+  await p.click('[data-action=plan-apply]');
+  assert.ok(await evalS(p, () => plannedFromToday().n) > 0);
+  assert.ok(await evalS(p, () => S.shop.items.length) > 0);
+  // Plan, der vor 3 Tagen begonnen hat: Vergangenes bleibt leer, heute ist „geplant“ und nicht „gegessen“
+  const r = await evalS(p, () => { S.diary = {}; S.plan = makePlan(5); S.plan.sunday = addDays(dayKey(), -3); actions['plan-apply']();
+    return { past: Object.keys(S.diary).filter((k) => k < dayKey()).length, eaten: dayEntries(dayKey()).filter((e) => !e.planned).length, today: plannedOf(dayKey()).length }; });
+  assert.equal(r.past, 0); assert.equal(r.eaten, 0); assert.ok(r.today > 0);
+  // ganz abgelaufen → Hinweis statt Einträge
+  assert.equal(await evalS(p, () => { S.diary = {}; S.plan.sunday = addDays(dayKey(), -20); actions['plan-apply'](); return Object.keys(S.diary).length; }), 0);
+  noErrors(p);
+});
+
+test('Gerichte: Reiter und Dialog tragen feste Portionen ein, geplante lassen sich entfernen', async () => {
+  const p = await openApp(srv.url, baseState());
+  await p.click('#nav [data-nav=dishes]');
+  await p.click('[data-action=gd-meal][data-v=lunch]'); await p.click('[data-action=gd-port][data-v="2"]');
+  await p.click('[data-action=gd-add] >> nth=0');
+  assert.ok(await evalS(p, () => dayEntries(dayKey()).filter((e) => e.meal === 'lunch').reduce((a, e) => a + e.kcal, 0)) > 500);
+  await p.click('#nav [data-nav=food]'); await p.click('[data-action=add-food][data-meal=dinner]');
+  await p.click('[data-action=gd-add-sheet] >> nth=0');
+  assert.ok(await evalS(p, () => dayEntries(dayKey()).some((e) => e.meal === 'dinner')));
+  const n = await evalS(p, () => { addEntry(addDays(dayKey(), 1), { id: 'pl', meal: 'lunch', name: 'x', kcal: 1, p: 0, c: 0, f: 0 }); const before = dayEntries(dayKey()).length; actions['plan-clear'](); return [plannedFromToday().n, dayEntries(dayKey()).length - before]; });
+  assert.deepEqual(n, [0, 0]);                                  // Gegessenes bleibt
+  noErrors(p);
+});
+
+test('Rechenfehler vom 21.12.: Ziele, Quoten, Mikronährstoffe, Vorrat', async () => {
+  const p = await openApp(srv.url, baseState());
+  const r = await evalS(p, () => {
+    const out = {}; const sel = S.habits.find((h) => h.id === 'selen'); const y = addDays(dayKey(), -1);
+    // Extra-Tag heute verändert weder das dauerhafte Ziel noch die Gewohnheit von gestern
+    const base = targets().kcal; const q = { id: 'q', type: 'auto', auto: 'kcal' };
+    S.diary[y] = [{ id: 'x', meal: 'lunch', kcal: base, p: 10, c: 0, f: 0, name: 'x' }];
+    S.weekPlan = { ws: weekStart(), day: dayKey(), extra: 1500, from: dayKey() };
+    out.gestern = habitDone(q, y);
+    const el = document.createElement('i'); el.dataset.add = 100; actions['tempo-accept'](el); S.weekPlan = null; out.plus = targets().kcal - base; S.profile.kcalOverride = null;
+    // kein Tempo-Hinweis in der Diät-Pause
+    S.tempoSkip = null; S.weights = Array.from({ length: 40 }, (_, i) => ({ date: addDays(dayKey(), -39 + i), kg: 95 - i * 0.2 })); save();
+    out.vor = !!tempoBanner(); S.dietBreaks = [{ from: dayKey(), to: dayKey() }]; out.pause = !!tempoBanner(); S.dietBreaks = [];
+    // eingetragene Dosis zählt, auch bei eigenen Supplementen
+    S.habits.push({ id: 'h-zn', name: 'Zink', dose: '25 mg', type: 'check', cat: 'Supplemente', active: true }); sel.dose = '50 µg';
+    setHabit(sel, dayKey(), true); setHabit(S.habits.at(-1), dayKey(), true); out.micro = microTotals(dayKey()).supp;
+    // jeden 2. Tag lückenlos genommen = 100 %
+    S.habits.forEach((h) => { h.active = h === sel; }); sel.every = 2; sel.start = addDays(dayKey(), -28);
+    for (let i = 0; i <= 28; i += 2) setHabit(sel, addDays(dayKey(), -i), true);
+    const d = document.createElement('div'); d.innerHTML = habitHistory(); out.quote = d.querySelector('.hrow .muted').textContent;
+    sel.per = 0.5; sel.stock = 4.5; sel.stockDate = addDays(dayKey(), 1); openSuppCfg('selen'); return out;
+  });
+  assert.equal(r.gestern, true); assert.equal(r.plus, 100); assert.deepEqual([r.vor, r.pause], [true, false]);
+  assert.deepEqual(r.micro, { se: 50, zn: 25 }); assert.match(r.quote, /100 %/);
+  // „Wochentage“ ohne Auswahl lässt alles unverändert; halbe Stück bleiben erhalten
+  await p.selectOption('#sheet select[name=rhythm]', 'days'); await p.click('#sheet button.primary');
+  assert.equal(await evalS(p, () => S.habits.find((h) => h.id === 'selen').every), 2);
+  await p.selectOption('#sheet select[name=rhythm]', '2'); await p.click('#sheet button.primary');
+  assert.equal(await evalS(p, () => S.habits.find((h) => h.id === 'selen').stock), 4.5);
+  noErrors(p);
+});
+
+test('Lebensmittel-Index: gleiche Treffer wie die volle Liste, Vitamin-D-Entwarnung hat eine Grenze', async () => {
+  const p = await openApp(srv.url, baseState());
+  await p.click('#nav [data-nav=food]'); await p.click('[data-action=add-food] >> nth=0'); await p.fill('#food-q', 'semmel');
+  await p.waitForFunction(() => BLS && OFFAT);
+  assert.equal(await evalS(p, () => { const all = allFoods(); let bad = 0;
+    for (let i = 0; i < all.length; i += 997) { if (getFood(all[i].id) !== all.find((f) => f.id === all[i].id)) bad++; if (!foodByName(all[i].name)) bad++; }
+    return bad; }), 0);
+  assert.deepEqual(await evalS(p, () => { S.labs = [{ date: dayKey(), vals: { vitd: 45 } }]; const h = { id: 'vitd', name: 'Vitamin D', active: true };
+    return ['5000 IE', '20000 IE'].map((dose) => doseCheck({ ...h, dose }).level); }), ['ok', 'warn']);
+  noErrors(p);
+});
+
 // ---------------------------------------------------------------- Naschen
 test('Nasch-Budget: Süßes wird erkannt und gezählt, Heißhunger-Knopf läuft', async () => {
   const p = await openApp(srv.url, baseState());
   await p.click('text=+ Essen eintragen'); await p.fill('#food-q', 'gummibärchen'); await p.waitForTimeout(250);
-  await p.click('#food-results li >> nth=0');
+  await p.click('#food-results [data-action=pick-food] >> nth=0');
   assert.equal(await p.isChecked('input[name=treat]'), true);
   await p.fill('#amount-g', '44'); await p.click('text=Hinzufügen');
   await p.click('[data-action=add-done]');      // Nasch-Frage kommt erst nach „Fertig“
