@@ -660,7 +660,9 @@ test('Kinderwunsch-Bereich ist weg, alte Daten bleiben gespeichert', async () =>
 
 test('Module ausblenden', async () => {
   const p = await openApp(srv.url, baseState());
-  assert.ok(await p.$('.card.quote'));
+  assert.equal(await p.$('.card.quote'), null);                // Spruch ist standardmäßig aus, lässt sich einschalten
+  await p.click('#nav [data-nav=settings]'); await p.click('label.switch:has(input[data-id=quote])');
+  await p.click('#nav [data-nav=today]'); assert.ok(await p.$('.card.quote'));
   await p.click('#nav [data-nav=settings]'); await p.click('label.switch:has(input[data-id=quote])');
   await p.click('#nav [data-nav=today]');
   assert.equal(await p.$('.card.quote'), null);
@@ -707,6 +709,7 @@ test('Deine Muster: Wochenend-Effekt, Kalorienquellen, Eiweiß-Tipp', async () =
   }
   const p = await openApp(srv.url, baseState({ diary }));
   await p.click('#nav [data-nav=progress]');
+  await p.click('[data-action=ov-tab][data-v=month]'); await p.click('#patterns summary');
   await p.waitForSelector('#patterns .pat-week');
   const st = await evalS(p, () => { const s = patternStats(30); return { n: s.n, weekend: Math.round(s.weekend), top: s.topKcal[0].name, tips: patternTips(s).join(' ') }; });
   assert.equal(st.n, 28);
@@ -715,8 +718,47 @@ test('Deine Muster: Wochenend-Effekt, Kalorienquellen, Eiweiß-Tipp', async () =
   assert.match(st.tips, /Fr–So/);
   assert.match(st.tips, /Eiweißziel/);
   assert.match(st.tips, /Gemüse nur an/);
-  await p.click('[data-action=pat-range][data-v=all]');
-  assert.equal(await p.$eval('[data-action=pat-range].on', (e) => e.dataset.v), 'all');
+  noErrors(p);
+});
+
+test('Übersicht: Woche, Monat, Jahr in einer Karte, volle Tage und Vergleich', async () => {
+  const diary = {}; for (let i = 0; i <= 60; i++) diary[ago(i)] = [{ id: 'a' + i, name: 'Essen', meal: 'lunch', kcal: i === 0 ? 900 : i <= 7 ? 2000 : i <= 14 ? 2200 : 2400, p: 150, c: 200, f: 60 }];
+  const p = await openApp(srv.url, baseState({ diary, weights: Array.from({ length: 60 }, (_, i) => ({ date: ago(59 - i), kg: 93 - i * 0.05 })) }));
+  await p.click('#nav [data-nav=progress]');
+  const txt = await p.textContent('#overview');
+  assert.match(txt, /7 erfasst/); assert.match(txt, /Ø kcal2.000-200/);         // heute (900) zählt nicht mit
+  assert.doesNotMatch(txt, /Trainings/);                                        // ohne Training keine Trainingszeilen
+  await p.click('[data-action=ov-tab][data-v=month]'); assert.match(await p.textContent('#overview'), /30 erfasst.*kg Gewicht.*Was du daraus machen kannst/s);
+  await p.click('[data-action=ov-tab][data-v=year]'); assert.ok(await p.$('#overview svg.year')); assert.match(await p.textContent('#overview'), /60 erfasst/);
+  await p.click('#nav [data-nav=today]'); await evalS(p, () => actions['report-open']()); assert.equal(await p.$eval('[data-action=ov-tab].on', (e) => e.dataset.v), 'week');
+  noErrors(p);
+});
+
+test('Gerichte-Reiter: passend zur Mahlzeit, aufklappen, suchen, für morgen planen', async () => {
+  const p = await openApp(srv.url, baseState());
+  await p.click('#nav [data-nav=dishes]'); await p.click('[data-action=gd-meal][data-v=breakfast]');
+  const types = () => p.$$eval('#gd-list [data-action=gd-add]', (e) => e.map((x) => MEAL_TEMPLATES.find((t) => 't:' + t.name === x.dataset.k).types.includes('breakfast')));
+  assert.ok((await types()).every(Boolean));
+  await p.click('.gd-row [data-action=gd-toggle] >> nth=0'); assert.equal(await p.$eval('.gd-row .gd-more', (e) => e.hidden), false);
+  await p.click('[data-action=gd-day][data-v="1"]'); await p.click('[data-action=gd-add] >> nth=0');
+  assert.deepEqual(await evalS(p, () => [dayEntries(dayKey()).length, plannedOf(addDays(dayKey(), 1)).length > 0]), [0, true]);
+  await p.fill('[data-bind=gd-q]', 'chili'); assert.ok((await p.$$eval('.gd-name b', (e) => e.map((x) => x.textContent))).every((n) => /chili/i.test(n)));
+  await p.fill('[data-bind=gd-q]', ''); await p.check('[data-bind=gd-all]'); assert.ok(!(await types()).every(Boolean));
+  noErrors(p);
+});
+
+test('Wochenplan: größere Portion für Person 2 – Einkauf wächst, Tagebuch und eigene Box bleiben', async () => {
+  const p = await openApp(srv.url, baseState());
+  const r = await evalS(p, () => {
+    const run = (z) => { S.planHistory = []; S.boxes = []; S.diary = {}; S.planPrefs = { ...planPrefs(), people: 2, sizes: [z, 1, 1], start: 'tomorrow', days: 4, breakfast: true, dinner: false, dishes: 1 }; S.plan = makePlan(4);
+      planSwap('A', 't:Plan A: Gnocchi-Faschiertes (Box)'); openPlanner(); const txt = document.querySelector('#sheet').textContent; actions['plan-apply'](); const b = document.createElement('i'); b.dataset.id = 'A'; actions['box-cooked'](b);
+      const es = dayEntries(addDays(dayKey(), 1)); const d = S.plan.dishes[0]; const fr = S.plan.dishes.find((x) => x.fresh);
+      return { total: d.rows.reduce((a, x) => a + x.total, 0), lunch: Math.round(es.filter((e) => e.meal === 'lunch').reduce((a, e) => a + e.kcal, 0)), br: es.filter((e) => e.meal === 'breakfast').map((e) => e.grams).join(), boxes: boxTotal(S.boxes[0]), txt, eggs: fr.rows.filter((x) => /^Ei \(/.test(x.name)).every((x) => x.total % 60 === 0) }; };
+    return [run(1), run(1.5)];
+  });
+  assert.deepEqual(r.map((x) => x.boxes), [8, 8]); assert.equal(r[1].br, r[0].br); assert.ok(r[1].eggs);
+  assert.ok(Math.abs(r[1].total / r[0].total - 1.25) < 0.03, r[1].total / r[0].total); assert.ok(Math.abs(r[1].lunch - r[0].lunch) < 15, JSON.stringify(r.map((x) => x.lunch)));
+  assert.match(r[1].txt, /Person 2: \d+ kcal/); assert.match(r[1].txt, /1,5-fache/); assert.doesNotMatch(r[0].txt, /Person 2: /);
   noErrors(p);
 });
 

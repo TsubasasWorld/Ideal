@@ -511,3 +511,13 @@ select.supp-time { margin-top: 6px; padding: 4px 8px; font-size: 13px; width: au
 
 .hint button.sm { background: var(--card); border: 1px solid var(--line); margin-top: 4px; }
 #box-card .list button { white-space: nowrap; }
+
+/* Gerichte: kompakte, aufklappbare Zeilen */
+.gd-list { list-style: none; margin: 6px 0 0; padding: 0; }
+.gd-row { border-bottom: 1px solid var(--line); padding: 8px 0; }
+.gd-row:last-child { border-bottom: 0; }
+.gd-row > .row { gap: 10px; }
+.gd-name { background: none; border: 0; padding: 4px 0; text-align: left; color: var(--text); display: flex; flex-direction: column; gap: 2px; min-width: 0; border-radius: 0; }
+.gd-name b { font-weight: 600; }
+.gd-more { padding: 6px 0 4px; }
+.mr-card .btns button.sm:not(.primary) { background: var(--card); border: 1px solid var(--line); }

@@ -82,17 +82,17 @@ Persönliche iPhone-App ohne App Store und ohne Entwickler-Lizenz:
 
 **Einkaufsliste** – entsteht aus dem Wochenplan, nach Supermarkt-Bereichen zum Abhaken und Teilen.
 
-**Wochenplaner** – ein Planer für alles: ab morgen oder ab Montag, 3–7 Tage, Mittag/Abend vorgekocht, Frühstück/Snack frisch, 1–4 Personen. Wählt nach Vorlieben Gerichte (jedes einzeln tauschbar, auch gegen eigene Mahlzeiten), rechnet auf ganze Packungen und macht Wochentabelle, Kochanleitung und Einkaufsliste. Vergangene Tage werden nie nachträglich eingetragen.
+**Wochenplaner** – ein Planer für alles: ab morgen oder ab Montag, 3–7 Tage, Mittag/Abend vorgekocht, Frühstück/Snack frisch, 1–4 Personen mit eigener Portionsgröße. Wählt nach Vorlieben Gerichte (jedes einzeln tauschbar, auch gegen eigene Mahlzeiten), rechnet auf ganze Packungen und macht Wochentabelle, Kochanleitung und Einkaufsliste. Vergangene Tage werden nie nachträglich eingetragen.
 
 **Boxen-Vorrat** – nach dem Kochen einlagern (Kühlschrank/Truhe), mit einem Tipp essen; die App zählt mit (auch zu zweit) und zeigt unter „Essen“, was heute aufzubrauchen oder für morgen aufzutauen ist.
 
-**Gerichte** – eigener Reiter und Abschnitt im Eintragen-Dialog: Essensplan, eigene Mahlzeiten und Rezepte mit festen Mengen direkt eintragen.
+**Gerichte** – eigener Reiter und Abschnitt im Eintragen-Dialog: Essensplan, eigene Mahlzeiten und Rezepte als kompakte Liste passend zur Mahlzeit, antippen klappt die Zutaten auf; für heute eintragen oder für morgen planen.
 
 **Gerichte bewerten** – nach dem Essen 👎 😐 👍 🤩; Lieblingsgerichte kommen bei Empfehlung und Meal-Prep zuerst, 👎 wird nicht mehr vorgeschlagen.
 
 **Yazio-Portionen in Gramm** – importierte Lebensmittel einmal umrechnen (Vorschlag aus der Datenbank, eintippen oder Packung scannen), gilt rückwirkend fürs Tagebuch.
 
-**Deine Muster** – Auswertung des Verlaufs (30 Tage bis alles): Kalorien nach Wochentag, Wochenend-Effekt, größte Kalorienquellen, wie oft das Eiweißziel erreicht wurde, an wie vielen Tagen Gemüse dabei war – plus 1–3 konkrete Tipps. Verlauf aus Yazio lässt sich über den Apple-Health-Export importieren.
+**Übersicht im Verlauf** – eine Karte mit Woche / Monat / Jahr: kcal, Eiweiß, Bilanz, Gewicht, Gewohnheiten und Training im Vergleich zum Zeitraum davor; bei Monat und Jahr dazu Muster (Wochentage, Kalorienquellen, Gemüse) und 1–3 konkrete Tipps, beim Jahr der Kästchen-Kalender.
 
 **Backup-Erinnerung** – einmal pro Woche auf „Heute“, mit einem Tipp sichern.
 
@@ -125,7 +125,7 @@ Sprüche anpassen: `quotes.json` bearbeiten (gilt für App und Widget). Ohne `AP
 
 ## Tests
 
-52 automatische Tests prüfen die Hauptabläufe (Essen, Suche, Etiketten-Parser, Favoriten, Plan für morgen, Naschen, Supplemente, Schritte, Training, Check-in, Wochenplaner, Boxen, Module, Backup, Yazio-Import, Muster, Backup-Erinnerung, Meal-Prep, Portionen, Bewertung, neue Lebensmittellisten, Supplement-Check, Beste Wahl unterwegs, Diät-Pause, Wochenkonto, Meal-Prep für 2, schlankes Dashboard, „Heute“ anpassen, Supplement-Check für alle, Einnahmezeiten, Supplement-Rhythmus, Blutwerte/Vorrat/Eiweiß pro Mahlzeit/Tempo, Sattmacher, Tempo mit einem Jahr Daten) in einem simulierten iPhone:
+55 automatische Tests prüfen die Hauptabläufe (Essen, Suche, Etiketten-Parser, Favoriten, Plan für morgen, Naschen, Supplemente, Schritte, Training, Check-in, Wochenplaner, Boxen, Module, Backup, Yazio-Import, Muster, Backup-Erinnerung, Meal-Prep, Portionen, Bewertung, neue Lebensmittellisten, Supplement-Check, Beste Wahl unterwegs, Diät-Pause, Wochenkonto, Meal-Prep für 2, schlankes Dashboard, „Heute“ anpassen, Supplement-Check für alle, Einnahmezeiten, Supplement-Rhythmus, Blutwerte/Vorrat/Eiweiß pro Mahlzeit/Tempo, Sattmacher, Tempo mit einem Jahr Daten) in einem simulierten iPhone:
 
 ```bash
 npm install
