@@ -775,6 +775,36 @@ test('Design: Ring steht vor den Hinweisen, Dosis-Grund aufklappen hakt nicht ab
   noErrors(p);
 });
 
+test('Dialoge: Suche ohne Ablenkung, letzte Menge, Eier stückweise, Süßes bei Heißhunger', async () => {
+  const p = await openApp(srv.url, baseState());
+  const r = await evalS(p, () => {
+    const hb = foodByName('Hühnerbrust (roh)'); const ei = foodByName('Ei (Größe M)');
+    S.diary[addDays(dayKey(), -2)] = [{ id: 'x', foodId: hb.id, name: hb.name, meal: 'lunch', grams: 210, kcal: 231, p: 48, c: 0, f: 3 }]; S.recent = [hb.id, foodByName('Skyr natur').id]; save();
+    const texts = (sel) => [...document.querySelectorAll(sel)].map((e) => e.textContent.trim());
+    openAmount(hb); const hbG = document.querySelector('#amount-g').value; openAmount(ei); const eggs = texts('#sheet [data-action=set-grams]');
+    openSos(); const sos = texts('#sheet .list .title'); closeSheet();
+    return { hbG, eggs, sos, erd: shopCat('Erdäpfel (roh oder gekocht)'), dose: shopCat('Kidneybohnen (Dose)') };
+  });
+  assert.equal(r.hbG, '210'); assert.deepEqual(r.eggs, ['1 Ei (60 g)', '2 Eier', '3 Eier']);
+  assert.ok(!r.sos.some((n) => /hühner|tafelspitz|\bei\b/i.test(n)) && r.sos.includes('Skyr natur'), String(r.sos)); assert.equal(r.erd, 'veg'); assert.equal(r.dose, 'pantry');
+  await p.click('[data-action=add-food]'); await p.fill('#food-q', 'topfen'); assert.equal(await p.$eval('#add-idle', (e) => e.hidden), true);
+  await p.fill('#food-q', ''); assert.equal(await p.$eval('#add-idle', (e) => e.hidden), false);
+  // Trainingsplan: neue Zeilenaufteilung speichert alle Felder
+  await evalS(p, () => openPlanEditor('p-a')); await p.fill('.plan-row >> nth=1 >> [name=rest]', '99'); await p.fill('.plan-row >> nth=0 >> [name=reps]', '5'); await p.click('#sheet form button.primary');
+  assert.deepEqual(await evalS(p, () => { const e = S.plans.find((x) => x.id === 'p-a').exercises; return [e.length, e[0].name, e[0].reps, e[1].rest]; }), [6, 'Kniebeuge', '5', 99]);
+  noErrors(p);
+});
+
+test('Wochenkonto: vergessene Tage geben keinen falschen Puffer', async () => {
+  const p = await openApp(srv.url, baseState());
+  const mi = new Date(); mi.setDate(mi.getDate() + ((3 - mi.getDay() + 7) % 7)); mi.setHours(12, 0, 0, 0); await p.clock.setFixedTime(mi);   // immer ein Mittwoch
+  const r = await evalS(p, () => { const wed = dayKey(); S.diary = {}; const T = targets().kcal; const [mo, di] = [weekStart(wed), addDays(weekStart(wed), 1)];
+    const leer = weekAccount(wed); S.diary[mo] = [{ id: 'a', name: 'x', meal: 'lunch', kcal: T - 300, p: 1, c: 1, f: 1 }]; S.diary[di] = [{ id: 'b', name: 'y', meal: 'snack', kcal: 200, p: 1, c: 1, f: 1 }]; const a = weekAccount(wed); const html = weekAccountCard(wed);
+    return { leer: leer.puffer, puffer: a.puffer, missing: a.missing.length, html }; });
+  assert.deepEqual([r.leer, r.puffer, r.missing], [0, 300, 1]); assert.match(r.html, /Di nicht vollständig erfasst/);
+  noErrors(p);
+});
+
 test('Eigene Mahlzeiten: wiederkehrende Kombination wird vorgeschlagen und eingetragen', async () => {
   const sem = { id: 'u:sem', name: 'Kaisersemmel', brand: 'Test', n: { kcal: 280, p: 9, c: 55, f: 2 } };
   const sch = { id: 'u:sch', name: 'Schinken', brand: 'Test', n: { kcal: 120, p: 20, c: 1, f: 4 } };
