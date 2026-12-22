@@ -27,7 +27,6 @@ Persönliche iPhone-App ohne App Store und ohne Entwickler-Lizenz:
 
 **Mikronährstoffe** – Zink, Folat, Vitamin D, B12, Omega-3, Vitamin C/E, Magnesium, Ballaststoffe aus dem BLS + deinen Supplementen, mit EFSA-Obergrenzen.
 
-**Kinderwunsch-Modus** – 74-Tage-Spermienzyklus, Einnahme-Treue der Supplemente, kein Alkohol, keine Hitze, Schlaf. Knopf **🎉 Schwanger!** beendet den Modus und nimmt den Spermien-Stack (L-Carnitin, Q10, Folsäure, Selen) aus der Liste.
 
 **Beste Wahl unterwegs** – unter „Was soll ich essen?“: bei 🍔 McDonald's und 🍺 Gasthaus schlägt die App echte Produkte bzw. Gerichte vor, die in deine restlichen kcal passen – meistes Eiweiß pro kcal zuerst, mit Beilage (Karottensticks, Salat) oder halber Portion; ein Tipp trägt alles ein.
 
@@ -81,9 +80,11 @@ Persönliche iPhone-App ohne App Store und ohne Entwickler-Lizenz:
 
 **Mahlzeiten-Empfehlung** – 51 Vorlagen (`meals.js`, davon 14 „❤️ Für dich“ nach deinem Geschmack) nach Mahlzeit (Frühstück/Mittag/Abend/Snack) und Stil (schnell, warm, Meal-Prep, vegetarisch, österreichisch, süß), Mengen automatisch auf deine restlichen kcal skaliert; eintragen oder für morgen planen. **⭐ Meine**: Kombinationen, die du im letzten Jahr mindestens 3× gegessen hast (z. B. aus dem Yazio-Import), kommen zuerst – sortiert nach Häufigkeit.
 
-**Meal-Prep-Woche & Einkaufsliste** – pro Mahlzeit ein Gericht für 3/5/7 Tage (eigene ⭐ oder ❤️-Vorlagen), Mengen passend zum Ziel, als Plan eingetragen; Kochanleitung mit Gesamtmengen und Haltbarkeits-Tipp; Einkaufsliste nach Supermarkt-Bereichen zum Abhaken und Teilen.
+**Einkaufsliste** – entsteht aus dem Wochenplan, nach Supermarkt-Bereichen zum Abhaken und Teilen.
 
-**Wochenplaner (🪄 Auto-Plan)** – wählt nach Vorlieben Meal-Prep-Gerichte, rechnet auf ganze Packungen und macht Wochentabelle, Kochanleitung und Einkaufsliste; vergangene Tage werden nie nachträglich eingetragen.
+**Wochenplaner** – ein Planer für alles: ab morgen oder ab Montag, 3–7 Tage, Mittag/Abend vorgekocht, Frühstück/Snack frisch, 1–4 Personen. Wählt nach Vorlieben Gerichte (jedes einzeln tauschbar, auch gegen eigene Mahlzeiten), rechnet auf ganze Packungen und macht Wochentabelle, Kochanleitung und Einkaufsliste. Vergangene Tage werden nie nachträglich eingetragen.
+
+**Boxen-Vorrat** – nach dem Kochen einlagern (Kühlschrank/Truhe), mit einem Tipp essen; die App zählt mit (auch zu zweit) und zeigt unter „Essen“, was heute aufzubrauchen oder für morgen aufzutauen ist.
 
 **Gerichte** – eigener Reiter und Abschnitt im Eintragen-Dialog: Essensplan, eigene Mahlzeiten und Rezepte mit festen Mengen direkt eintragen.
 
@@ -124,7 +125,7 @@ Sprüche anpassen: `quotes.json` bearbeiten (gilt für App und Widget). Ohne `AP
 
 ## Tests
 
-48 automatische Tests prüfen die Hauptabläufe (Essen, Suche, Etiketten-Parser, Favoriten, Plan für morgen, Naschen, Supplemente, Schritte, Training, Check-in, Kinderwunsch, Module, Backup, Yazio-Import, Muster, Backup-Erinnerung, Meal-Prep, Portionen, Bewertung, neue Lebensmittellisten, Supplement-Check, Beste Wahl unterwegs, Diät-Pause, Wochenkonto, Meal-Prep für 2, schlankes Dashboard, „Heute“ anpassen, Supplement-Check für alle, Einnahmezeiten, Supplement-Rhythmus, Blutwerte/Vorrat/Eiweiß pro Mahlzeit/Tempo, Sattmacher, Tempo mit einem Jahr Daten) in einem simulierten iPhone:
+52 automatische Tests prüfen die Hauptabläufe (Essen, Suche, Etiketten-Parser, Favoriten, Plan für morgen, Naschen, Supplemente, Schritte, Training, Check-in, Wochenplaner, Boxen, Module, Backup, Yazio-Import, Muster, Backup-Erinnerung, Meal-Prep, Portionen, Bewertung, neue Lebensmittellisten, Supplement-Check, Beste Wahl unterwegs, Diät-Pause, Wochenkonto, Meal-Prep für 2, schlankes Dashboard, „Heute“ anpassen, Supplement-Check für alle, Einnahmezeiten, Supplement-Rhythmus, Blutwerte/Vorrat/Eiweiß pro Mahlzeit/Tempo, Sattmacher, Tempo mit einem Jahr Daten) in einem simulierten iPhone:
 
 ```bash
 npm install

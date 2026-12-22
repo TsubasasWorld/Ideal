@@ -155,22 +155,20 @@ test("Neue Listen: McDonald's pro Stück, Gasthaus-Gerichte, Produkte aus Deutsc
   noErrors(p);
 });
 
-test('Supplement-Check: Schwanger beendet Spermien-Stack, Vorauswahl Basis/Optional/Nicht nötig', async () => {
+test('Supplement-Check: Aufräumen entfernt Unnötiges, Vorauswahl Basis/Optional/Nicht nötig', async () => {
   const st = baseState({ suppsV2: false });
   st.profile = { ...st.profile, kw: { start: ago(60) } };
   const p = await openApp(srv.url, st);
   const on = () => evalS(p, () => S.habits.filter((h) => h.active && h.cat === 'Supplemente').map((h) => h.id).sort());
   assert.ok((await on()).includes('carnitin'));
-  await p.click('#nav [data-nav=settings]');
-  await p.click('[data-action=kw-pregnant]');
-  await p.waitForSelector('#supp-guide');
-  assert.deepEqual((await on()).filter((id) => ['carnitin', 'q10', 'folat', 'selen'].includes(id)), []);
-  assert.equal(await evalS(p, () => !!S.profile.kw), false);
+  assert.deepEqual(await evalS(p, () => [S.profile.kw || null, S.kwOld]), [null, { start: ago(60) }]);   // alter Modus ist aus, Daten bleiben
+  await evalS(p, () => openSuppGuide());
   const txt = await p.textContent('#supp-guide');
   assert.match(txt, /Basis/); assert.match(txt, /Nicht nötig/); assert.match(txt, /L-Carnitin/);
   assert.match(txt, /5\.000 IE täglich ist hoch/);           // D3+K2-Dosis wird angemerkt
-  // Vitamin B ist „nicht nötig“ → Aufräumen entfernt es
+  // Vitamin B und der alte Kinderwunsch-Stack sind „nicht nötig“ → Aufräumen entfernt sie
   await p.click('[data-action=supp-cut]');
+  assert.deepEqual((await on()).filter((id) => ['carnitin', 'q10', 'folat', 'selen'].includes(id)), []);
   assert.ok(!(await on()).includes('vitb'));
   // Kreatin hinzufügen
   await p.click('#supp-guide [data-action=supp-toggle][data-id=creatine]');
@@ -241,31 +239,16 @@ test('Wochenkonto im Essen-Bereich: Extra-Tag einplanen verteilt kcal auf die an
   noErrors(p);
 });
 
-test('Meal-Prep für 2 Personen: Einkauf doppelt, Tagebuch nur eigene Portion', async () => {
+test('Wochenplan für 2 Personen: Einkauf doppelt, Tagebuch nur eigene Portion', async () => {
   const p = await openApp(srv.url, baseState());
-  await p.click('#nav [data-nav=food]');
-  await p.click('[data-action=prep-open]');
-  await p.click('[data-action=prep-days][data-v="3"]');
-  await p.click('[data-action=prep-apply]');
-  await p.waitForSelector('.list.shop');
-  const one = await evalS(p, () => ({ shop: S.shop.items.map((x) => x.name + ':' + x.amount), g: dayEntries(S.prep.days[0]).reduce((a, e) => a + e.grams, 0) }));
-  await p.click('[data-action=close-sheet]');
-  // gleiche Woche nochmal, diesmal für 2 (Tagebuch bleibt, Liste wird neu gebaut)
-  await p.click('[data-action=prep-open]');
-  await p.click('[data-action=prep-days][data-v="3"]');
-  await p.click('[data-action=prep-people][data-v="2"]');
-  assert.match(await p.textContent('#sheet'), /nur deine Portion/);
-  await p.click('[data-action=prep-apply]');
-  await p.waitForSelector('.list.shop');
-  const two = await evalS(p, () => ({ people: S.prep.people, g: dayEntries(S.prep.days[0]).reduce((a, e) => a + e.grams, 0), sum: S.shop.items.length }));
-  assert.equal(two.people, 2);
-  assert.equal(two.g, one.g);                     // eigene Einträge unverändert
-  const grams = (list) => list.map((x) => { const a = x.split(':')[1] || ''; const v = Number((a.match(/[\d.,]+/) || ['0'])[0].replace('.', '').replace(',', '.')); return /kg/.test(a) ? v * 1000 : v; }).reduce((a, b) => a + b, 0);
-  const twoShop = await evalS(p, () => S.shop.items.map((x) => x.name + ':' + x.amount));
-  assert.ok(grams(twoShop) > grams(one.shop) * 1.6, `Einkauf ~doppelt: ${grams(one.shop)} → ${grams(twoShop)}`);
-  await p.click('[data-action=close-sheet]');
-  await p.click('[data-action=prep-guide]');
-  assert.match(await p.textContent('#sheet'), /× 6 Portionen/);
+  const r = await evalS(p, () => {
+    const one = (people) => { S.planPrefs = { ...planPrefs(), people, start: 'tomorrow', days: 4 }; S.diary = {}; S.plan = makePlan(4); actions['plan-apply']();
+      return { shop: S.plan.dishes.reduce((a, d) => a + d.rows.reduce((b, x) => b + x.total, 0), 0), g: dayEntries(addDays(dayKey(), 1)).reduce((a, e) => a + e.kcal, 0), n: S.plan.dishes.reduce((a, d) => a + d.portions, 0) }; };
+    return [one(1), one(2)];
+  });
+  assert.deepEqual(r.map((x) => x.n), [8, 16]);
+  assert.ok(r[1].shop > r[0].shop * 1.6 && r[1].shop < r[0].shop * 2.4, JSON.stringify(r));
+  assert.ok(Math.abs(r[1].g - r[0].g) < r[0].g * 0.35, JSON.stringify(r));
   noErrors(p);
 });
 
@@ -665,13 +648,13 @@ test('Wochen-Check-in schätzt den echten Verbrauch', async () => {
   noErrors(p);
 });
 
-test('Kinderwunsch: Score, Phase und Spermiogramm', async () => {
-  const p = await openApp(srv.url, baseState({ profile: { ...baseState().profile, kw: { start: ago(30) } } }));
-  assert.match(await p.textContent('.card:has(.mini-ring)'), /Tag 31 von 74/);
-  await p.click('[data-action=semen-open]');
-  await p.fill('form[data-form=semen] input[name=conc]', '21'); await p.fill('form[data-form=semen] input[name=vol]', '2.8');
-  await p.click('form[data-form=semen] button.primary');
-  assert.match(await p.textContent('#sheet'), /Gesamtzahl.*59 Mio/s);
+test('Kinderwunsch-Bereich ist weg, alte Daten bleiben gespeichert', async () => {
+  const semen = [{ date: ago(40), conc: 21, vol: 2.8 }];
+  const st = baseState({ semen, profile: { ...baseState().profile, kw: { start: ago(30) } } });
+  st.settings = { ...st.settings, dash: { order: ['kw', 'day', 'supps'], vis: { kw: 'on' } } };
+  const p = await openApp(srv.url, st);
+  for (const v of ['today', 'settings']) { await p.click(`#nav [data-nav=${v}]`); assert.doesNotMatch(await p.textContent('#main'), /Spermi|Kinderwunsch/); }
+  assert.deepEqual(await evalS(p, () => JSON.parse(JSON.stringify([S.semen, S.kwOld]))), [semen, { start: ago(30) }]);
   noErrors(p);
 });
 
@@ -767,44 +750,113 @@ test('Vorlagen: alle Zutaten sind bekannte Lebensmittel, „Für dich“ hat Vor
   noErrors(p);
 });
 
-test('Meal-Prep-Woche: ein Gericht für 5 Tage planen, Einkaufsliste, Abhaken, Kochanleitung', async () => {
+test('Wochenplaner: alle Mahlzeiten ab morgen, Gericht tauschen, Einkaufsliste, Abhaken', async () => {
   const p = await openApp(srv.url, baseState());
   await p.click('#nav [data-nav=food]');
-  await p.click('[data-action=prep-open]');
-  await p.waitForSelector('.prep-slot');
-  await p.click('[data-action=prep-next][data-slot=dinner]');   // Abend dazunehmen
-  await p.click('[data-action=prep-days][data-v="5"]');
-  await p.click('[data-action=prep-apply]');
+  assert.equal(await p.$('[data-action=prep-open]'), null);     // nur noch ein Planer
+  await p.click('[data-action=plan-open]');
+  for (const [k, v] of [['start', 'tomorrow'], ['days', '5'], ['breakfast', '1'], ['snack', '1'], ['dishes', '1']]) await p.click(`[data-action=plan-pref][data-k=${k}][data-v="${v}"]`);
+  await p.click('[data-action=plan-make][data-v=new]');
+  assert.match(await p.textContent('#sheet'), /jeden Tag frisch/);
+  // Gericht A austauschen
+  const old = await evalS(p, () => S.plan.dishes[0].name);
+  await p.click('[data-action=plan-swap] >> nth=0'); await p.click('[data-action=plan-swap-to] >> nth=0');
+  const name = await evalS(p, () => S.plan.dishes[0].name); assert.notEqual(name, old);
+  assert.match(await p.textContent('#sheet'), new RegExp(name.slice(0, 12).replace(/[^\wäöüß ]/gi, '.')));
+  await p.click('[data-action=plan-apply]');
   await p.waitForSelector('.list.shop');
-  const r = await evalS(p, () => {
-    const days = S.prep.days;
-    return { n: days.length, first: days[0], planned: days.every((k) => ['breakfast', 'lunch', 'dinner'].every((m) => dayEntries(k).some((e) => e.meal === m && e.planned))),
-      same: new Set(days.map((k) => dayEntries(k).filter((e) => e.meal === 'lunch').map((e) => e.name).join())).size,
-      items: S.shop.items.length, cats: S.shop.items.map((x) => x.cat) };
-  });
-  assert.equal(r.n, 5);
-  assert.equal(r.first, await evalS(p, () => addDays(dayKey(), 1)));
-  assert.ok(r.planned);
-  assert.equal(r.same, 1);                     // jeden Tag dasselbe Gericht
-  assert.ok(r.items >= 4);
-  assert.ok(!r.cats.every((c) => c === 'other'));
+  const state = () => evalS(p, () => { const ds = [1, 2, 3, 4, 5].map((n) => addDays(dayKey(), n));
+    return { all: ds.every((k) => ['breakfast', 'lunch', 'dinner', 'snack'].every((m) => dayEntries(k).some((e) => e.meal === m && e.planned))), same: new Set(ds.map((k) => dayEntries(k).filter((e) => e.meal === 'lunch').map((e) => e.name + e.grams).join())).size,
+      lunch: dayEntries(ds[0]).find((e) => e.meal === 'lunch').tpl, n: dayEntries(ds[0]).length, uniq: new Set(dayEntries(ds[0]).map((e) => e.meal + e.name)).size, cats: S.shop.items.map((x) => x.cat) }; });
+  const r = await state();
+  assert.ok(r.all);
+  assert.ok(await evalS(p, () => dayEntries(addDays(dayKey(), 1)).filter((e) => e.portionName === '1 Ei' && e.meal === 'breakfast').every((e) => e.grams % e.portion === 0)));   // ganze Eier assert.equal(r.same, 1); assert.equal(r.n, r.uniq); assert.ok(r.cats.length >= 4 && !r.cats.every((c) => c === 'other'));
   // Abhaken + eigener Eintrag
   await p.click('.list.shop li:first-child');
   assert.equal(await evalS(p, () => S.shop.items.filter((x) => x.done).length), 1);
-  await p.fill('form[data-form=shop-add] input', 'Küchenrolle');
-  await p.click('form[data-form=shop-add] button');
+  await p.fill('form[data-form=shop-add] input', 'Küchenrolle'); await p.click('form[data-form=shop-add] button');
   assert.ok(await evalS(p, () => S.shop.items.some((x) => x.name === 'Küchenrolle' && x.manual)));
-  // nochmal planen erzeugt keine doppelten Einträge
   await p.click('[data-action=close-sheet]');
-  await p.click('[data-action=prep-open]'); await p.click('[data-action=prep-next][data-slot=dinner]'); await p.click('[data-action=prep-apply]');
-  assert.equal(await evalS(p, () => new Set(dayEntries(addDays(dayKey(), 1)).map((e) => e.meal + e.name)).size === dayEntries(addDays(dayKey(), 1)).length), true);
-  await p.click('[data-action=close-sheet]');
-  await p.click('[data-action=prep-guide]');
-  await p.waitForSelector('.prep-guide');
-  // in geplante Tage blättern
+  // nach dem Eintragen tauschen und aktualisieren: ersetzt, nicht doppelt; selbst Eingetragenes bleibt
+  await evalS(p, () => { const k = addDays(dayKey(), 2); S.diary[k] = [{ id: 'own', meal: 'lunch', name: 'Selbst', kcal: 1, p: 0, c: 0, f: 0, planned: true }]; });
+  await p.click('[data-action=plan-open]'); await p.click('[data-action=plan-swap] >> nth=0'); await p.click('[data-action=plan-swap-to] >> nth=1');
+  assert.match(await p.textContent('#sheet'), /Woche aktualisieren/);
+  await p.click('[data-action=plan-apply]');
+  const q = await state(); assert.notEqual(q.lunch, r.lunch); assert.equal(q.n, q.uniq);
+  assert.deepEqual(await evalS(p, () => dayEntries(addDays(dayKey(), 2)).filter((e) => e.meal === 'lunch').map((e) => e.id)), ['own']);
+  assert.ok(await evalS(p, () => S.shop.items.some((x) => x.name === 'Küchenrolle')));
   await p.click('[data-action=close-sheet]');
   for (let i = 0; i < 3; i++) await p.click('.daynav [data-d="1"]');
   assert.equal(await evalS(p, () => foodDate), await evalS(p, () => addDays(dayKey(), 3)));
+  noErrors(p);
+});
+
+test('Wochenplaner: eigene Mahlzeiten mit eigenen Lebensmitteln lassen sich einsetzen', async () => {
+  const f = { id: 'own1', name: 'Omas Gulasch', brand: 'Eigenes', n: { kcal: 120, p: 12, c: 5, f: 6 } }; const g = { id: 'own2', name: 'Nockerl', brand: 'Eigenes', n: { kcal: 180, p: 6, c: 32, f: 3 } };
+  const diary = {}; for (let i = 1; i <= 4; i++) diary[ago(i)] = [[f, 300], [g, 150]].map(([x, gr], n) => ({ id: `e${i}${n}`, foodId: x.id, name: x.name, brand: x.brand, n: x.n, grams: gr, meal: 'lunch', kcal: x.n.kcal * gr / 100, p: x.n.p * gr / 100, c: 1, f: 1 }));
+  const p = await openApp(srv.url, baseState({ foods: { own1: f, own2: g }, diary }));
+  const r = await evalS(p, () => { S.planPrefs = { ...planPrefs(), start: 'tomorrow', dinner: false, dishes: 1 }; S.plan = makePlan(1); const o = ownMeals()[0]; planSwap('A', tplKey(o)); openPlanner(); actions['plan-apply']();
+    return { shop: S.shop.items.map((x) => x.name), day: dayEntries(addDays(dayKey(), 1)).map((e) => [e.name, e.kcal > 100]) }; });
+  assert.deepEqual(r.shop.sort(), ['Nockerl', 'Omas Gulasch']); assert.deepEqual(r.day.sort(), [['Nockerl', true], ['Omas Gulasch', true]]);
+  noErrors(p);
+});
+
+test('Boxen-Vorrat: eintragen, essen, zurücknehmen, auftauen, Ablauf', async () => {
+  const p = await openApp(srv.url, baseState());
+  await p.click('#nav [data-nav=food]'); await p.click('[data-action=box-new]');
+  await p.fill('form[data-form=box-new] input[name=fridge]', '2'); await p.fill('form[data-form=box-new] input[name=frozen]', '3');
+  await p.click('form[data-form=box-new] button.primary');
+  assert.match(await p.textContent('#box-card'), /2 im Kühlschrank.*3 in der Truhe/s);
+  const n = () => evalS(p, () => { const b = S.boxes[0]; return [b.fridge, b.thawed, b.frozen, dayEntries(dayKey()).length > 0]; });
+  await p.click('#box-card [data-action=box-eat]'); assert.deepEqual(await n(), [1, 0, 3, true]);
+  await p.click('#box-card [data-action=box-open]'); await p.click('[data-action=box-undo]'); assert.deepEqual(await n(), [2, 0, 3, false]);
+  await p.click('#sheet [data-action=box-thaw]'); assert.deepEqual(await n(), [2, 1, 2, false]);
+  await p.click('#sheet [data-action=box-per][data-v="2"]'); await p.click('[data-action=close-sheet]');
+  // aus dem Eintragen-Dialog, zu zweit: 2 Boxen weg, nur eine Portion eingetragen
+  await p.click('[data-action=add-food][data-meal=dinner]'); await p.click('[data-action=box-eat-sheet]');
+  assert.equal(await evalS(p, () => boxTotal(S.boxes[0])), 3);
+  assert.ok(await evalS(p, () => { const es = dayEntries(dayKey()); return es.length === S.boxes[0].rows.length && es.every((e) => e.meal === 'dinner'); }));
+  await p.click('[data-action=close-sheet]');
+  // zu lange im Kühlschrank → Hinweis, „Entsorgt“ leert nur Abgelaufenes
+  await evalS(p, () => { const b = S.boxes[0]; Object.assign(b, { made: addDays(dayKey(), -5), fridge: 2, thawed: 1, thawDate: dayKey(), frozen: 2 }); save(); render(); });
+  assert.match(await p.textContent('#box-card'), /2 Boxen zu lange im Kühlschrank/);
+  await p.click('[data-action=box-drop]'); assert.deepEqual((await n()).slice(0, 3), [0, 1, 2]);
+  noErrors(p);
+});
+
+test('Boxen aus dem Wochenplan: Bestätigen zieht einmal ab, Essen trägt nichts doppelt ein, Auftau-Hinweis', async () => {
+  const p = await openApp(srv.url, baseState());
+  const r = await evalS(p, () => {
+    const out = {}; S.planPrefs = { ...planPrefs(), people: 2, dishes: 1, dinner: false, days: 6 }; S.plan = makePlan(2); S.plan.sunday = addDays(dayKey(), -1); actions['plan-apply']();
+    const btn = document.createElement('i'); btn.dataset.id = 'A'; actions['box-cooked'](btn); actions['box-cooked'](btn);
+    const b = S.boxes[0]; out.n = S.boxes.length; out.start = [b.fridge, b.frozen];
+    const cnt = dayEntries(dayKey()).length;
+    foodDate = dayKey(); const e = document.createElement('i'); e.dataset.id = dayEntries(dayKey())[0].id; actions['plan-confirm'](e); out.one = boxTotal(b);
+    actions['plan-confirm'](document.createElement('i')); out.all = boxTotal(b);
+    e.dataset.id = b.id; actions['box-undo'](e); out.undo = [boxTotal(b), plannedOf(dayKey()).length === cnt];
+    actions['box-eat'](e); out.eat = [boxTotal(b), dayEntries(dayKey()).length === cnt, plannedOf(dayKey()).length];
+    b.fridge = 0; out.thaw = boxHints().join(); actions['box-thaw'](Object.assign(document.createElement('i'), {})); e.dataset.n = 2; actions['box-thaw'](e); out.after = boxHints().join();
+    planSwap('A', S.plan.dishes[0].key); return out;
+  });
+  assert.equal(r.n, 1); assert.deepEqual(r.start, [6, 6]);
+  assert.equal(r.one, 10); assert.equal(r.all, 10); assert.deepEqual(r.undo, [12, true]); assert.deepEqual(r.eat, [10, true, 0]);
+  assert.match(r.thaw, /Für morgen: 2 Boxen/); assert.doesNotMatch(r.after, /Für morgen/);
+  noErrors(p);
+});
+
+test('Eintragen-Dialog: Lebensmittel zuerst, Gerichte passend zur Mahlzeit', async () => {
+  const p = await openApp(srv.url, baseState());
+  await p.click('#nav [data-nav=food]'); await p.click('[data-action=add-food][data-meal=breakfast]');
+  const fits = await p.$$eval('.gd-sheet [data-action=gd-add-sheet]', (els) => els.map((e) => MEAL_TEMPLATES.find((t) => 't:' + t.name === e.dataset.k).types.includes('breakfast')));
+  assert.ok(fits.length > 0 && fits.every(Boolean));
+  await p.fill('#food-q', 'semmel'); await p.waitForTimeout(250);
+  assert.match(await p.textContent('#food-results li >> nth=0'), /^\s*(🟢|🔴)?\s*Semmel/);
+  const order = await p.$$eval('#food-results li [data-action], #food-results li[data-action]', (e) => e.slice(0, 7).map((x) => x.dataset.action));
+  assert.deepEqual(order.slice(0, 6), [...Array(5).fill('pick-food'), 'gd-add-sheet']);
+  // Lebensmittel nach den Gerichten öffnen das richtige
+  const six = await p.textContent('#food-results [data-action=pick-food] .title >> nth=6');
+  await p.click('#food-results [data-action=pick-food] >> nth=6');
+  assert.ok((await p.textContent('#sheet')).includes(six.replace(/^(🟢|🔴)\s*/, '').trim()));
   noErrors(p);
 });
 
@@ -839,13 +891,12 @@ test('Gerichte bewerten: Karte nach dem Essen, 🤩 zuerst, 👎 nie wieder', as
   assert.equal(await p.$('.rate-card'), null);
   const key = await evalS(p, () => Object.keys(S.ratings)[0]);
   assert.equal(await evalS(p, (k) => ratingOf(k), key), 2);
-  // 🤩 steht beim Meal-Prep in der passenden Mahlzeit vorne
-  const top = await evalS(p, (k) => { const t = findTpl(k); return t.types.map((m) => tplKey(prepCandidates(m)[0]) === k).some(Boolean); }, key);
-  assert.ok(top);
-  // 👎 → taucht nirgends mehr auf
-  await evalS(p, (k) => { S.ratings[k] = { v: -1, date: dayKey() }; }, key);
-  const gone = await evalS(p, (k) => ['breakfast', 'lunch', 'dinner', 'snack'].every((m) => !prepCandidates(m).some((t) => tplKey(t) === k)), key);
-  assert.ok(gone);
+  // 🤩 steht beim Tauschen im Wochenplaner vorne, 👎 taucht nirgends mehr auf
+  const swap = (v) => evalS(p, ([k, v]) => { S.ratings[k] = { v, date: dayKey() }; const slot = findTpl(k).types[0]; S.planPrefs = { ...planPrefs(), dislike: [], tk: false, preg: false, breakfast: slot === 'breakfast', lunch: slot === 'lunch', dinner: slot === 'dinner', snack: slot === 'snack' };
+    S.plan = makePlan(1); for (let i = 2; S.plan.dishes.some((d) => d.key === k); i++) S.plan = makePlan(i);
+    openPlanSwap(S.plan.dishes[0].id); return [...document.querySelectorAll('[data-action=plan-swap-to]')].map((e) => e.dataset.k).indexOf(k); }, [key, v]);
+  const top = await swap(2); assert.ok(top >= 0);
+  assert.equal(await swap(-1), -1);
   noErrors(p);
 });
 
