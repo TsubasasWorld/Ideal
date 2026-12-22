@@ -8,7 +8,10 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const r0 = (n) => Math.round(n || 0);
 const r1 = (n) => Math.round((n || 0) * 10) / 10;
 const num = (v) => { const n = parseFloat(String(v ?? '').replace(',', '.')); return Number.isFinite(n) ? n : 0; };
-const fmt = (n, d = 0) => (n ?? 0).toLocaleString('de-AT', { minimumFractionDigits: d, maximumFractionDigits: d });
+const fmt = (n, d = 0) => (n ?? 0).toLocaleString('de-AT', { minimumFractionDigits: d, maximumFractionDigits: d }).replace(/(\d)\s(?=\d)/g, '$1.');   // überall 1.234 statt gemischt „1 234“ / „1.234“
+// Aufgeklappte Bereiche bleiben nach dem Neuzeichnen offen
+const openDetails = new Set();
+const keep = (id) => `data-keep="${id}" ${openDetails.has(id) ? 'open' : ''}`;
 var dataVer = 0;   // steigt bei jedem Speichern → Zwischenspeicher (z. B. Gewichtstrend) werden neu berechnet
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const pad = (n) => String(n).padStart(2, '0');
@@ -34,7 +37,7 @@ function weekStart(k = dayKey()) { const d = keyToDate(k); const wd = (d.getDay(
 
 // ---------------------------------------------------------------- Daten
 const STORE_KEY = 'ideal-v1';
-const APP_VERSION = '2026-12-22.2';
+const APP_VERSION = '2026-12-22.3';
 const MEALS = [['breakfast', 'Frühstück'], ['lunch', 'Mittagessen'], ['dinner', 'Abendessen'], ['snack', 'Snacks']];
 const ACTIVITY = [
   [1.3, 'Wenig Bewegung – Büro, < 5.000 Schritte'],
@@ -444,9 +447,9 @@ function gdRows(t, port) {
 // Kompakte Zeile: Antippen klappt Zutaten und Tipp auf
 function gdCard(t) {
   const m = gdRows(t, gdPort); const key = esc(tplKey(t));
-  return `<li class="gd-row"><div class="row between"><button class="gd-name grow" data-action="gd-toggle" aria-expanded="false"><b>${t.own ? '⭐ ' : ''}${rateBadge(tplKey(t))}${esc(t.name)}</b>
+  return `<li class="gd-row"><div class="row between"><button class="gd-name grow" data-action="gd-toggle" aria-expanded="false"><b>${rateBadge(tplKey(t))}${esc(t.fixed ? t.name.replace(/^Plan( [A-Z])?: /, '') : t.name)}</b>
       <span class="small muted">${fmt(m.kcal)} kcal · <span class="good">${fmt(m.p)} g E</span>${t.own || !t.min ? '' : ` · ${t.min} Min`}</span></button>
-      <button class="sm primary" data-action="gd-add" data-k="${key}" aria-label="${esc(t.name)} eintragen">＋</button></div>
+      <button class="add-round" data-action="gd-add" data-k="${key}" aria-label="${esc(t.name)} eintragen">＋</button></div>
     <div class="gd-more" hidden><ul class="mr-items">${m.rows.map((r) => `<li><span>${esc(r.food.name.replace(/ \((roh oder gekocht|roh|gekocht)\)/, ''))}</span><span class="num muted">${amountText(r.food, r.grams)}</span></li>`).join('')}</ul>
       ${t.tip ? `<p class="small muted" style="margin:4px 0 0">${t.own ? '🔁' : '💡'} ${esc(t.tip)}</p>` : ''}
       <button class="sm" style="margin-top:8px" data-action="box-new" data-k="${key}">📦 Als Boxen einlagern</button></div></li>`;
@@ -455,7 +458,7 @@ function gdListHtml() {
   const q = gdQ.trim().toLowerCase(); const meal = gdMeal || mealNow(); const T = window.MEAL_TEMPLATES || [];
   const fits = (t) => (q ? t.name.toLowerCase().includes(q) : gdAll || t.types.includes(meal));   // Suche geht über alle Mahlzeiten
   const sec = (id, title, list, max) => { const l = list.filter(fits); if (!l.length) return ''; const n = gdMore[id] || q ? l.length : max;
-    return `<div class="card"><h2>${title}</h2><ul class="gd-list">${l.slice(0, n).map(gdCard).join('')}</ul>${l.length > n ? `<button class="ghost sm" data-action="gd-more" data-v="${id}">${l.length - n} weitere anzeigen</button>` : ''}</div>`; };
+    return `<div class="card"><h2>${title}</h2><ul class="gd-list">${l.slice(0, n).map(gdCard).join('')}</ul>${l.length > n ? `<button class="ghost sm" data-action="gd-more" data-v="${id}">${l.length - n === 1 ? "1 weiteres" : `${l.length - n} weitere`} anzeigen</button>` : ''}</div>`; };
   return sec('plan', '📋 Mein Essensplan', T.filter((t) => t.fixed), 10) + sec('own', '⭐ Meine Mahlzeiten', ownMeals(), 5) + sec('all', '🍲 Rezepte', T.filter((t) => !t.fixed), 10)
     || '<div class="card"><div class="empty small">Nichts gefunden – anderer Suchbegriff?</div></div>';
 }
@@ -661,22 +664,24 @@ function microTotals(k) {
 }
 function microCard(k) {
   if (!dayEntries(k).length && !activeSupps().some((h) => habitDone(h, k))) return '';
-  const t = microTotals(k);
+  const t = microTotals(k); const reached = MICROS.filter((m) => (t.food[m.k] || 0) + (t.supp[m.k] || 0) >= m.goal).length; let tooMuch = 0;
   const rows = MICROS.map((m) => {
     const f = t.food[m.k] || 0; const s = t.supp[m.k] || 0; const tot = f + s;
     const pf = Math.min(100, (f / m.goal) * 100); const ps = Math.min(100 - pf, (s / m.goal) * 100);
     // passt die Dosis laut Blutwert, eigener Grenze oder Rhythmus, hier nicht noch einmal warnen
     const fine = activeSupps().some((h) => (SUPP_MICRO[suppKey(h)] || [])[0] === m.k && (doseCheck(h) || {}).level === 'ok');
-    const over = m.ul && tot > m.ul && !fine;
+    const over = m.ul && tot > m.ul && !fine; if (over) tooMuch++;
     return `<div class="bar micro"><div class="lbl"><span>${m.label}</span><span class="num ${over ? 'warn' : tot >= m.goal ? 'good' : ''}">${fmt(tot, m.d)} / ${fmt(m.goal, m.d)} ${m.unit}${over ? ' ⚠️' : ''}</span></div>
       <div class="track"><div class="fill" style="width:${pf}%;background:var(--accent);float:left"></div><div class="fill" style="width:${ps}%;background:var(--protein);float:left;border-radius:0 99px 99px 0"></div></div>
       ${over ? `<div class="small warn">Mehr als ${fmt(m.ul)} ${m.unit} pro Tag ist auf Dauer nicht sinnvoll – Dosis oder Rhythmus beim Supplement anpassen.</div>` : ''}</div>`;
   }).join('');
   return `<div class="card">
-    <div class="row between"><h2>🧬 Mikronährstoffe</h2><span class="small muted"><span class="dot" style="background:var(--accent)"></span>Essen <span class="dot" style="background:var(--protein)"></span>Supplemente</span></div>
+    <div class="row between"><h2>🧬 Mikronährstoffe</h2><span class="small ${tooMuch ? 'warn' : 'muted'}">${tooMuch ? `⚠️ ${tooMuch}× zu viel · ` : ''}${reached} / ${MICROS.length} erreicht</span></div>
+    <details class="fold" ${keep('micro')}><summary>Alle Werte</summary>
+    <p class="small muted" style="margin:6px 0 0"><span class="dot" style="margin-left:0;background:var(--accent)"></span>Essen <span class="dot" style="background:var(--protein)"></span>Supplemente</p>
     ${rows}
     <p class="muted small" style="margin-top:8px">Werte aus dem BLS für ${fmt(t.coverage * 100)} % deiner kcal heute. Markenprodukte, Etiketten und Schnelleinträge haben keine Mikrodaten.</p>
-    <details><summary>Wofür ist das wichtig?</summary><ul class="small muted" style="padding-left:18px;margin:8px 0 0">${MICROS.map((m) => `<li><b>${m.label}:</b> ${m.why}</li>`).join('')}</ul></details>
+    <details><summary>Wofür ist das wichtig?</summary><ul class="small muted" style="padding-left:18px;margin:8px 0 0">${MICROS.map((m) => `<li><b>${m.label}:</b> ${m.why}</li>`).join('')}</ul></details></details>
   </div>`;
 }
 
@@ -1666,7 +1671,7 @@ function suppList(k) {
     return `<li class="${suppEdit ? '' : 'tap'} ${done ? 'done' : ''}" ${suppEdit ? '' : `data-action="habit" data-id="${h.id}"`}>
       <span class="chk-circle">${done ? '✓' : ''}</span>
       <div class="grow"><div class="title">${esc(h.name)}</div><div class="sub">${[h.dose, rhythmText(h) ? '🔁 ' + rhythmText(h) : '', suppEdit && stockInfo(h) ? `📦 ${fmt(stockInfo(h).left)} Stk.` : '', key ? SUPP_INFO[key].how : ''].filter(Boolean).map(esc).join(' · ')}</div>
-        ${(() => { const dc = doseCheck(h); return !dc || dc.level === 'ok' ? '' : dc.level === 'warn' ? `<div class="small warn">⚠️ ${esc(dc.text)}</div>` : `<div class="small muted">ℹ️ ${esc(dc.text)}</div>`; })()}
+        ${(() => { const dc = doseCheck(h); return !dc || dc.level === 'ok' ? '' : dc.level === 'warn' ? `<details class="supp-warn small warn" data-action="" ${keep('dose-' + h.id)}><summary>⚠️ Dosis eher hoch – warum?</summary>${esc(dc.text)}</details>` : `<div class="small muted">ℹ️ ${esc(dc.text)}</div>`; })()}
         ${suppEdit ? `<select class="supp-time" data-bind="supp-time" data-id="${h.id}" aria-label="Einnahmezeit">${SUPP_TIMES.map(([id, l]) => `<option value="${id}" ${suppSlot(h) === id ? 'selected' : ''}>${l}</option>`).join('')}</select>` : ''}</div>
       ${st >= 2 ? `<span class="small muted">🔥${st}</span>` : ''}
       ${suppEdit ? `<button class="ghost" data-action="supp-cfg" data-id="${h.id}" aria-label="${esc(h.name)} einstellen">✎</button>` : ''}
@@ -1796,7 +1801,7 @@ function habitHistory() {
   const days = Array.from({ length: 28 }, (_, i) => addDays(dayKey(), i - 27));
   const list = activeHabits();
   if (!list.length) return '<div class="empty small">Keine Gewohnheiten aktiv.</div>';
-  return list.map((h) => {
+  const row = (h) => {
     const done = days.filter((k) => habitDone(h, k)).length;
     const due = days.filter((k) => suppDue(h, k) || habitDone(h, k)).length;
     const st = habitStreak(h);
@@ -1807,7 +1812,9 @@ function habitHistory() {
         const part = !d && (h.type === 'count' || h.type === 'number') && habitValue(h, k) > 0;
         return `<span class="hc ${d ? 'on' : part ? 'part' : ''} ${k === dayKey() ? 'today' : ''}" ${h.type === 'auto' ? '' : `data-action="habit-cell" data-id="${h.id}" data-k="${k}"`} title="${fmtDay(k)}"></span>`;
       }).join('')}</div></div>`;
-  }).join('');
+  };
+  const sup = list.filter((h) => h.cat === 'Supplemente'); const rest = list.filter((h) => h.cat !== 'Supplemente');
+  return rest.map(row).join('') + (sup.length ? `<details class="fold" ${keep('hist-supps')} ${rest.length ? '' : 'open'}><summary>💊 Supplemente (${sup.length})</summary>${sup.map(row).join('')}</details>` : '');
 }
 function openHabitNumber(h, k) {
   openSheet(`<h2>${esc(h.icon)} ${esc(h.name)}</h2><p class="muted small">${fmtDay(k)} · Ziel: ${fmt(h.goal)} ${esc(h.unit || '')}</p>
@@ -1931,14 +1938,9 @@ const views = {
     const streak = loggingStreak();
     const ex = dayExpenditure(k); const bal = d.kcal - ex.kcal;
     const fc = goalForecast();
+    // Hinweise stehen direkt unter der Tageskarte, damit Ring und „Essen eintragen“ immer oben sind
+    const notes = () => (isToday ? `${pauseBanner()}${dietBreakBanner()}${tempoBanner()}${backupHint()}${mod('checkin') ? checkinCard() : ''}${rateCard()}` : '');
     return `<h1>${isToday ? greeting() : fmtDay(k)}</h1>
-      ${isToday ? `
-      ${pauseBanner()}
-      ${dietBreakBanner()}
-      ${tempoBanner()}
-      ${backupHint()}
-      ${mod('checkin') ? checkinCard() : ''}
-      ${rateCard()}` : ''}
       ${dashOrder().filter((id) => dashShown(id, isToday)).map((id) => ({
         quote: () => `<div class="card quote slim">${esc(q.t)}${q.a ? ` <span class="by">— ${esc(q.a)}</span>` : ''}</div>`,
         day: () => `<div class="card">
@@ -1954,6 +1956,7 @@ const views = {
             ${bar('Fett', d.f, T.fat, 'var(--fat)')}
           </div>
         </div>
+        <div class="btns" style="margin-top:14px"><button class="primary" data-action="add-food" data-meal="${isToday ? mealNow() : 'snack'}">+ Essen eintragen</button></div>
         <ul class="kv">
           ${dashRow('steps') ? `<li><span>👟 Schritte</span>
             <span class="row" style="gap:6px">${ex.steps ? `<b class="num">${fmt(ex.steps)}</b>` : '<span class="muted small">noch keine</span>'}
@@ -1978,8 +1981,7 @@ const views = {
         <p class="muted small" style="margin:4px 0 0">* geschätzt${S.profile.tdeeFactor && Math.abs(S.profile.tdeeFactor - 1) > 0.005 ? ' (aus deinem Wochen-Check-in)' : ''}${ex.steps ? ' und an deine Schritte angepasst' : ''}. Schritte kommen aus der Zwischenablage (Kurzbefehl „Ideal Schritte“, <a href="health.html">einrichten</a>).</p>
         </details>
         ${isToday ? proteinHint(d, T) : ''}
-        <div class="btns" style="margin-top:12px"><button class="primary" data-action="add-food" data-meal="${isToday ? mealNow() : 'snack'}">+ Essen eintragen</button></div>
-      </div>`,
+      </div>${notes()}`,
         suggest: () => `<div class="card">
         <h2>🍽 Was soll ich essen?</h2>
         <div class="chips scroll">${[['home', '🍳 Mahlzeit'], ['single', '🥄 Einzeln'], ...Object.entries(PLACE_TIPS).filter(([, v]) => v).map(([id, v]) => [id, v.label])].map(([id, l]) => `<button class="chip ${suggestPlace === id ? 'on' : ''}" data-action="suggest" data-place="${id}">${l}</button>`).join('')}</div>
@@ -1992,7 +1994,7 @@ const views = {
         ${suppList(k)}
       </div>`,
         habits: () => `<div class="card">
-        <div class="row between"><h2>Gewohnheiten</h2>
+        <div class="row between"><h2>✅ Gewohnheiten</h2>
           <div class="row"><span class="muted small">${activeNonSupps().filter((h) => habitDone(h, k)).length} / ${activeNonSupps().length}</span>
           <button class="ghost sm" data-action="habits-manage">Bearbeiten</button></div></div>
         ${habitTiles(k)}
@@ -2030,7 +2032,7 @@ const views = {
         return `<div class="card">
           <div class="row between"><h2 style="margin:0">${label}</h2>
             <div class="row"><span class="muted small num">${fmt(sum)} kcal</span>
-            <button class="ghost" data-action="add-food" data-meal="${id}" aria-label="${label} hinzufügen">＋</button></div></div>
+            <button class="add-round" data-action="add-food" data-meal="${id}" aria-label="${label} hinzufügen">＋</button></div></div>
           ${es.length ? `<ul class="list">${es.map((e) => `<li class="tap ${e.planned ? 'planned' : ''}" data-action="edit-entry" data-id="${e.id}">
               <div class="grow"><div class="title">${e.planned ? '🕒 ' : ''}${e.treat ? '🍬 ' : ''}${esc(e.name)}</div>
               <div class="sub">${e.planned ? 'geplant · ' : ''}${e.grams ? amountText(e, e.grams) + ' · ' : ''}E ${fmt(e.p)} · K ${fmt(e.c)} · F ${fmt(e.f)}</div></div>
@@ -2095,7 +2097,7 @@ const views = {
     const goal = S.profile.goalWeight;
     return `<h1>Verlauf</h1>
       <div class="card">
-        <div class="row between"><h2>Gewicht</h2><button class="ghost" data-action="weight-list">Einträge</button></div>
+        <div class="row between"><h2>⚖️ Gewicht</h2><button class="ghost sm" data-action="weight-list">Einträge</button></div>
         <div class="stats">${stat(tr.length ? fmt(currentWeight(), 1) : '–', 'Trend (kg)')}
           ${stat(wc ? `<span class="${rateClass(wc.perWeek)}">${wc.perWeek > 0 ? '+' : ''}${fmt(wc.perWeek, 2)}</span>` : '–', 'kg pro Woche')}
           ${stat(goal ? fmt(Math.max(0, currentWeight() - goal), 1) : '–', 'kg bis zum Ziel')}</div>
@@ -2123,7 +2125,7 @@ const views = {
         ${energyStatus()}
       </div>
       <div class="card">
-        <div class="row between"><h2>Gewohnheiten · 4 Wochen</h2><button class="ghost sm" data-action="habits-manage">Bearbeiten</button></div>
+        <div class="row between"><h2>✅ Gewohnheiten · 4 Wochen</h2><button class="ghost sm" data-action="habits-manage">Bearbeiten</button></div>
         <p class="muted small" style="margin-top:-4px">Tippe auf ein Kästchen, um einen vergessenen Tag nachzutragen.</p>
         ${habitHistory()}
       </div>
@@ -2158,8 +2160,8 @@ const views = {
       <div class="card">
         <h2>🧩 Module</h2>
         <p class="small muted">Blende aus, was du nicht brauchst – es wird nichts gelöscht.</p>
-        <button class="block" style="margin:8px 0" data-action="dash-open">⚙️ „Heute“ anpassen (Reihenfolge & Vorlagen)</button>
-        <ul class="list">${MODULES.map(([id, l]) => `<li><label class="switch"><input type="checkbox" data-bind="mod" data-id="${id}" ${mod(id) ? 'checked' : ''}><span></span></label><div class="grow">${l}</div></li>`).join('')}</ul>
+        <button class="block" style="margin:8px 0" data-action="dash-open">⚙️ Startseite anpassen</button>
+        <details class="fold" ${keep('mods')}><summary>Bereiche ein- und ausblenden</summary><ul class="list">${MODULES.map(([id, l]) => `<li><label class="switch"><input type="checkbox" data-bind="mod" data-id="${id}" ${mod(id) ? 'checked' : ''}><span></span></label><div class="grow">${l}</div></li>`).join('')}</ul></details>
       </div>
       <div class="card">
         <h2>🍬 Naschen</h2>
@@ -3550,6 +3552,9 @@ document.addEventListener('click', (e) => {
   const a = e.target.closest('[data-action]');
   if (a && actions[a.dataset.action]) { e.preventDefault(); actions[a.dataset.action](a); }
 });
+document.addEventListener('toggle', (e) => {
+  const id = e.target.dataset && e.target.dataset.keep; if (id) openDetails[e.target.open ? 'add' : 'delete'](id);
+}, true);
 document.addEventListener('submit', (e) => {
   const f = e.target; const h = forms[f.dataset.form];
   if (h) { e.preventDefault(); document.activeElement?.blur?.(); h(new FormData(f), f); }

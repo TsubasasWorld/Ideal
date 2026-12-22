@@ -661,7 +661,7 @@ test('Kinderwunsch-Bereich ist weg, alte Daten bleiben gespeichert', async () =>
 test('Module ausblenden', async () => {
   const p = await openApp(srv.url, baseState());
   assert.equal(await p.$('.card.quote'), null);                // Spruch ist standardmäßig aus, lässt sich einschalten
-  await p.click('#nav [data-nav=settings]'); await p.click('label.switch:has(input[data-id=quote])');
+  await p.click('#nav [data-nav=settings]'); await p.click('[data-keep=mods] summary'); await p.click('label.switch:has(input[data-id=quote])');
   await p.click('#nav [data-nav=today]'); assert.ok(await p.$('.card.quote'));
   await p.click('#nav [data-nav=settings]'); await p.click('label.switch:has(input[data-id=quote])');
   await p.click('#nav [data-nav=today]');
@@ -759,6 +759,19 @@ test('Wochenplan: größere Portion für Person 2 – Einkauf wächst, Tagebuch 
   assert.deepEqual(r.map((x) => x.boxes), [8, 8]); assert.equal(r[1].br, r[0].br); assert.ok(r[1].eggs);
   assert.ok(Math.abs(r[1].total / r[0].total - 1.25) < 0.03, r[1].total / r[0].total); assert.ok(Math.abs(r[1].lunch - r[0].lunch) < 15, JSON.stringify(r.map((x) => x.lunch)));
   assert.match(r[1].txt, /Person 2: \d+ kcal/); assert.match(r[1].txt, /1,5-fache/); assert.doesNotMatch(r[0].txt, /Person 2: /);
+  noErrors(p);
+});
+
+test('Design: Ring steht vor den Hinweisen, Dosis-Grund aufklappen hakt nicht ab', async () => {
+  const diary = {}; for (let i = 1; i < 10; i++) diary[ago(i)] = [{ id: 'a' + i, name: 'X', meal: 'lunch', kcal: 2000, p: 1, c: 1, f: 1 }];
+  const p = await openApp(srv.url, baseState({ diary })); await p.setViewportSize({ width: 390, height: 844 });
+  assert.ok(await p.$('.backup-hint')); assert.ok(await p.$eval('.ring', (e) => e.getBoundingClientRect().bottom < 700));
+  assert.ok(await p.$eval('#main [data-action=add-food]', (e) => e.getBoundingClientRect().bottom < 700));
+  await evalS(p, () => { const h = S.habits.find((x) => x.id === 'selen'); h.active = true; h.dose = '200 µg'; save(); render(); });
+  await p.click('.supp-warn summary'); assert.match(await p.textContent('.supp-warn[open]'), /Typ-2-Diabetes/);
+  assert.equal(await evalS(p, () => habitDone(S.habits.find((x) => x.id === 'selen'), dayKey())), false);
+  await p.waitForFunction(() => openDetails.size > 0); await evalS(p, () => render()); assert.ok(await p.$('.supp-warn[open]'));   // bleibt nach dem Neuzeichnen offen
+  assert.equal(await evalS(p, () => fmt(1234567.5, 1)), '1.234.567,5');
   noErrors(p);
 });
 
