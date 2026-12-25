@@ -1119,6 +1119,32 @@ test('Tellerfoto später eintragen: Foto wartet, überlebt Neustart, landet am r
   noErrors(p);
 });
 
+test('Wie immer?: häufiges Frühstück mit einem Tipp, Werktag und Wochenende getrennt', async () => {
+  const p = await openApp(srv.url, baseState());
+  const r = await p.evaluate(() => {
+    const e = (name, grams, o = {}) => ({ id: uid(), foodId: 't:' + name, name, n: { kcal: 100, p: 10, c: 5, f: 2 }, grams, meal: 'breakfast', kcal: grams, p: grams / 10, c: grams / 20, f: grams / 50, ...o });
+    const mo = '2025-03-10'; const wk = [3, 4, 5, 6, 7]; S.diary = {};   // Montag; davor eine Woche Mo–Fr
+    wk.forEach((i, q) => { S.diary[addDays(mo, -i)] = [e('Skyr', [200, 250, 250, 250, 300][q]), e('Beeren', 100), ...(q ? [] : [e('Banane', 120)]), e('Schoko', 50, { treat: true }), e('Box', 300, { box: 1 })]; });
+    [1, 2, 8].forEach((i) => { S.diary[addDays(mo, -i)] = [e('Semmel', 60)]; });
+    const nm = (u) => u && u.items.map((x) => x.name + x.grams).join(); const out = [nm(usualMeal(mo, 'breakfast')), nm(usualMeal(addDays(mo, 5), 'breakfast')), usualMeal(mo, 'lunch')];
+    S.diary = { [addDays(mo, -3)]: [e('A', 100)], [addDays(mo, -4)]: [e('A', 100)] }; out.push(usualMeal(mo, 'breakfast'));   // zweimal ist noch keine Gewohnheit
+    S.diary = {}; for (let i = 1; i <= 21; i++) S.diary[addDays(dayKey(), -i)] = [e('Skyr', 250), e('Beeren', 100)];
+    save(); render(); return out;
+  });
+  assert.deepEqual(r, ['Skyr250,Beeren100', 'Semmel60', null, null]);
+  await p.click('#nav [data-nav=food]'); const bf = '#main .card:has([data-meal=breakfast]) ';
+  assert.equal(await p.$$eval('.usual', (x) => x.length), 1); assert.match(await p.textContent(bf + '.usual'), /Skyr.*Beeren.*350/);
+  await p.click(bf + '.usual');
+  assert.deepEqual(await p.evaluate(() => dayEntries(dayKey()).map((x) => [x.name, x.meal, x.kcal])), [['Skyr', 'breakfast', 250], ['Beeren', 'breakfast', 100]]);
+  assert.equal(await p.$$eval('.usual', (x) => x.length), 0); await p.click('[data-action=usual-undo]');
+  assert.equal(await p.evaluate(() => dayEntries(dayKey()).length), 0);
+  await p.click(bf + '.add-round'); await p.click('#sheet .usual');            // auch im Eintragen-Dialog
+  assert.equal(await p.isVisible('#sheet'), false); assert.equal(await p.evaluate(() => dayEntries(dayKey()).length), 2);
+  await p.click('[data-action=day][data-d="1"]'); await p.click(bf + '.usual');   // morgen: nur geplant
+  assert.equal(await p.evaluate(() => dayEntries(addDays(dayKey(), 1)).every((x) => x.planned)), true);
+  noErrors(p);
+});
+
 test('Tellerfoto: Nährwerte der Speisenliste sind plausibel', async () => {
   const p = await openApp(srv.url, baseState());
   const bad = await p.evaluate(async () => (await kiDishes()).filter((d) => { const c = 4 * d.n.p + 4 * d.n.c + 9 * d.n.f; const alk = /Bier|wein$/.test(d.name); return !(d.n.kcal > 0 && d.n.kcal <= 650) || !(d.portion >= 30 && d.portion <= 550) || !(d.len > 0) || (!alk && Math.abs(c - d.n.kcal) > Math.max(20, d.n.kcal * 0.15)); }).map((d) => d.name));

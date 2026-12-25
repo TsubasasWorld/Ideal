@@ -37,7 +37,7 @@ function weekStart(k = dayKey()) { const d = keyToDate(k); const wd = (d.getDay(
 
 // ---------------------------------------------------------------- Daten
 const STORE_KEY = 'ideal-v1';
-const APP_VERSION = '2026-12-26.1';
+const APP_VERSION = '2026-12-26.2';
 const MEALS = [['breakfast', 'Frühstück'], ['lunch', 'Mittagessen'], ['dinner', 'Abendessen'], ['snack', 'Snacks']];
 const ACTIVITY = [
   [1.3, 'Wenig (unter 5.000 Schritte)'],
@@ -2046,6 +2046,7 @@ const views = {
               ${e.planned && foodDate <= dayKey() ? `<button class="sm" data-action="plan-confirm" data-id="${e.id}" aria-label="Gegessen">✓</button><button class="ghost sm" data-action="plan-drop" data-id="${e.id}" aria-label="Nicht gegessen">✕</button>` : ''}</li>`).join('')}</ul>
             ${mealProteinLine(id, es, foodDate)}
             <button class="ghost sm" data-action="meal-save" data-meal="${id}">⭐ Als Mahlzeit speichern</button>` : ''}
+          ${usualHtml(foodDate, id)}
         </div>`;
       }).join('')}
       <button class="block" data-action="copy-day">${foodDate > dayKey() ? 'Heute als Plan übernehmen' : 'Gestern übernehmen'}</button>
@@ -2504,6 +2505,33 @@ function addFavorite(i) {
   addEntry(foodDate, entry); rememberFood(f.food);
   entryAdded(entry, foodDate);
 }
+// ---- Wie immer?: was du zu dieser Mahlzeit meistens isst (Werktag und Wochenende getrennt), mit einem Tipp eintragen
+let usualLast = null;   // zuletzt so eingetragen, zum Zurücknehmen
+function usualMeal(k, meal) {
+  const wd = (d) => { const x = new Date(`${d}T12:00`).getDay(); return x === 0 || x === 6; }; const key = (e) => e.foodId || `${e.name}|${e.brand || ''}`;
+  const days = [];   // die letzten 12 passenden Mahlzeiten aus 8 Wochen; Boxen, Naschen, reine kcal-Einträge und offene Pläne zählen nicht
+  for (let i = 1; i <= 56 && days.length < 12; i++) {
+    const d = addDays(k, -i); if (wd(d) !== wd(k) || d > dayKey()) continue;
+    const m = new Map(); dayEntries(d).filter((e) => e.meal === meal && e.grams && e.kcal > 0 && !e.planned && !e.box && !e.treat).forEach((e) => { if (!m.has(key(e))) m.set(key(e), e); });
+    if (m.size) days.push(m);
+  }
+  let best = null;   // Kombination, die oft vorkommt und möglichst vollständig ist
+  const sets = days.map((m) => [...m.keys()]);
+  for (const a of sets) for (const b of sets) {
+    const set = a.filter((x) => b.includes(x)); if (!set.length) continue;
+    const n = sets.filter((s) => set.every((x) => s.includes(x))).length; if (n < 3 || n / days.length < 0.4) continue;
+    const score = n * set.length ** 0.7; if (!best || score > best.score) best = { score, set, n };
+  }
+  if (!best) return null;
+  const items = best.set.map((x) => { const l = days.filter((m) => m.has(x)).map((m) => m.get(x)).sort((p, q) => p.grams - q.grams); return l[Math.floor((l.length - 1) / 2)]; });   // mittlere Menge
+  const kcal = items.reduce((t, e) => t + e.kcal, 0);
+  return kcal < 30 ? null : { items, kcal, p: items.reduce((t, e) => t + e.p, 0), n: best.n, of: days.length };
+}
+function usualHtml(k, meal) {
+  if (dayEntries(k).some((e) => e.meal === meal)) return usualLast && usualLast.k === k && usualLast.meal === meal ? '<button class="ghost sm" data-action="usual-undo">Zurücknehmen</button>' : '';
+  const u = usualMeal(k, meal); if (!u) return '';
+  return `<button class="usual" data-action="usual-add" data-meal="${meal}"><span class="grow"><b>Wie immer?</b><span class="sub">${u.items.map((e) => `${esc(e.name)} ${amountText(e, e.grams)}`).join(', ')}</span></span><span class="num">${fmt(u.kcal)} kcal</span></button>`;
+}
 function savedMealsHtml() {
   if (!S.meals.length) return '';
   return `<div id="saved-meals"><p class="muted small" style="margin:12px 0 0">⭐ Gespeicherte Mahlzeiten</p><ul class="list">${S.meals.map((m) => {
@@ -2953,6 +2981,7 @@ function openAddFood(meal, keep) {
   loadBls();
   openSheet(`<h2>${MEALS.find((m) => m[0] === meal)[1]} hinzufügen</h2>
     ${addSessionHtml()}
+    ${usualHtml(foodDate, meal).includes('usual-add') ? usualHtml(foodDate, meal) : ''}
     <form data-form="food-search" class="row"><input id="food-q" type="search" placeholder="Lebensmittel suchen…" autocomplete="off" enterkeyhint="search">
       <button class="primary" aria-label="Online suchen">🔍</button></form>
     <div id="add-idle"><div class="btns" style="margin-top:8px">
@@ -3487,6 +3516,15 @@ const actions = {
   'delete-entry': (el) => {
     S.diary[foodDate] = dayEntries(foodDate).filter((x) => x.id !== el.dataset.id);
     save(); closeSheet(); render(); toast('Gelöscht');
+  },
+  'usual-add': (el) => {
+    const meal = el.dataset.meal; const u = usualMeal(foodDate, meal); if (!u || dayEntries(foodDate).some((e) => e.meal === meal)) return;
+    const ids = u.items.map((e) => { const x = { ...e, id: uid(), meal }; delete x.planned; addEntry(foodDate, x); return x.id; });
+    usualLast = { k: foodDate, meal, ids }; addSession = null; save(); closeSheet(); render(); toast(`${fmt(u.kcal)} kcal ${foodDate > dayKey() ? 'geplant' : 'eingetragen'}`);
+  },
+  'usual-undo': () => {
+    const u = usualLast; usualLast = null; if (!u) return;
+    S.diary[u.k] = dayEntries(u.k).filter((e) => !u.ids.includes(e.id)); save(); render(); toast('Zurückgenommen');
   },
   'copy-day': () => {
     const prev = dayEntries(addDays(foodDate, -1));
