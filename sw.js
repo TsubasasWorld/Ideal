@@ -1,7 +1,7 @@
 // Service Worker: App offline verfügbar machen.
 // Bei Änderungen an der App VERSION erhöhen, damit das iPhone die neue Version lädt.
-const VERSION = 'ideal-v68';
-const KI = 'ideal-ki-2';   // Fotoerkennung (~80 MB): eigener Speicher, bleibt bei App-Updates; nur bei neuem Modell erhöhen
+const VERSION = 'ideal-v69';
+const KI = 'ideal-ki-3';   // Fotoerkennung (~115 MB): eigener Speicher, bleibt bei App-Updates; nur bei neuem Modell erhöhen
 const SHELL = [
   './',
   'index.html',
@@ -41,6 +41,13 @@ self.addEventListener('activate', (e) => {
   );
 });
 
+// Kopfzeilen, mit denen der Browser mehrere Prozessorkerne für die Fotoerkennung freigibt
+function open2(res) {
+  if (!res || !res.status || res.type === 'opaque' || res.type === 'opaqueredirect' || res.redirected) return res;
+  const h = new Headers(res.headers); h.set('Cross-Origin-Opener-Policy', 'same-origin'); h.set('Cross-Origin-Embedder-Policy', 'require-corp'); h.set('Cross-Origin-Resource-Policy', 'cross-origin');
+  return new Response([101, 204, 205, 304].includes(res.status) ? null : res.body, { status: res.status, statusText: res.statusText, headers: h });
+}
+
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
@@ -53,11 +60,11 @@ self.addEventListener('fetch', (e) => {
   if (url.hostname === 'unpkg.com' || url.hostname === 'cdn.jsdelivr.net') {
     e.respondWith(
       caches.open(VERSION).then(async (c) => {
-        const hit = await c.match(req);
-        if (hit) return hit;
-        const res = await fetch(req);
-        if (res.ok) c.put(req, res.clone());
-        return res;
+        const hit = await c.match(req.url);
+        if (hit) return open2(hit);
+        const res = await fetch(req.url, { mode: 'cors', credentials: 'omit' });
+        if (res.ok) c.put(req.url, res.clone());
+        return open2(res);
       })
     );
     return;
@@ -68,10 +75,10 @@ self.addEventListener('fetch', (e) => {
   // Fotoerkennung: einmal laden, dann immer aus dem Speicher.
   if (/\/ki\/[^/]+\.(onnx|mjs|wasm)$/.test(url.pathname)) {
     e.respondWith(caches.open(KI).then(async (c) => {
-      const hit = await c.match(req.url); if (hit) return hit;
+      const hit = await c.match(req.url); if (hit) return open2(hit);
       const res = await fetch(req);
       if (res.ok) e.waitUntil(c.put(req.url, res.clone()).catch(() => {}));
-      return res;
+      return open2(res);
     }));
     return;
   }
@@ -84,8 +91,8 @@ self.addEventListener('fetch', (e) => {
           const copy = res.clone();
           caches.open(VERSION).then((c) => c.put(req, copy));
         }
-        return res;
+        return open2(res);
       })
-      .catch(() => caches.match(req).then((hit) => hit || caches.match('index.html')))
+      .catch(() => caches.match(req).then((hit) => hit || caches.match('index.html')).then(open2))
   );
 });

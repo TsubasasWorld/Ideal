@@ -37,7 +37,7 @@ function weekStart(k = dayKey()) { const d = keyToDate(k); const wd = (d.getDay(
 
 // ---------------------------------------------------------------- Daten
 const STORE_KEY = 'ideal-v1';
-const APP_VERSION = '2026-12-25.4';
+const APP_VERSION = '2026-12-25.5';
 const MEALS = [['breakfast', 'Frühstück'], ['lunch', 'Mittagessen'], ['dinner', 'Abendessen'], ['snack', 'Snacks']];
 const ACTIVITY = [
   [1.3, 'Wenig (unter 5.000 Schritte)'],
@@ -2557,7 +2557,7 @@ function parseFoodText(text) {
   }).filter(Boolean);
 }
 // ---- Tellerfoto: Speisen am Foto erkennen, vollständig am Gerät (Modell in ki/, Rechnung in ki-worker.js)
-let kiData = null; let kiWorker = null; let kiPic = null; let kiUrl = null; let kiHits = []; let kiSpot = []; let kiRows = []; let kiJob = 0; let kiMsg = 0;
+let kiData = null; let kiWorker = null; let kiPic = null; let kiUrl = null; let kiHits = []; let kiSpot = []; let kiRows = []; let kiJob = 0; let kiMsg = 0; let kiOne = false;
 async function kiDishes() {
   if (kiData) return kiData;
   const r = await fetch('data/speisen.json'); if (!r.ok) throw new Error('Speisen');
@@ -2588,17 +2588,28 @@ function kiPixels(src, x, y, w, h) {
   for (let i = 0; i < out.length; i++) out[i] = out[i] / 127.5 - 1;
   return out;
 }
+function kiStart() { if (!kiWorker) kiWorker = new Worker(kiOne ? 'ki-worker.js?eins' : 'ki-worker.js', { type: 'module' }); }
+// Schon beim Öffnen vorbereiten, aber nur wenn das Modell bereits am Gerät liegt (kein ungefragter großer Download)
+async function kiWarm() {
+  try {
+    if (!('caches' in window) || !(await caches.match(new URL('ki/rumpf.onnx', location.href).href)) || !(await caches.match(new URL('ki/kopf.onnx', location.href).href))) return;
+    if (!$('#ki-photo') || kiWorker) return;
+    kiStart(); kiWorker.postMessage({ warm: true }); kiDishes().catch(() => {});
+  } catch (e) { /* dann eben beim Foto */ }
+}
 // Kasten in Bildanteilen (0–1); ks: [Fenstergröße im 14er-Raster, Schritt] …
 function kiRun([bx, by, bw, bh], ks) {
   if (kiPic.smallOf !== kiPic.src) { kiPic.small = kiShrink(kiPic); kiPic.smallOf = kiPic.src; }
   const { width: w, height: h } = kiPic.small; const x = kiPixels(kiPic.small, bx * w, by * h, bw * w, bh * h);
   return new Promise((resolve, reject) => {
-    if (!kiWorker) kiWorker = new Worker('ki-worker.js', { type: 'module' });
+    kiStart();
     const id = ++kiMsg; const wk = kiWorker;
     const done = () => { wk.removeEventListener('message', on); wk.removeEventListener('error', bad); };
     const on = ({ data }) => {
       if (data.pct) { const e = $('#ki-status'); if (e && data.pct < 100) e.textContent = `Erkennung wird geladen… ${data.pct} %`; return; }
-      if (data.id !== id) return; done(); if (data.err) reject(new Error(data.err)); else resolve(data.out.map((list) => list.map((q) => ({ v: q.v, b: [bx + q.x * bw, by + q.y * bh, q.s * bw, q.s * bh] }))));
+      if (data.id !== id) return; done();
+      if (data.err && data.cores > 1) { kiOne = true; wk.terminate(); if (kiWorker === wk) kiWorker = null; resolve(kiRun([bx, by, bw, bh], ks)); return; }   // zwei Kerne klappen hier nicht: mit einem weiter
+      if (data.err) reject(new Error(data.err)); else resolve(data.out.map((list) => list.map((q) => ({ v: q.v, b: [bx + q.x * bw, by + q.y * bh, q.s * bw, q.s * bh] }))));
     };
     const bad = () => { done(); kiWorker = null; reject(new Error('Erkennung')); };
     wk.addEventListener('message', on); wk.addEventListener('error', bad);
@@ -2648,13 +2659,14 @@ function kiSearch(q) {
 }
 function openKi() {
   openSheet(`<h2>🍽️ Tellerfoto</h2>
-    <div id="ki-start"><p class="muted small">Ideal erkennt das Essen direkt am Handy, das Foto bleibt bei dir. Beim ersten Mal werden einmalig rund 80 MB geladen, am besten im WLAN.</p></div>
+    <div id="ki-start"><p class="muted small">Ideal erkennt das Essen direkt am Handy, das Foto bleibt bei dir. Beim ersten Mal werden einmalig rund 115 MB geladen, am besten im WLAN.</p></div>
     <div class="ki-pic" id="ki-pic" hidden><img id="ki-img" alt="Dein Foto" data-action="ki-tap"><div id="ki-pins"></div><div class="ki-mark" id="ki-mark" hidden></div></div>
     <p class="small" id="ki-status" role="status"></p><div class="row wrap" id="ki-hits"></div><div id="ki-spot"></div>
     <div id="ki-more" hidden><p class="muted small" style="margin:10px 0 6px">Fehlt etwas oder stimmt etwas nicht? Tippe im Foto genau darauf.</p>
       <input id="ki-q" placeholder="Nicht dabei? Hier suchen…" aria-label="Lebensmittel suchen" autocomplete="off"><div class="row wrap" id="ki-found" style="margin-top:8px"></div></div>
     <div id="ki-preview"></div>
     <label class="btn primary block photo-btn" id="ki-label" style="margin-top:12px"><span id="ki-pick">📷 Foto aufnehmen oder wählen</span><input type="file" accept="image/*" id="ki-photo" hidden></label>`, kiEnd);
+  kiWarm();
 }
 function kiPhoto(file) {
   compressImage(file, 1280).then((b) => new Promise((ok, bad) => {

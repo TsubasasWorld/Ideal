@@ -2,9 +2,12 @@
 // der „Kopf“ fasst Felder zu einem Vektor zusammen: alle (k = 14) oder ein Fenster aus k×k Feldern für einzelne Sachen am Teller.
 import * as ort from './ki/ort.wasm.min.mjs';
 ort.env.wasm.wasmPaths = new URL('./ki/', self.location.href).href;
-ort.env.wasm.numThreads = 1;
-const SIZE = { rumpf: 56796991, kopf: 6464408 };
-const KOPF_N = [17862, 24416];   // Stellen in kopf.onnx, an denen die Feldzahl (196) steht
+// Zwei Kerne gehen nur, wenn der Browser gemeinsamen Speicher erlaubt (Kopfzeilen kommen aus sw.js); mehr bringen nichts
+const CORES = self.crossOriginIsolated && !/eins/.test(self.location.search) ? Math.min(2, navigator.hardwareConcurrency || 1) : 1;
+ort.env.wasm.numThreads = CORES;
+ort.env.wasm.initTimeout = 15000;
+const SIZE = { rumpf: 90015996, kopf: 8932666 };
+const KOPF_N = [22109, 28667];   // Stellen in kopf.onnx, an denen die Feldzahl (196) steht
 let got = 0; let last = 0;
 
 async function file(name) {
@@ -32,6 +35,7 @@ let rumpf = null;
 async function load() { const r = await file('rumpf'); kopf = await file('kopf'); return open(r); }
 
 self.onmessage = async ({ data }) => {
+  if (data.warm) { rumpf = rumpf || load(); rumpf.catch(() => {}); return; }
   try {
     rumpf = rumpf || load();
     const body = await rumpf; self.postMessage({ pct: 100 });
@@ -45,5 +49,5 @@ self.onmessage = async ({ data }) => {
       out.push(pos.map(([c, a], i) => ({ x: c / 14, y: a / 14, s: k / 14, v: v.slice(i * dim, (i + 1) * dim) })));
     }
     self.postMessage({ id: data.id, out });
-  } catch (e) { rumpf = null; got = 0; self.postMessage({ id: data.id, err: String(e && e.message || e) }); }
+  } catch (e) { rumpf = null; got = 0; self.postMessage({ id: data.id, err: String(e && e.message || e), cores: CORES }); }
 };
