@@ -7,24 +7,24 @@
 /* Drei Farben: Dunkelgrün, Gelb, Weiß (dazu nur Abstufungen von Grün).
    Gelb = eine Hauptaktion je Bereich, Ring und Hinweise „zu viel“. */
 :root {
-  --bg: #ffffff;
-  --card: #ffffff;
+  --bg: #fdfdfa;
+  --card: #fdfdfa;
   --card-2: #edf3ef;
   --text: #14503a;
   --muted: #4f7565;
   --line: #d5e1da;
   --head: #14503a;         /* Kopfbereich */
   --head-2: #3b6e5a;       /* Spur von Ring und Balken im Kopf */
-  --head-text: #ffffff;
+  --head-text: #fdfdfa;
   --head-muted: #c3d6cc;
-  --sun: #ffd23f;
+  --sun: #f2c230;
   --on-sun: #14503a;
   --accent: #14503a;       /* Linien und Balken */
   --mid: #8fb5a2;          /* mittleres Grün in Grafiken */
   --good: #14503a;
   --warn: #14503a;
   --bad: #14503a;
-  --on-good: #ffffff;
+  --on-good: #fdfdfa;
   --display: "Barlow Condensed", "Arial Narrow", system-ui, sans-serif;
   --nav-h: 64px;
   color-scheme: light dark;
@@ -34,14 +34,14 @@
     --bg: #0f1613;
     --card: #0f1613;
     --card-2: #1a2621;
-    --text: #f1f6f3;
+    --text: #fdfdfa;
     --muted: #9cb8ab;
     --line: #2a3b33;
     --accent: #7fc4a3;
     --mid: #467a63;
     --good: #7fc4a3;
-    --warn: #f1f6f3;
-    --bad: #f1f6f3;
+    --warn: #fdfdfa;
+    --bad: #fdfdfa;
     --on-good: #0f1613;
   }
 }
@@ -423,9 +423,10 @@ details.day-more[open] summary::before { content: '▾ '; }
 .wk-days > div span { color: var(--muted); }
 .wk-days > div b { font-size: 12px; }
 .wk-days .ok { box-shadow: inset 0 -3px 0 var(--good); }
-.wk-days .over { box-shadow: inset 0 -3px 0 var(--sun); }
+.wk-days .over { background: var(--sun); color: var(--on-sun); }
+.wk-days .over span { color: inherit; }
 .wk-days .today { outline: 2px solid var(--accent); }
-.wk-days .extra { background: var(--sun); color: var(--on-sun); }
+.wk-days .extra { box-shadow: inset 0 0 0 2px var(--mid); }
 .chips.scroll { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; margin-right: -16px; padding-right: 16px; }
 .chips.scroll::-webkit-scrollbar { display: none; }
 .chips.scroll .chip { flex-shrink: 0; }
@@ -692,3 +693,5 @@ button.ghost, details summary { font-weight: 600; }
 }
 input::-webkit-search-cancel-button { filter: grayscale(1); }
 main > h1:first-child { padding-top: 18px; }   /* Anleitungsseiten ohne Kopfbereich */
+b.num.over { background: var(--sun); color: var(--on-sun); padding: 1px 8px; border-radius: 4px; }
+.dot[style*="--sun"] { box-shadow: 0 0 0 1px var(--accent); }

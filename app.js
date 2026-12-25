@@ -37,7 +37,7 @@ function weekStart(k = dayKey()) { const d = keyToDate(k); const wd = (d.getDay(
 
 // ---------------------------------------------------------------- Daten
 const STORE_KEY = 'ideal-v1';
-const APP_VERSION = '2026-12-26.4';
+const APP_VERSION = '2026-12-26.5';
 const MEALS = [['breakfast', 'Frühstück'], ['lunch', 'Mittagessen'], ['dinner', 'Abendessen'], ['snack', 'Snacks']];
 const ACTIVITY = [
   [1.3, 'Wenig (unter 5.000 Schritte)'],
@@ -673,13 +673,13 @@ function microCard(k) {
     const fine = activeSupps().some((h) => (SUPP_MICRO[suppKey(h)] || [])[0] === m.k && (doseCheck(h) || {}).level === 'ok');
     const over = m.ul && tot > m.ul && !fine; if (over) tooMuch++;
     return `<div class="bar micro"><div class="lbl"><span>${m.label}</span><span class="num ${over ? 'warn' : tot >= m.goal ? 'good' : ''}">${fmt(tot, m.d)} / ${fmt(m.goal, m.d)} ${m.unit}${over ? ' · zu viel' : ''}</span></div>
-      <div class="track"><div class="fill" style="width:${pf}%;background:var(--accent);float:left"></div><div class="fill" style="width:${ps}%;background:var(--sun);float:left;border-radius:0 99px 99px 0"></div></div>
+      <div class="track"><div class="fill" style="width:${pf}%;background:var(--accent);float:left"></div><div class="fill" style="width:${ps}%;background:var(--mid);float:left;border-radius:0 99px 99px 0"></div></div>
       ${over ? `<div class="small warn">Mehr als ${fmt(m.ul)} ${m.unit} pro Tag ist auf Dauer nicht sinnvoll – Dosis oder Rhythmus beim Supplement anpassen.</div>` : ''}</div>`;
   }).join('');
   return `<div class="card">
     <div class="row between"><h2>Mikronährstoffe</h2><span class="small ${tooMuch ? 'warn' : 'muted'}">${tooMuch ? `${tooMuch}× zu viel · ` : ''}${reached} / ${MICROS.length} erreicht</span></div>
     <details class="fold" ${keep('micro')}><summary>Alle Werte</summary>
-    <p class="small muted" style="margin:6px 0 0"><span class="dot" style="margin-left:0;background:var(--accent)"></span>Essen <span class="dot" style="background:var(--sun)"></span>Supplemente</p>
+    <p class="small muted" style="margin:6px 0 0"><span class="dot" style="margin-left:0;background:var(--accent)"></span>Essen <span class="dot" style="background:var(--mid)"></span>Supplemente</p>
     ${rows}
     <p class="muted small" style="margin-top:8px">Werte aus dem BLS für ${fmt(t.coverage * 100)} % deiner kcal heute. Markenprodukte, Etiketten und Schnelleinträge haben keine Mikrodaten.</p>
     <details><summary>Wofür ist das wichtig?</summary><ul class="small muted" style="padding-left:18px;margin:8px 0 0">${MICROS.map((m) => `<li><b>${m.label}:</b> ${m.why}</li>`).join('')}</ul></details></details>
@@ -1969,9 +1969,9 @@ const views = {
             <span class="row" style="gap:6px">${ex.steps ? `<b class="num">${fmt(ex.steps)}</b>` : '<span class="muted small">noch keine</span>'}
             <button class="sm steps-btn" data-action="steps-paste">${ex.steps ? 'Aktualisieren' : 'Einsetzen'}</button></span></li>` : ''}
           ${mod('snack') && (snackBudget() > 0 || isToday) ? `<li class="treat-row"><span>Naschen</span><span class="row" style="gap:6px">
-            ${snackBudget() > 0 ? `<b class="num ${treatKcal(k) > snackBudget() ? 'bad' : treatKcal(k) ? '' : 'good'}">${fmt(treatKcal(k))} / ${fmt(snackBudget())} kcal</b>` : `<b class="num">${fmt(treatKcal(k))} kcal</b>`}
+            ${snackBudget() > 0 ? `<b class="num ${treatKcal(k) > snackBudget() ? 'over' : treatKcal(k) ? '' : 'good'}">${fmt(treatKcal(k))} / ${fmt(snackBudget())} kcal</b>` : `<b class="num">${fmt(treatKcal(k))} kcal</b>`}
             ${isToday ? '<button class="sm sos-btn" data-action="sos">Heißhunger</button>' : ''}</span></li>
-          ${mod('snack') && snackBudget() > 0 ? `<li class="goalbar"><div class="track"><div class="fill" style="width:${Math.min(100, (treatKcal(k) / snackBudget()) * 100)}%;background:${treatKcal(k) > snackBudget() ? 'var(--sun)' : 'var(--good)'}"></div></div></li>` : ''}` : ''}
+          ${mod('snack') && snackBudget() > 0 ? `<li class="goalbar"><div class="track"><div class="fill" style="width:${Math.min(100, (treatKcal(k) / snackBudget()) * 100)}%;background:var(--good)"></div></div></li>` : ''}` : ''}
           ${dashRow('weight') ? `<li><span>Gewicht morgens${wc && isToday ? ` <span class="small ${rateClass(wc.perWeek)}">${wc.perWeek > 0 ? '+' : ''}${fmt(wc.perWeek, 2)} kg/Wo.</span>` : ''}</span>
             ${dayWeight ? `<b class="num">${fmt(dayWeight.kg, 1)} kg</b>`
               : `<form data-form="weight" class="inline-weight"><input type="hidden" name="date" value="${k}"><input name="kg" inputmode="decimal" placeholder="kg" required aria-label="Gewicht"><button class="sm">OK</button></form>`}</li>` : ''}
