@@ -37,7 +37,7 @@ function weekStart(k = dayKey()) { const d = keyToDate(k); const wd = (d.getDay(
 
 // ---------------------------------------------------------------- Daten
 const STORE_KEY = 'ideal-v1';
-const APP_VERSION = '2026-12-25.1';
+const APP_VERSION = '2026-12-25.2';
 const MEALS = [['breakfast', 'Frühstück'], ['lunch', 'Mittagessen'], ['dinner', 'Abendessen'], ['snack', 'Snacks']];
 const ACTIVITY = [
   [1.3, 'Wenig (unter 5.000 Schritte)'],
@@ -2556,6 +2556,113 @@ function parseFoodText(text) {
     return { text: part, food, grams: Math.round(grams) };
   }).filter(Boolean);
 }
+// ---- Tellerfoto: Speisen am Foto erkennen, vollständig am Gerät (Modell in ki/, Rechnung in ki-worker.js)
+let kiData = null; let kiWorker = null; let kiPic = null; let kiUrl = null; let kiHits = []; let kiRows = []; let kiJob = 0;
+async function kiDishes() {
+  if (kiData) return kiData;
+  const r = await fetch('data/speisen.json'); if (!r.ok) throw new Error('Speisen');
+  const d = await r.json(); const raw = Int8Array.from(atob(d.e), (c) => c.charCodeAt(0)); const n = d.dim;
+  kiData = d.f.map(([name, kcal, p, c, f, g], i) => {
+    const v = raw.subarray(i * n, (i + 1) * n); let len = 0; for (const x of v) len += x * x;
+    return { name, n: { kcal, p, c, f }, portion: g, v, len: Math.sqrt(len) };
+  });
+  return kiData;
+}
+function kiEnd() { if (kiWorker) kiWorker.terminate(); kiWorker = null; if (kiUrl) URL.revokeObjectURL(kiUrl); kiUrl = null; kiPic = null; kiHits = []; kiRows = []; kiJob++; }
+// Bildausschnitt auf 224×224 bringen (in Halbschritten, sonst gehen Details verloren) und in Modellwerte umrechnen
+function kiPixels(img, sx, sy, size) {
+  let src = img; let x = sx; let y = sy; let s = size;
+  while (s > 448) {
+    const h = Math.round(s / 2); const c = document.createElement('canvas'); c.width = h; c.height = h;
+    c.getContext('2d').drawImage(src, x, y, s, s, 0, 0, h, h); src = c; x = 0; y = 0; s = h;
+  }
+  const c = document.createElement('canvas'); c.width = 224; c.height = 224; const g = c.getContext('2d');
+  g.imageSmoothingQuality = 'high'; g.drawImage(src, x, y, s, s, 0, 0, 224, 224);
+  const d = g.getImageData(0, 0, 224, 224).data; const N = 224 * 224; const out = new Float32Array(3 * N);
+  const M = [0.48145466, 0.4578275, 0.40821073]; const S3 = [0.26862954, 0.26130258, 0.27577711];
+  for (let i = 0; i < N; i++) for (let k = 0; k < 3; k++) out[k * N + i] = (d[i * 4 + k] / 255 - M[k]) / S3[k];
+  return out;
+}
+function kiEmbed(x, onPct) {
+  return new Promise((resolve, reject) => {
+    if (!kiWorker) kiWorker = new Worker('ki-worker.js', { type: 'module' });
+    const id = ++kiJob; const w = kiWorker;
+    w.onmessage = ({ data }) => { if (data.pct) { onPct(data.pct); return; } if (data.id !== id) return; if (data.err) reject(new Error(data.err)); else resolve(data.v); };
+    w.onerror = () => { kiWorker = null; reject(new Error('Erkennung')); };
+    w.postMessage({ id, x }, [x.buffer]);
+  });
+}
+function kiRank(v, dishes) {
+  let len = 0; for (const x of v) len += x * x; len = Math.sqrt(len);
+  const sc = dishes.map((d) => { let t = 0; for (let i = 0; i < v.length; i++) t += v[i] * d.v[i]; return 100 * t / (len * d.len); });
+  const max = Math.max(...sc); const sum = sc.reduce((a, x) => a + Math.exp(x - max), 0);
+  return dishes.map((d, i) => ({ ...d, prob: Math.exp(sc[i] - max) / sum })).sort((a, b) => b.prob - a.prob).slice(0, 5);
+}
+// px/py: angetippte Stelle (0–1); ohne Angabe das ganze Foto
+async function kiLook(px, py) {
+  const st = $('#ki-status'); if (!kiPic || !st) return;
+  const w = kiPic.naturalWidth; const h = kiPic.naturalHeight; const min = Math.min(w, h); const part = px !== undefined;
+  const size = part ? Math.round(min * 0.42) : min;
+  const x = part ? Math.max(0, Math.min(w - size, Math.round(px * w - size / 2))) : Math.floor((w - size) / 2);
+  const y = part ? Math.max(0, Math.min(h - size, Math.round(py * h - size / 2))) : Math.floor((h - size) / 2);
+  const m = $('#ki-mark'); m.hidden = !part; if (part) m.style.cssText = `left:${x / w * 100}%;top:${y / h * 100}%;width:${size / w * 100}%;height:${size / h * 100}%`;
+  st.textContent = 'Erkenne…'; $('#ki-hits').innerHTML = '';
+  let job = 0;
+  try {
+    const dishes = await kiDishes(); if (!$('#ki-status') || !kiPic) return;
+    const run = kiEmbed(kiPixels(kiPic, x, y, size), (p) => { const e = $('#ki-status'); if (e) e.textContent = p < 100 ? `Erkennung wird geladen… ${p} %` : 'Erkenne…'; }); job = kiJob;
+    const v = await run; if (job !== kiJob || !$('#ki-hits')) return;
+    kiHits = kiRank(v, dishes);
+    $('#ki-status').textContent = kiHits[0].prob < 0.35 ? 'Nicht sicher. Tippe im Foto genau auf das Lebensmittel oder such es unten.' : 'Was ist es? Antippen zum Übernehmen.';
+    $('#ki-hits').innerHTML = kiHits.map((d, i) => kiHitHtml(d, 'hit', i)).join('');
+  } catch (e) {
+    if (job && job !== kiJob) return;
+    const el = $('#ki-status'); if (el) el.textContent = navigator.onLine === false ? 'Für das erste Mal brauchst du Internet.' : 'Erkennung hat nicht geklappt. Bitte nochmal versuchen oder unten suchen.';
+  }
+}
+const kiHitHtml = (d, src, i) => `<button class="sm" data-action="ki-add" data-src="${src}" data-i="${i}">+ ${esc(d.name)}</button>`;
+let kiFound = [];
+function kiSearch(q) {
+  const box = $('#ki-found'); if (!box) return; const ql = q.trim().toLowerCase();
+  if (ql.length < 2) { kiFound = []; box.innerHTML = ''; return; }
+  const own = (kiData || []).filter((d) => d.name.toLowerCase().includes(ql)).slice(0, 4);
+  kiFound = own.concat(localMatches(q).filter((f) => f.n && !isPortionFood(f)).slice(0, 5));
+  box.innerHTML = kiFound.map((d, i) => kiHitHtml(d, 'found', i)).join('') || '<span class="muted small">Nichts gefunden</span>';
+}
+function openKi() {
+  openSheet(`<h2>🍽️ Tellerfoto</h2>
+    <div id="ki-start"><p class="muted small">Ideal erkennt das Essen direkt am Handy, das Foto bleibt bei dir. Beim ersten Mal werden einmalig rund 60 MB geladen, am besten im WLAN.</p></div>
+    <div class="ki-pic" id="ki-pic" hidden><img id="ki-img" alt="Dein Foto" data-action="ki-tap"><div class="ki-mark" id="ki-mark" hidden></div></div>
+    <p class="small" id="ki-status" role="status"></p><div class="row wrap" id="ki-hits"></div>
+    <div id="ki-more" hidden><p class="muted small" style="margin:10px 0 6px">Mehrere Sachen am Teller? Tippe im Foto auf jede einzeln.</p>
+      <input id="ki-q" placeholder="Nicht dabei? Hier suchen…" aria-label="Lebensmittel suchen" autocomplete="off"><div class="row wrap" id="ki-found" style="margin-top:8px"></div></div>
+    <div id="ki-preview"></div>
+    <label class="btn primary block photo-btn" id="ki-label" style="margin-top:12px"><span id="ki-pick">📷 Foto aufnehmen oder wählen</span><input type="file" accept="image/*" id="ki-photo" hidden></label>`, kiEnd);
+}
+function kiPhoto(file) {
+  compressImage(file, 1280).then((b) => new Promise((ok, bad) => {
+    const img = $('#ki-img'); if (!img) return; if (kiUrl) URL.revokeObjectURL(kiUrl);
+    kiUrl = URL.createObjectURL(b); img.onload = () => ok(img); img.onerror = bad; img.src = kiUrl;
+  })).then((img) => {
+    kiPic = img; $('#ki-start').hidden = true; $('#ki-pic').hidden = false; $('#ki-more').hidden = false;
+    $('#ki-pick').textContent = '📷 Anderes Foto'; $('#ki-label').classList.replace('primary', 'ki-again'); kiLook();
+  }).catch(() => toast('Foto nicht lesbar'));
+}
+const kiSum = () => kiRows.reduce((t, r) => { const m = macrosFor(r.n, r.grams); return { kcal: t.kcal + m.kcal, p: t.p + m.p }; }, { kcal: 0, p: 0 });
+const kiSumHtml = () => { const t = kiSum(); return `Zusammen <b>${fmt(t.kcal)} kcal</b> · ${fmt(t.p)} g Eiweiß`; };
+const kiSub = (r) => { const m = macrosFor(r.n, r.grams); return `${fmt(m.kcal)} kcal · ${fmt(m.p)} g Eiweiß`; };
+const KI_SIZES = [['klein', 0.65], ['normal', 1], ['groß', 1.4]];
+function kiPreview() {
+  const box = $('#ki-preview'); if (!box) return;
+  box.innerHTML = !kiRows.length ? '' : `<h3 style="margin:16px 0 4px">Auf dem Teller</h3><ul class="list">${kiRows.map((r, i) => `<li class="ki-row"><div class="grow"><div class="title">${esc(r.name)}</div><div class="sub">${kiSub(r)}</div>
+      <div class="row ki-sizes">${KI_SIZES.map(([t, x]) => `<button class="sm${r.grams === Math.round(r.base * x) ? ' primary' : ''}" data-action="ki-size" data-i="${i}" data-x="${x}">${t}</button>`).join('')}
+      <input class="goal" inputmode="decimal" value="${r.grams}" data-bind="ki-g" data-i="${i}" aria-label="Gramm ${esc(r.name)}"><span class="small muted">g</span></div></div>
+      <button class="ghost" data-action="ki-del" data-i="${i}" aria-label="${esc(r.name)} entfernen">✕</button></li>`).join('')}</ul>
+    <p id="ki-sum" style="margin:8px 0">${kiSumHtml()}</p>
+    ${kiRows.some((r) => r.name === 'Öl') ? '' : '<button class="block" data-action="ki-oil">+ 1 EL Öl (sieht man am Foto nicht)</button>'}
+    <p class="muted small">Die Menge kann ein Foto nicht wiegen, sie ist eine übliche Portion. Pass sie an, wenn du es besser weißt.</p>
+    <button class="primary block" data-action="ki-commit">Alles eintragen</button>`;
+}
 let textPlan = [];
 function textPlanHtml(mode) {
   if (!textPlan.length) return '';
@@ -2721,6 +2828,7 @@ function openAddFood(meal, keep) {
       <button class="sm" data-action="label-scan">📷 Etikett</button>
       <button class="sm" data-action="custom-food">Eigenes</button>
       <button class="sm" data-action="quick-add">Nur kcal</button>
+      <button class="sm" data-action="ki-open">🍽️ Tellerfoto</button>
       <button class="sm" data-action="text-add">✍️ Text</button>
       <button class="sm" data-action="recipe">📖 Rezept</button>
     </div>
@@ -3108,6 +3216,22 @@ const actions = {
     const h = S.habits.find((x) => x.id === 'steps'); const k = view === 'today' ? foodDate : dayKey();
     setHabit(h, k, v); try { localStorage.removeItem('ideal-await-steps'); } catch (e) { /* egal */ }
     closeSheet(); render(); toast(`${fmt(v)} Schritte übernommen 👟`);
+  },
+  'ki-open': () => openKi(),
+  'ki-tap': (el, ev) => { const r = el.getBoundingClientRect(); kiLook((ev.clientX - r.left) / r.width, (ev.clientY - r.top) / r.height); },
+  'ki-add': (el) => {
+    const d = (el.dataset.src === 'hit' ? kiHits : kiFound)[Number(el.dataset.i)]; if (!d) return;
+    const g = Math.round(d.portion || 150); kiRows.push({ name: d.name, n: d.n, grams: g, base: g, foodId: d.id }); if (el.dataset.src === 'found') { $('#ki-q').value = ''; kiSearch(''); }
+    kiPreview(); toast(`${d.name} dazu`);
+  },
+  'ki-size': (el) => { const r = kiRows[Number(el.dataset.i)]; if (r) { r.grams = Math.round(r.base * Number(el.dataset.x)); kiPreview(); } },
+  'ki-del': (el) => { kiRows.splice(Number(el.dataset.i), 1); kiPreview(); },
+  'ki-oil': () => { kiRows.push({ name: 'Öl', grams: 12, base: 12, n: { kcal: 884, p: 0, c: 0, f: 100 } }); kiPreview(); },
+  'ki-commit': () => {
+    const rows = kiRows.filter((r) => r.grams > 0); if (!rows.length) return;
+    const k = foodDate; let treat = false; const kc = kiSum().kcal;
+    rows.forEach((r) => { const f = { name: r.name, brand: 'Fotoschätzung', n: r.n }; const t = isTreatFood(f); treat = treat || t; addEntry(k, { id: uid(), ...(r.foodId ? { foodId: r.foodId } : {}), ...f, grams: r.grams, meal: addMeal, treat: t, ...macrosFor(r.n, r.grams) }); });
+    addSession = null; save(); closeSheet(); render(); toast(`${fmt(kc)} kcal eingetragen`); if (treat) afterTreat(k);
   },
   'text-add': () => openTextAdd(),
   'recipe': () => openRecipe(),
@@ -3579,7 +3703,7 @@ document.addEventListener('click', (e) => {
   if (nav) { closeSheet(); return go(nav.dataset.nav); }
   if (e.target.id === 'sheet-backdrop') return closeSheet();
   const a = e.target.closest('[data-action]');
-  if (a && actions[a.dataset.action]) { e.preventDefault(); actions[a.dataset.action](a); }
+  if (a && actions[a.dataset.action]) { e.preventDefault(); actions[a.dataset.action](a, e); }
 });
 document.addEventListener('toggle', (e) => {
   const id = e.target.dataset && e.target.dataset.keep; if (id) openDetails[e.target.open ? 'add' : 'delete'](id);
@@ -3608,6 +3732,10 @@ document.addEventListener('input', (e) => {
     const r = textPlan[Number(t.dataset.i)]; if (r) r.grams = num(t.value);
     const sub = t.closest('li')?.querySelector('.sub'); if (sub && r.food) sub.textContent = `aus „${r.text}“ · ${fmt(macrosFor(r.food.n, r.grams).kcal)} kcal`;
   }
+  if (t.dataset.bind === 'ki-g') {
+    const r = kiRows[Number(t.dataset.i)]; if (r) { r.grams = num(t.value); t.closest('li').querySelector('.sub').innerHTML = kiSub(r); $('#ki-sum').innerHTML = kiSumHtml(); }
+  }
+  if (t.id === 'ki-q') kiSearch(t.value);
   if (t.id === 'label-text') {
     clearTimeout(window._lt);
     window._lt = setTimeout(() => { if (t.value.trim().length > 15) fillNutrition(window.IdealOCR.parseNutrition(t.value), 'text'); }, 400);
@@ -3632,6 +3760,7 @@ document.addEventListener('change', (e) => {
   if (t.dataset.bind === 'habit-active') { const h = S.habits.find((x) => x.id === t.dataset.id); h.active = t.checked; save(); render(); }
   if (t.dataset.bind === 'habit-goal') { const h = S.habits.find((x) => x.id === t.dataset.id); h.goal = Math.max(1, num(t.value) || 1); save(); render(); }
   if (t.dataset.bind === 'progress-ex') { progressExercise = t.value; render(); }
+  if (t.id === 'ki-photo' && t.files[0]) { kiPhoto(t.files[0]); t.value = ''; }
   if (t.id === 'label-photo' && t.files[0]) { runLabelOcr(t.files[0]); t.value = ''; }
   if (t.id === 'photo-input' && t.files[0]) {
     const file = t.files[0]; const pose = (document.querySelector('input[name=pose]:checked') || {}).value || 'Vorne';

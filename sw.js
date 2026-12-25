@@ -1,6 +1,7 @@
 // Service Worker: App offline verfügbar machen.
 // Bei Änderungen an der App VERSION erhöhen, damit das iPhone die neue Version lädt.
-const VERSION = 'ideal-v65';
+const VERSION = 'ideal-v66';
+const KI = 'ideal-ki-1';   // Fotoerkennung (~60 MB): eigener Speicher, bleibt bei App-Updates; nur bei neuem Modell erhöhen
 const SHELL = [
   './',
   'index.html',
@@ -15,6 +16,8 @@ const SHELL = [
   'data/bodymap.json',
   'data/basic_bls.json',
   'ocr.js',
+  'ki-worker.js',
+  'data/speisen.json',
   'widget.html',
   'health.html',
   'widget/motivation-widget.js',
@@ -32,7 +35,7 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== VERSION && k !== KI).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -60,6 +63,17 @@ self.addEventListener('fetch', (e) => {
   }
 
   if (url.origin !== self.location.origin) return;
+
+  // Fotoerkennung: einmal laden, dann immer aus dem Speicher.
+  if (/\/ki\/[^/]+\.(onnx|mjs|wasm)$/.test(url.pathname)) {
+    e.respondWith(caches.open(KI).then(async (c) => {
+      const hit = await c.match(req.url); if (hit) return hit;
+      const res = await fetch(req);
+      if (res.ok) e.waitUntil(c.put(req.url, res.clone()).catch(() => {}));
+      return res;
+    }));
+    return;
+  }
 
   // Eigene Dateien: zuerst Netz (damit Updates ankommen), sonst Cache.
   e.respondWith(

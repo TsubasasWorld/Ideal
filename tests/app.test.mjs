@@ -1024,3 +1024,32 @@ test('Mahlzeiten-Empfehlung: Typ & Stil, skaliert, eintragen und für morgen pla
   assert.ok(await p.$$eval('.mr-card', (e) => e.length) === 3);
   noErrors(p);
 });
+
+test('Tellerfoto: Erkennung am Gerät, Menge anpassen, eintragen', async () => {
+  const p = await openApp(srv.url, baseState());
+  const out = []; p.on('request', (r) => { if (!r.url().startsWith(srv.url) && !/^(blob|data):/.test(r.url())) out.push(r.url()); });
+  await p.evaluate(() => { addMeal = 'lunch'; openKi(); });
+  await p.setInputFiles('#ki-photo', new URL('../icons/icon-512.png', import.meta.url).pathname);
+  await p.waitForSelector('#ki-hits button', { timeout: 60000 });
+  assert.equal(await p.$$eval('#ki-hits button', (e) => e.length), 5);
+  await p.click('#ki-img', { position: { x: 20, y: 20 } });            // Ausschnitt antippen
+  await p.waitForSelector('#ki-mark:not([hidden])'); await p.waitForSelector('#ki-hits button', { timeout: 60000 });
+  await p.evaluate(() => { kiHits[0] = { ...kiData.find((d) => d.name === 'Kaiserschmarrn') }; });
+  await p.click('#ki-hits button >> nth=0');
+  await p.click('[data-action=ki-size][data-x="0.65"]');
+  await p.fill('#ki-q', 'reis'); await p.click('#ki-found button >> nth=0');
+  await p.fill('[data-bind=ki-g][data-i="1"]', '100');
+  await p.click('[data-action=ki-oil]'); await p.click('[data-action=ki-commit]');
+  const es = await p.evaluate(() => dayEntries(dayKey()).map((e) => [e.name, e.meal, e.grams, Math.round(e.kcal), e.brand]));
+  assert.deepEqual(es, [['Kaiserschmarrn', 'lunch', 163, 408, 'Fotoschätzung'], ['Reis', 'lunch', 100, 130, 'Fotoschätzung'], ['Öl', 'lunch', 12, 106, 'Fotoschätzung']]);
+  assert.equal(await p.evaluate(() => kiWorker), null);                 // Speicher wieder frei
+  assert.deepEqual(out, [], 'nichts geht nach außen');
+  noErrors(p);
+});
+
+test('Tellerfoto: Nährwerte der Speisenliste sind plausibel', async () => {
+  const p = await openApp(srv.url, baseState());
+  const bad = await p.evaluate(async () => (await kiDishes()).filter((d) => { const c = 4 * d.n.p + 4 * d.n.c + 9 * d.n.f; const alk = /Bier|wein$/.test(d.name); return !(d.n.kcal > 0 && d.n.kcal <= 650) || !(d.portion >= 30 && d.portion <= 550) || !(d.len > 0) || (!alk && Math.abs(c - d.n.kcal) > Math.max(20, d.n.kcal * 0.15)); }).map((d) => d.name));
+  assert.deepEqual(bad, []);
+  noErrors(p);
+});

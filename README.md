@@ -13,7 +13,7 @@ Persönliche iPhone-App ohne App Store und ohne Entwickler-Lizenz:
 - Fett 0,8 g/kg, Rest Kohlenhydrate
 - Passen sich an, wenn das Gewicht sinkt; manuell überschreibbar
 
-**Essen** – 7.140 Lebensmittel aus dem BLS 4.0 offline (mit österreichischen Synonymen: Topfen, Erdäpfel, Paradeiser …), rund 74.000 Markenprodukte offline (in Österreich verkauft plus die meistgescannten aus Deutschland – dm, Hofer, Lidl, Spar …), Suche in Open Food Facts, Barcode-Scanner, ~260 Grundnahrungsmittel und Gasthaus-Gerichte offline (Schnitzel, Schweinsbraten, Käsespätzle, Leberkässemmel … als ganze Portion), McDonald's Österreich pro Stück (`chains.js`), eigene Lebensmittel, „Nur kcal“-Schnelleintrag, Vortag übernehmen.
+**Essen** – 7.140 Lebensmittel aus dem BLS 4.0 offline (mit österreichischen Synonymen: Topfen, Erdäpfel, Paradeiser …), rund 74.000 Markenprodukte offline (in Österreich verkauft plus die meistgescannten aus Deutschland – dm, Hofer, Lidl, Spar …), Suche in Open Food Facts, Barcode-Scanner, ~260 Grundnahrungsmittel und Gasthaus-Gerichte offline (Schnitzel, Schweinsbraten, Käsespätzle, Leberkässemmel … als ganze Portion), McDonald's Österreich pro Stück (`chains.js`), eigene Lebensmittel, „Nur kcal“-Schnelleintrag, Vortag übernehmen. **Tellerfoto**: erkennt über 200 Speisen (auch österreichische) direkt am Gerät, ohne Schnittstelle und ohne dass das Foto das Handy verlässt; einmalig rund 60 MB, danach offline; Menge klein/normal/groß oder in Gramm – Schätzwerte.
 
 **Training** – Ganzkörper A/B fürs Fitnessstudio (abwechselnd, 3× pro Woche), eigene Pläne, Satz-Logging mit Werten vom letzten Mal, Pausen-Timer mit Ton, Verlauf.
 
@@ -125,7 +125,7 @@ Sprüche anpassen: `quotes.json` bearbeiten (gilt für App und Widget). Ohne `AP
 
 ## Tests
 
-58 automatische Tests prüfen die Hauptabläufe (Essen, Suche, Etiketten-Parser, Favoriten, Plan für morgen, Naschen, Supplemente, Schritte, Training, Check-in, Wochenplaner, Boxen, Module, Backup, Yazio-Import, Muster, Backup-Erinnerung, Meal-Prep, Portionen, Bewertung, neue Lebensmittellisten, Supplement-Check, Beste Wahl unterwegs, Diät-Pause, Wochenkonto, Meal-Prep für 2, schlankes Dashboard, „Heute“ anpassen, Supplement-Check für alle, Einnahmezeiten, Supplement-Rhythmus, Blutwerte/Vorrat/Eiweiß pro Mahlzeit/Tempo, Sattmacher, Tempo mit einem Jahr Daten) in einem simulierten iPhone:
+60 automatische Tests prüfen die Hauptabläufe (Essen, Suche, Etiketten-Parser, Favoriten, Plan für morgen, Naschen, Supplemente, Schritte, Training, Check-in, Wochenplaner, Boxen, Module, Backup, Yazio-Import, Muster, Backup-Erinnerung, Meal-Prep, Portionen, Bewertung, neue Lebensmittellisten, Supplement-Check, Beste Wahl unterwegs, Diät-Pause, Wochenkonto, Meal-Prep für 2, schlankes Dashboard, „Heute“ anpassen, Supplement-Check für alle, Einnahmezeiten, Supplement-Rhythmus, Blutwerte/Vorrat/Eiweiß pro Mahlzeit/Tempo, Sattmacher, Tempo mit einem Jahr Daten) in einem simulierten iPhone:
 
 ```bash
 npm install
@@ -144,3 +144,5 @@ python3 -m http.server 8000
 Lebensmitteldaten: © Open Food Facts, Lizenz ODbL (Auszug österreichischer Produkte, auch nach Strichcode 90/91, in `data/off_at.json`, meistgescannte Produkte aus Deutschland in `data/off_de.json`) · McDonald's-Werte laut Nährwertrechner auf mcdonalds.at (Dezember 2026) · Bundeslebensmittelschlüssel (BLS), Version 4.0, Max Rubner-Institut (2025), DOI 10.25826/Data20251217-134202-0, Lizenz [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) – Auszug (Energie, Eiweiß, verfügbare Kohlenhydrate, Fett), gerundet, in `data/bls.json`. Nährwerte und Empfehlungen ohne Gewähr – kein Ersatz für ärztliche Beratung.
 
 Körper-Grafik: [MuscleMap](https://github.com/melihcolpan/MuscleMap) von Melih Colpan, MIT-Lizenz (siehe `data/bodymap.LICENSE.txt`); Pfade unverändert, Untergruppen entfernt.
+
+Fotoerkennung: TinyCLIP und ONNX Runtime Web (Microsoft, MIT-Lizenz), siehe `ki/LIZENZ.md`.

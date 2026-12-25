@@ -601,3 +601,10 @@ details.hrow .hc { aspect-ratio: auto; height: 34px; border-radius: 8px; }
   .hweek { gap: 2px; } .hweek i { width: 7px; height: 7px; } .hpct { width: 40px; } details.hrow summary { font-size: 15px; gap: 8px; }
 }
 .hpct { white-space: nowrap; }
+
+/* Tellerfoto */
+.ki-pic { position: relative; border-radius: 14px; overflow: hidden; margin: 4px auto 8px; width: fit-content; max-width: 100%; }
+.ki-pic img { display: block; max-width: 100%; max-height: 38vh; cursor: crosshair; }
+.ki-mark { position: absolute; border: 3px solid #fff; border-radius: 12px; box-shadow: 0 0 0 2px rgba(0,0,0,.55); pointer-events: none; }
+.ki-sizes { gap: 6px; margin-top: 6px; flex-wrap: wrap; align-items: center; }
+.btn.photo-btn.ki-again { color: var(--text); }
