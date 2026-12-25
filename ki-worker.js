@@ -36,13 +36,13 @@ self.onmessage = async ({ data }) => {
     rumpf = rumpf || load();
     const body = await rumpf; self.postMessage({ pct: 100 });
     const h = (await body.run({ pixel_values: new ort.Tensor('float32', data.x, [1, 3, 224, 224]) })).last_hidden_state.data; const dim = h.length / 196;
-    const out = {};
-    for (const k of data.ks) {
-      const pos = []; for (let a = 0; a + k <= 14; a += 3) for (let c = 0; c + k <= 14; c += 3) pos.push([c, a]);
+    const out = [];
+    for (const [k, step] of data.ks) {
+      const pos = []; for (let a = 0; a + k <= 14; a += step) for (let c = 0; c + k <= 14; c += step) pos.push([c, a]);
       const t = new Float32Array(pos.length * k * k * dim); let o = 0;
       for (const [c, a] of pos) for (let y = a; y < a + k; y++) { t.set(h.subarray((y * 14 + c) * dim, (y * 14 + c + k) * dim), o); o += k * dim; }
       const v = (await (await head(k)).run({ last_hidden_state: new ort.Tensor('float32', t, [pos.length, k * k, dim]) })).pooler_output.data;
-      out[k] = pos.map(([c, a], i) => ({ x: c / 14, y: a / 14, s: k / 14, v: v.slice(i * dim, (i + 1) * dim) }));
+      out.push(pos.map(([c, a], i) => ({ x: c / 14, y: a / 14, s: k / 14, v: v.slice(i * dim, (i + 1) * dim) })));
     }
     self.postMessage({ id: data.id, out });
   } catch (e) { rumpf = null; got = 0; self.postMessage({ id: data.id, err: String(e && e.message || e) }); }

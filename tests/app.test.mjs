@@ -1032,10 +1032,19 @@ test('Tellerfoto: Erkennung am Gerät, Menge anpassen, eintragen', async () => {
   await p.setInputFiles('#ki-photo', new URL('../icons/icon-512.png', import.meta.url).pathname);
   await p.waitForFunction(() => /Gefunden|Nicht sicher/.test($('#ki-status').textContent), null, { timeout: 90000 });
   assert.ok(await p.$$eval('#ki-hits button', (e) => e.length) >= 1);
+  // Neues Foto im selben Bildelement: es muss wirklich das neue ausgewertet werden
+  const px = await p.evaluate(async () => {
+    const pic = (c) => { const k = document.createElement('canvas'); k.width = 300; k.height = 200; const g = k.getContext('2d'); g.fillStyle = c; g.fillRect(0, 0, 300, 200); return k.toDataURL(); };
+    const old = kiPic; const wk = kiWorker; const img = new Image(); const seen = []; kiPic = img;
+    kiWorker = { addEventListener() {}, removeEventListener() {}, postMessage: (m) => seen.push(Math.round(m.x[0] * 10) / 10) };
+    for (const c of ['#000', '#fff']) { img.src = pic(c); await img.decode(); kiRun([0, 0, 1, 1], [[14, 1]]); }
+    kiPic = old; kiWorker = wk; return seen;
+  });
+  assert.deepEqual(px, [-1, 1]);
   await p.click('#ki-img', { position: { x: 20, y: 20 } });            // Stelle antippen
   await p.waitForSelector('#ki-mark:not([hidden])'); await p.waitForSelector('#ki-spot button', { timeout: 60000 });
   assert.equal(await p.$$eval('#ki-spot button', (e) => e.length), 5);
-  await p.evaluate(() => { kiHits[0] = { ...kiData.find((d) => d.name === 'Kaiserschmarrn') }; kiShow(); });
+  await p.evaluate(() => { kiHits[0] = { ...kiData.find((d) => d.name === 'Kaiserschmarrn'), at: 1, px: 0.5, py: 0.5 }; kiShow(); });
   await p.click('#ki-hits button >> nth=0'); await p.click('#ki-hits button >> nth=0');   // nochmal tippen nimmt es wieder heraus
   assert.equal(await p.evaluate(() => kiRows.length), 0);
   await p.click('#ki-hits button >> nth=0');

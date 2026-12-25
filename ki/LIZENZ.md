@@ -1,6 +1,6 @@
 Fotoerkennung (läuft vollständig am Gerät)
 
-- `rumpf.onnx`, `kopf.onnx`: Bildteil von SigLIP 2 (siglip2-base-patch16-224, Google, Apache-Lizenz 2.0, siehe `APACHE-2.0.txt`); Quelle: huggingface.co/google und onnx-community. Geändert: auf 4 Bit verkleinert und in zwei Teile getrennt
+- `rumpf.onnx`, `kopf.onnx`: Bildteil von SigLIP 2 (siglip2-base-patch16-224, Google, Apache-Lizenz 2.0, siehe `APACHE-2.0.txt`); Quelle: huggingface.co/google und onnx-community. Geändert: auf 4 Bit verkleinert und in zwei Teile getrennt. Die Speisen-Vektoren in `data/speisen.json` wurden an Beispielfotos nachgelernt, Fotos sind keine enthalten
 - `ort*`: ONNX Runtime Web 1.31.1 (Microsoft, MIT-Lizenz)
 
 Für ONNX Runtime Web:
