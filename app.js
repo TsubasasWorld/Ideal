@@ -37,7 +37,7 @@ function weekStart(k = dayKey()) { const d = keyToDate(k); const wd = (d.getDay(
 
 // ---------------------------------------------------------------- Daten
 const STORE_KEY = 'ideal-v1';
-const APP_VERSION = '2026-12-25.2';
+const APP_VERSION = '2026-12-25.3';
 const MEALS = [['breakfast', 'Frühstück'], ['lunch', 'Mittagessen'], ['dinner', 'Abendessen'], ['snack', 'Snacks']];
 const ACTIVITY = [
   [1.3, 'Wenig (unter 5.000 Schritte)'],
@@ -2557,70 +2557,110 @@ function parseFoodText(text) {
   }).filter(Boolean);
 }
 // ---- Tellerfoto: Speisen am Foto erkennen, vollständig am Gerät (Modell in ki/, Rechnung in ki-worker.js)
-let kiData = null; let kiWorker = null; let kiPic = null; let kiUrl = null; let kiHits = []; let kiRows = []; let kiJob = 0;
+let kiData = null; let kiWorker = null; let kiPic = null; let kiUrl = null; let kiHits = []; let kiSpot = []; let kiRows = []; let kiJob = 0; let kiMsg = 0;
 async function kiDishes() {
   if (kiData) return kiData;
   const r = await fetch('data/speisen.json'); if (!r.ok) throw new Error('Speisen');
-  const d = await r.json(); const raw = Int8Array.from(atob(d.e), (c) => c.charCodeAt(0)); const n = d.dim;
-  kiData = d.f.map(([name, kcal, p, c, f, g], i) => {
-    const v = raw.subarray(i * n, (i + 1) * n); let len = 0; for (const x of v) len += x * x;
-    return { name, n: { kcal, p, c, f }, portion: g, v, len: Math.sqrt(len) };
-  });
+  const d = await r.json(); const raw = Int8Array.from(atob(d.e), (c) => c.charCodeAt(0)); const n = d.dim; const kombi = new Set(d.kombi);
+  const vec = (i) => { const v = raw.subarray(i * n, (i + 1) * n); let len = 0; for (const x of v) len += x * x; return { v, len: Math.sqrt(len) }; };
+  kiData = d.f.map(([name, kcal, p, c, f, g], i) => ({ name, n: { kcal, p, c, f }, portion: g, kombi: kombi.has(name), ...vec(i) }));
+  kiData.bg = []; for (let i = d.f.length; i < raw.length / n; i++) kiData.bg.push(vec(i));   // Tisch, leerer Teller, Besteck …
   return kiData;
 }
-function kiEnd() { if (kiWorker) kiWorker.terminate(); kiWorker = null; if (kiUrl) URL.revokeObjectURL(kiUrl); kiUrl = null; kiPic = null; kiHits = []; kiRows = []; kiJob++; }
+function kiEnd() { if (kiWorker) kiWorker.terminate(); kiWorker = null; if (kiUrl) URL.revokeObjectURL(kiUrl); kiUrl = null; kiPic = null; kiHits = []; kiSpot = []; kiRows = []; kiJob++; }
 // Bildausschnitt auf 224×224 bringen (in Halbschritten, sonst gehen Details verloren) und in Modellwerte umrechnen
-function kiPixels(img, sx, sy, size) {
-  let src = img; let x = sx; let y = sy; let s = size;
-  while (s > 448) {
-    const h = Math.round(s / 2); const c = document.createElement('canvas'); c.width = h; c.height = h;
-    c.getContext('2d').drawImage(src, x, y, s, s, 0, 0, h, h); src = c; x = 0; y = 0; s = h;
+function kiPixels(img, x, y, w, h) {
+  let src = img;
+  while (w > 448 || h > 448) {
+    const nw = w > 448 ? Math.round(w / 2) : Math.round(w); const nh = h > 448 ? Math.round(h / 2) : Math.round(h);
+    const c = document.createElement('canvas'); c.width = nw; c.height = nh;
+    c.getContext('2d').drawImage(src, x, y, w, h, 0, 0, nw, nh); src = c; x = 0; y = 0; w = nw; h = nh;
   }
   const c = document.createElement('canvas'); c.width = 224; c.height = 224; const g = c.getContext('2d');
-  g.imageSmoothingQuality = 'high'; g.drawImage(src, x, y, s, s, 0, 0, 224, 224);
+  g.imageSmoothingQuality = 'high'; g.drawImage(src, x, y, w, h, 0, 0, 224, 224);
   const d = g.getImageData(0, 0, 224, 224).data; const N = 224 * 224; const out = new Float32Array(3 * N);
-  const M = [0.48145466, 0.4578275, 0.40821073]; const S3 = [0.26862954, 0.26130258, 0.27577711];
-  for (let i = 0; i < N; i++) for (let k = 0; k < 3; k++) out[k * N + i] = (d[i * 4 + k] / 255 - M[k]) / S3[k];
+  for (let i = 0; i < N; i++) for (let k = 0; k < 3; k++) out[k * N + i] = d[i * 4 + k] / 127.5 - 1;
   return out;
 }
-function kiEmbed(x, onPct) {
+// Box in Bildanteilen (0–1); ks: Fenstergrößen im 14er-Raster
+function kiRun(box, ks) {
+  const w = kiPic.naturalWidth; const h = kiPic.naturalHeight; const x = kiPixels(kiPic, box.x * w, box.y * h, box.w * w, box.h * h);
   return new Promise((resolve, reject) => {
     if (!kiWorker) kiWorker = new Worker('ki-worker.js', { type: 'module' });
-    const id = ++kiJob; const w = kiWorker;
-    w.onmessage = ({ data }) => { if (data.pct) { onPct(data.pct); return; } if (data.id !== id) return; if (data.err) reject(new Error(data.err)); else resolve(data.v); };
-    w.onerror = () => { kiWorker = null; reject(new Error('Erkennung')); };
-    w.postMessage({ id, x }, [x.buffer]);
+    const id = ++kiMsg; const wk = kiWorker;
+    const done = () => { wk.removeEventListener('message', on); wk.removeEventListener('error', bad); };
+    const on = ({ data }) => {
+      if (data.pct) { const e = $('#ki-status'); if (e && data.pct < 100) e.textContent = `Erkennung wird geladen… ${data.pct} %`; return; }
+      if (data.id !== id) return; done(); if (data.err) reject(new Error(data.err)); else resolve(data.out);
+    };
+    const bad = () => { done(); kiWorker = null; reject(new Error('Erkennung')); };
+    wk.addEventListener('message', on); wk.addEventListener('error', bad);
+    wk.postMessage({ id, x, ks }, [x.buffer]);
   });
 }
-function kiRank(v, dishes) {
+// Wahrscheinlichkeit je Speise; bg = Anteil „kein Essen“
+function kiProbs(v, dishes) {
   let len = 0; for (const x of v) len += x * x; len = Math.sqrt(len);
-  const sc = dishes.map((d) => { let t = 0; for (let i = 0; i < v.length; i++) t += v[i] * d.v[i]; return 100 * t / (len * d.len); });
-  const max = Math.max(...sc); const sum = sc.reduce((a, x) => a + Math.exp(x - max), 0);
-  return dishes.map((d, i) => ({ ...d, prob: Math.exp(sc[i] - max) / sum })).sort((a, b) => b.prob - a.prob).slice(0, 5);
+  const sc = [...dishes, ...dishes.bg].map((d) => { let t = 0; for (let i = 0; i < v.length; i++) t += v[i] * d.v[i]; return 100 * t / (len * d.len); });
+  const max = Math.max(...sc); const e = sc.map((x) => Math.exp(x - max)); const sum = e.reduce((a, x) => a + x, 0);
+  const p = e.map((x) => x / sum); const bg = p.splice(dishes.length).reduce((a, x) => a + x, 0); return { p, bg };
 }
-// px/py: angetippte Stelle (0–1); ohne Angabe das ganze Foto
-async function kiLook(px, py) {
-  const st = $('#ki-status'); if (!kiPic || !st) return;
-  const w = kiPic.naturalWidth; const h = kiPic.naturalHeight; const min = Math.min(w, h); const part = px !== undefined;
-  const size = part ? Math.round(min * 0.42) : min;
-  const x = part ? Math.max(0, Math.min(w - size, Math.round(px * w - size / 2))) : Math.floor((w - size) / 2);
-  const y = part ? Math.max(0, Math.min(h - size, Math.round(py * h - size / 2))) : Math.floor((h - size) / 2);
-  const m = $('#ki-mark'); m.hidden = !part; if (part) m.style.cssText = `left:${x / w * 100}%;top:${y / h * 100}%;width:${size / w * 100}%;height:${size / h * 100}%`;
-  st.textContent = 'Erkenne…'; $('#ki-hits').innerHTML = '';
-  let job = 0;
-  try {
-    const dishes = await kiDishes(); if (!$('#ki-status') || !kiPic) return;
-    const run = kiEmbed(kiPixels(kiPic, x, y, size), (p) => { const e = $('#ki-status'); if (e) e.textContent = p < 100 ? `Erkennung wird geladen… ${p} %` : 'Erkenne…'; }); job = kiJob;
-    const v = await run; if (job !== kiJob || !$('#ki-hits')) return;
-    kiHits = kiRank(v, dishes);
-    $('#ki-status').textContent = kiHits[0].prob < 0.35 ? 'Nicht sicher. Tippe im Foto genau auf das Lebensmittel oder such es unten.' : 'Was ist es? Antippen zum Übernehmen.';
-    $('#ki-hits').innerHTML = kiHits.map((d, i) => kiHitHtml(d, 'hit', i)).join('');
-  } catch (e) {
-    if (job && job !== kiJob) return;
-    const el = $('#ki-status'); if (el) el.textContent = navigator.onLine === false ? 'Für das erste Mal brauchst du Internet.' : 'Erkennung hat nicht geklappt. Bitte nochmal versuchen oder unten suchen.';
+const kiTop = (p, dishes, n) => dishes.map((d, i) => ({ ...d, prob: p[i] })).sort((a, b) => b.prob - a.prob).slice(0, n);
+// Einzelne Sachen am Teller: der Reihe nach die Speise mit der größten noch nicht erklärten Fläche
+function kiCover(wins, dishes) {
+  const W = wins.filter((w) => w.bg <= 0.5); const cov = W.map(() => 0); const best = dishes.map((d, i) => W.reduce((m, w) => Math.max(m, w.p[i]), 0)); const out = []; const used = new Set();
+  while (out.length < 6) {
+    let j = -1; let top = 0.02;
+    dishes.forEach((d, i) => { if (d.kombi || used.has(i) || best[i] < 0.3) return; const s = W.reduce((t, w, q) => t + w.p[i] * w.w * w.h * (1 - cov[q]), 0); if (s >= top) { top = s; j = i; } });
+    if (j < 0) break;
+    used.add(j); W.forEach((w, q) => { cov[q] = Math.min(1, cov[q] + 1.5 * w.p[j]); });
+    const w = W.reduce((m, x) => (x.p[j] > m.p[j] ? x : m)); out.push({ ...dishes[j], prob: w.p[j], px: w.x + w.w / 2, py: w.y + w.h / 2 });
   }
+  return out;
 }
-const kiHitHtml = (d, src, i) => `<button class="sm" data-action="ki-add" data-src="${src}" data-i="${i}">+ ${esc(d.name)}</button>`;
+function kiShow() {
+  const box = $('#ki-hits'); if (!box) return;
+  box.innerHTML = kiHits.map((d, i) => kiHitHtml(d, 'hit', i, d.px !== undefined ? i + 1 : 0)).join('');
+  $('#ki-spot').innerHTML = kiSpot.length ? `<p class="small" style="margin:8px 0 6px">An dieser Stelle:</p><div class="row wrap">${kiSpot.map((d, i) => kiHitHtml(d, 'spot', i)).join('')}</div>` : '';
+  $('#ki-pins').innerHTML = kiHits.map((d, i) => (d.px === undefined ? '' : `<span class="ki-pin" style="left:${d.px * 100}%;top:${d.py * 100}%">${i + 1}</span>`)).join('');
+}
+function kiFail() { const el = $('#ki-status'); if (el) el.textContent = navigator.onLine === false ? 'Für das erste Mal brauchst du Internet.' : 'Erkennung hat nicht geklappt. Bitte nochmal versuchen oder unten suchen.'; }
+// Ganzes Foto: erst grob, dann vier vergrößerte Ausschnitte rund ums Essen
+async function kiLook() {
+  const job = ++kiJob; const ok = () => job === kiJob && kiPic && $('#ki-hits'); const st = (t) => { $('#ki-status').textContent = t; };
+  kiHits = []; kiSpot = []; $('#ki-mark').hidden = true; kiShow(); st('Schaue mir den Teller an…');
+  try {
+    const dishes = await kiDishes(); if (!ok()) return;
+    const add = (b, list) => list.map((w) => ({ ...kiProbs(w.v, dishes), x: b.x + w.x * b.w, y: b.y + w.y * b.h, w: w.s * b.w, h: w.s * b.h }));
+    const all = { x: 0, y: 0, w: 1, h: 1 }; const r = await kiRun(all, [14, 5]); if (!ok()) return;
+    const whole = kiTop(kiProbs(r[14][0].v, dishes).p, dishes, 5); let wins = add(all, r[5]);
+    kiHits = kiCover(wins, dishes); kiShow();
+    const food = wins.filter((w) => w.bg < 0.5); const F = food.length ? food : wins;
+    const x0 = Math.min(...F.map((w) => w.x)); const y0 = Math.min(...F.map((w) => w.y)); const bw = Math.max(...F.map((w) => w.x + w.w)) - x0; const bh = Math.max(...F.map((w) => w.y + w.h)) - y0;
+    for (let i = 0; i < 4; i++) {
+      st(`Schaue genauer hin… ${i + 1} von 4`);
+      const b = { x: x0 + (i % 2) * bw * 0.4, y: y0 + (i > 1 ? 1 : 0) * bh * 0.4, w: bw * 0.6, h: bh * 0.6 };
+      const q = await kiRun(b, [7]); if (!ok()) return; wins = wins.concat(add(b, q[7]));
+    }
+    kiHits = kiCover(wins, dishes);
+    // Passt das Gesamtbild zu einem Gericht, das bei den Einzelteilen fehlt (z. B. Fish and Chips), auch anbieten
+    whole.filter((d, i) => (d.prob > 0.25 || (!kiHits.length && i < 5)) && !kiHits.some((h) => h.name === d.name)).forEach((d) => kiHits.push(d));
+    kiShow(); st(food.length ? 'Gefunden. Tippe an, was stimmt.' : 'Nicht sicher, ob da Essen ist. Tippe im Foto auf das Lebensmittel oder such es unten.');
+  } catch (e) { if (job === kiJob) kiFail(); }
+}
+// Angetippte Stelle (0–1) einzeln bestimmen
+async function kiPoint(px, py) {
+  if (!kiPic || !$('#ki-status')) return;
+  const job = ++kiJob; const iw = kiPic.naturalWidth; const ih = kiPic.naturalHeight; const size = Math.min(iw, ih) * 0.34;
+  const b = { w: size / iw, h: size / ih }; b.x = Math.max(0, Math.min(1 - b.w, px - b.w / 2)); b.y = Math.max(0, Math.min(1 - b.h, py - b.h / 2));
+  const m = $('#ki-mark'); m.hidden = false; m.style.cssText = `left:${b.x * 100}%;top:${b.y * 100}%;width:${b.w * 100}%;height:${b.h * 100}%`;
+  $('#ki-status').textContent = 'Schaue mir die Stelle an…'; kiSpot = []; kiShow();
+  try {
+    const dishes = await kiDishes(); const r = await kiRun(b, [14]); if (job !== kiJob || !$('#ki-hits')) return;
+    kiSpot = kiTop(kiProbs(r[14][0].v, dishes).p, dishes, 5); kiShow(); $('#ki-status').textContent = 'Tippe an, was stimmt.';
+  } catch (e) { if (job === kiJob) kiFail(); }
+}
+const kiHitHtml = (d, src, i, no) => { const on = kiRows.some((r) => r.name === d.name); return `<button class="sm${on ? ' ki-on' : ''}" data-action="ki-add" data-src="${src}" data-i="${i}" aria-pressed="${on}">${no ? `<span class="ki-no">${no}</span>` : ''}${on ? '✓' : '+'} ${esc(d.name)}</button>`; };
 let kiFound = [];
 function kiSearch(q) {
   const box = $('#ki-found'); if (!box) return; const ql = q.trim().toLowerCase();
@@ -2631,10 +2671,10 @@ function kiSearch(q) {
 }
 function openKi() {
   openSheet(`<h2>🍽️ Tellerfoto</h2>
-    <div id="ki-start"><p class="muted small">Ideal erkennt das Essen direkt am Handy, das Foto bleibt bei dir. Beim ersten Mal werden einmalig rund 60 MB geladen, am besten im WLAN.</p></div>
-    <div class="ki-pic" id="ki-pic" hidden><img id="ki-img" alt="Dein Foto" data-action="ki-tap"><div class="ki-mark" id="ki-mark" hidden></div></div>
-    <p class="small" id="ki-status" role="status"></p><div class="row wrap" id="ki-hits"></div>
-    <div id="ki-more" hidden><p class="muted small" style="margin:10px 0 6px">Mehrere Sachen am Teller? Tippe im Foto auf jede einzeln.</p>
+    <div id="ki-start"><p class="muted small">Ideal erkennt das Essen direkt am Handy, das Foto bleibt bei dir. Beim ersten Mal werden einmalig rund 80 MB geladen, am besten im WLAN.</p></div>
+    <div class="ki-pic" id="ki-pic" hidden><img id="ki-img" alt="Dein Foto" data-action="ki-tap"><div id="ki-pins"></div><div class="ki-mark" id="ki-mark" hidden></div></div>
+    <p class="small" id="ki-status" role="status"></p><div class="row wrap" id="ki-hits"></div><div id="ki-spot"></div>
+    <div id="ki-more" hidden><p class="muted small" style="margin:10px 0 6px">Fehlt etwas oder stimmt etwas nicht? Tippe im Foto genau darauf.</p>
       <input id="ki-q" placeholder="Nicht dabei? Hier suchen…" aria-label="Lebensmittel suchen" autocomplete="off"><div class="row wrap" id="ki-found" style="margin-top:8px"></div></div>
     <div id="ki-preview"></div>
     <label class="btn primary block photo-btn" id="ki-label" style="margin-top:12px"><span id="ki-pick">📷 Foto aufnehmen oder wählen</span><input type="file" accept="image/*" id="ki-photo" hidden></label>`, kiEnd);
@@ -2651,7 +2691,9 @@ function kiPhoto(file) {
 const kiSum = () => kiRows.reduce((t, r) => { const m = macrosFor(r.n, r.grams); return { kcal: t.kcal + m.kcal, p: t.p + m.p }; }, { kcal: 0, p: 0 });
 const kiSumHtml = () => { const t = kiSum(); return `Zusammen <b>${fmt(t.kcal)} kcal</b> · ${fmt(t.p)} g Eiweiß`; };
 const kiSub = (r) => { const m = macrosFor(r.n, r.grams); return `${fmt(m.kcal)} kcal · ${fmt(m.p)} g Eiweiß`; };
-const KI_SIZES = [['klein', 0.65], ['normal', 1], ['groß', 1.4]];
+const KI_SIZES = [['wenig', 0.35], ['klein', 0.65], ['normal', 1], ['groß', 1.4]];
+// Liegen mehrere Sachen am Teller, ist von jeder weniger da – bis man die Menge selbst einstellt
+function kiAuto() { const n = kiRows.filter((r) => r.name !== 'Öl').length; const x = n > 2 ? 0.35 : n > 1 ? 0.65 : 1; kiRows.forEach((r) => { if (r.auto) r.grams = Math.round(r.base * x); }); }
 function kiPreview() {
   const box = $('#ki-preview'); if (!box) return;
   box.innerHTML = !kiRows.length ? '' : `<h3 style="margin:16px 0 4px">Auf dem Teller</h3><ul class="list">${kiRows.map((r, i) => `<li class="ki-row"><div class="grow"><div class="title">${esc(r.name)}</div><div class="sub">${kiSub(r)}</div>
@@ -2660,7 +2702,7 @@ function kiPreview() {
       <button class="ghost" data-action="ki-del" data-i="${i}" aria-label="${esc(r.name)} entfernen">✕</button></li>`).join('')}</ul>
     <p id="ki-sum" style="margin:8px 0">${kiSumHtml()}</p>
     ${kiRows.some((r) => r.name === 'Öl') ? '' : '<button class="block" data-action="ki-oil">+ 1 EL Öl (sieht man am Foto nicht)</button>'}
-    <p class="muted small">Die Menge kann ein Foto nicht wiegen, sie ist eine übliche Portion. Pass sie an, wenn du es besser weißt.</p>
+    <p class="muted small">Die Menge kann ein Foto nicht wiegen, sie ist geschätzt: eine übliche Portion, bei mehreren Sachen von jeder weniger. Pass sie an, wenn du es besser weißt.</p>
     <button class="primary block" data-action="ki-commit">Alles eintragen</button>`;
 }
 let textPlan = [];
@@ -3218,14 +3260,16 @@ const actions = {
     closeSheet(); render(); toast(`${fmt(v)} Schritte übernommen 👟`);
   },
   'ki-open': () => openKi(),
-  'ki-tap': (el, ev) => { const r = el.getBoundingClientRect(); kiLook((ev.clientX - r.left) / r.width, (ev.clientY - r.top) / r.height); },
+  'ki-tap': (el, ev) => { const r = el.getBoundingClientRect(); kiPoint((ev.clientX - r.left) / r.width, (ev.clientY - r.top) / r.height); },
   'ki-add': (el) => {
-    const d = (el.dataset.src === 'hit' ? kiHits : kiFound)[Number(el.dataset.i)]; if (!d) return;
-    const g = Math.round(d.portion || 150); kiRows.push({ name: d.name, n: d.n, grams: g, base: g, foodId: d.id }); if (el.dataset.src === 'found') { $('#ki-q').value = ''; kiSearch(''); }
-    kiPreview(); toast(`${d.name} dazu`);
+    const d = ({ hit: kiHits, spot: kiSpot, found: kiFound })[el.dataset.src][Number(el.dataset.i)]; if (!d) return;
+    const at = kiRows.findIndex((r) => r.name === d.name);
+    if (at >= 0) kiRows.splice(at, 1); else { const g = Math.round(d.portion || 150); kiRows.push({ name: d.name, n: d.n, grams: g, base: g, foodId: d.id, auto: true }); }
+    if (el.dataset.src === 'found') { $('#ki-q').value = ''; kiSearch(''); }
+    kiAuto(); kiShow(); kiPreview(); if (at < 0) toast(`${d.name} dazu`);
   },
-  'ki-size': (el) => { const r = kiRows[Number(el.dataset.i)]; if (r) { r.grams = Math.round(r.base * Number(el.dataset.x)); kiPreview(); } },
-  'ki-del': (el) => { kiRows.splice(Number(el.dataset.i), 1); kiPreview(); },
+  'ki-size': (el) => { const r = kiRows[Number(el.dataset.i)]; if (r) { r.auto = false; r.grams = Math.round(r.base * Number(el.dataset.x)); kiPreview(); } },
+  'ki-del': (el) => { kiRows.splice(Number(el.dataset.i), 1); kiAuto(); kiShow(); kiPreview(); },
   'ki-oil': () => { kiRows.push({ name: 'Öl', grams: 12, base: 12, n: { kcal: 884, p: 0, c: 0, f: 100 } }); kiPreview(); },
   'ki-commit': () => {
     const rows = kiRows.filter((r) => r.grams > 0); if (!rows.length) return;
@@ -3733,7 +3777,7 @@ document.addEventListener('input', (e) => {
     const sub = t.closest('li')?.querySelector('.sub'); if (sub && r.food) sub.textContent = `aus „${r.text}“ · ${fmt(macrosFor(r.food.n, r.grams).kcal)} kcal`;
   }
   if (t.dataset.bind === 'ki-g') {
-    const r = kiRows[Number(t.dataset.i)]; if (r) { r.grams = num(t.value); t.closest('li').querySelector('.sub').innerHTML = kiSub(r); $('#ki-sum').innerHTML = kiSumHtml(); }
+    const r = kiRows[Number(t.dataset.i)]; if (r) { r.auto = false; r.grams = num(t.value); t.closest('li').querySelector('.sub').innerHTML = kiSub(r); $('#ki-sum').innerHTML = kiSumHtml(); }
   }
   if (t.id === 'ki-q') kiSearch(t.value);
   if (t.id === 'label-text') {

@@ -13,7 +13,7 @@ Persönliche iPhone-App ohne App Store und ohne Entwickler-Lizenz:
 - Fett 0,8 g/kg, Rest Kohlenhydrate
 - Passen sich an, wenn das Gewicht sinkt; manuell überschreibbar
 
-**Essen** – 7.140 Lebensmittel aus dem BLS 4.0 offline (mit österreichischen Synonymen: Topfen, Erdäpfel, Paradeiser …), rund 74.000 Markenprodukte offline (in Österreich verkauft plus die meistgescannten aus Deutschland – dm, Hofer, Lidl, Spar …), Suche in Open Food Facts, Barcode-Scanner, ~260 Grundnahrungsmittel und Gasthaus-Gerichte offline (Schnitzel, Schweinsbraten, Käsespätzle, Leberkässemmel … als ganze Portion), McDonald's Österreich pro Stück (`chains.js`), eigene Lebensmittel, „Nur kcal“-Schnelleintrag, Vortag übernehmen. **Tellerfoto**: erkennt über 200 Speisen (auch österreichische) direkt am Gerät, ohne Schnittstelle und ohne dass das Foto das Handy verlässt; einmalig rund 60 MB, danach offline; Menge klein/normal/groß oder in Gramm – Schätzwerte.
+**Essen** – 7.140 Lebensmittel aus dem BLS 4.0 offline (mit österreichischen Synonymen: Topfen, Erdäpfel, Paradeiser …), rund 74.000 Markenprodukte offline (in Österreich verkauft plus die meistgescannten aus Deutschland – dm, Hofer, Lidl, Spar …), Suche in Open Food Facts, Barcode-Scanner, ~260 Grundnahrungsmittel und Gasthaus-Gerichte offline (Schnitzel, Schweinsbraten, Käsespätzle, Leberkässemmel … als ganze Portion), McDonald's Österreich pro Stück (`chains.js`), eigene Lebensmittel, „Nur kcal“-Schnelleintrag, Vortag übernehmen. **Tellerfoto**: erkennt über 200 Speisen (auch österreichische) direkt am Gerät, ohne Schnittstelle und ohne dass das Foto das Handy verlässt; auch mehrere am selben Teller; einmalig rund 80 MB, danach offline; Menge wenig/klein/normal/groß oder in Gramm – Schätzwerte.
 
 **Training** – Ganzkörper A/B fürs Fitnessstudio (abwechselnd, 3× pro Woche), eigene Pläne, Satz-Logging mit Werten vom letzten Mal, Pausen-Timer mit Ton, Verlauf.
 
@@ -145,4 +145,4 @@ Lebensmitteldaten: © Open Food Facts, Lizenz ODbL (Auszug österreichischer Pro
 
 Körper-Grafik: [MuscleMap](https://github.com/melihcolpan/MuscleMap) von Melih Colpan, MIT-Lizenz (siehe `data/bodymap.LICENSE.txt`); Pfade unverändert, Untergruppen entfernt.
 
-Fotoerkennung: TinyCLIP und ONNX Runtime Web (Microsoft, MIT-Lizenz), siehe `ki/LIZENZ.md`.
+Fotoerkennung: SigLIP 2 (Google, Apache-Lizenz 2.0) und ONNX Runtime Web (Microsoft, MIT-Lizenz), siehe `ki/LIZENZ.md`.

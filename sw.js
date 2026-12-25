@@ -1,7 +1,7 @@
 // Service Worker: App offline verfügbar machen.
 // Bei Änderungen an der App VERSION erhöhen, damit das iPhone die neue Version lädt.
-const VERSION = 'ideal-v66';
-const KI = 'ideal-ki-1';   // Fotoerkennung (~60 MB): eigener Speicher, bleibt bei App-Updates; nur bei neuem Modell erhöhen
+const VERSION = 'ideal-v67';
+const KI = 'ideal-ki-2';   // Fotoerkennung (~80 MB): eigener Speicher, bleibt bei App-Updates; nur bei neuem Modell erhöhen
 const SHELL = [
   './',
   'index.html',

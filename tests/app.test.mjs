@@ -1030,11 +1030,14 @@ test('Tellerfoto: Erkennung am Gerät, Menge anpassen, eintragen', async () => {
   const out = []; p.on('request', (r) => { if (!r.url().startsWith(srv.url) && !/^(blob|data):/.test(r.url())) out.push(r.url()); });
   await p.evaluate(() => { addMeal = 'lunch'; openKi(); });
   await p.setInputFiles('#ki-photo', new URL('../icons/icon-512.png', import.meta.url).pathname);
-  await p.waitForSelector('#ki-hits button', { timeout: 60000 });
-  assert.equal(await p.$$eval('#ki-hits button', (e) => e.length), 5);
-  await p.click('#ki-img', { position: { x: 20, y: 20 } });            // Ausschnitt antippen
-  await p.waitForSelector('#ki-mark:not([hidden])'); await p.waitForSelector('#ki-hits button', { timeout: 60000 });
-  await p.evaluate(() => { kiHits[0] = { ...kiData.find((d) => d.name === 'Kaiserschmarrn') }; });
+  await p.waitForFunction(() => /Gefunden|Nicht sicher/.test($('#ki-status').textContent), null, { timeout: 90000 });
+  assert.ok(await p.$$eval('#ki-hits button', (e) => e.length) >= 1);
+  await p.click('#ki-img', { position: { x: 20, y: 20 } });            // Stelle antippen
+  await p.waitForSelector('#ki-mark:not([hidden])'); await p.waitForSelector('#ki-spot button', { timeout: 60000 });
+  assert.equal(await p.$$eval('#ki-spot button', (e) => e.length), 5);
+  await p.evaluate(() => { kiHits[0] = { ...kiData.find((d) => d.name === 'Kaiserschmarrn') }; kiShow(); });
+  await p.click('#ki-hits button >> nth=0'); await p.click('#ki-hits button >> nth=0');   // nochmal tippen nimmt es wieder heraus
+  assert.equal(await p.evaluate(() => kiRows.length), 0);
   await p.click('#ki-hits button >> nth=0');
   await p.click('[data-action=ki-size][data-x="0.65"]');
   await p.fill('#ki-q', 'reis'); await p.click('#ki-found button >> nth=0');
