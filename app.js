@@ -37,7 +37,7 @@ function weekStart(k = dayKey()) { const d = keyToDate(k); const wd = (d.getDay(
 
 // ---------------------------------------------------------------- Daten
 const STORE_KEY = 'ideal-v1';
-const APP_VERSION = '2026-12-25.6';
+const APP_VERSION = '2026-12-26.1';
 const MEALS = [['breakfast', 'Frühstück'], ['lunch', 'Mittagessen'], ['dinner', 'Abendessen'], ['snack', 'Snacks']];
 const ACTIVITY = [
   [1.3, 'Wenig (unter 5.000 Schritte)'],
@@ -2025,6 +2025,7 @@ const views = {
       <div class="daynav"><button data-action="day" data-d="-1">‹</button><b>${fmtDay(foodDate)}</b>
         <button data-action="day" data-d="1" ${foodDate >= lastPlannedDay() ? 'disabled' : ''}>›</button></div>
       ${foodDate > dayKey() ? `<div class="hint" style="margin:-4px 0 12px">📝 <b>Plan für ${foodDate === addDays(dayKey(), 1) ? 'morgen' : fmtDay(foodDate)}</b> – trag ein, was du da essen willst. Am Tag bestätigst du mit einem Tipp.</div>` : ''}
+      ${kiWaitCard()}
       ${foodDate === dayKey() ? boxCard() + prepCard() : ''}
       <div class="card">
         <div class="stats">${stat(fmt(d.kcal), `von ${fmt(T.kcal)} kcal`)}${stat(fmt(d.p) + ' g', `von ${T.protein} g Eiweiß`)}${stat(fmt(T.kcal - d.kcal), 'kcal übrig')}</div>
@@ -2312,12 +2313,12 @@ function openMeasure() {
 }
 
 // Fotos liegen in IndexedDB (zu groß für localStorage)
-const PhotoDB = {
+const fotoDB = (name) => ({
   db: null,
   open() {
     if (this.db) return Promise.resolve(this.db);
     return new Promise((res, rej) => {
-      const r = indexedDB.open('ideal-photos', 1);
+      const r = indexedDB.open(name, 1);
       r.onupgradeneeded = () => r.result.createObjectStore('photos', { keyPath: 'id' });
       r.onsuccess = () => { this.db = r.result; res(this.db); };
       r.onerror = () => rej(r.error);
@@ -2333,7 +2334,9 @@ const PhotoDB = {
   all() { return this.run('readonly', (s) => s.getAll()); },
   put(p) { return this.run('readwrite', (s) => s.put(p)); },
   del(id) { return this.run('readwrite', (s) => s.delete(id)); },
-};
+});
+const PhotoDB = fotoDB('ideal-photos');
+const TellerDB = fotoDB('ideal-teller');   // Tellerfotos, die noch auf das Eintragen warten
 let photoUrls = [];
 function compressImage(file, max = 1280) {
   return new Promise((resolve, reject) => {
@@ -2558,6 +2561,7 @@ function parseFoodText(text) {
 }
 // ---- Tellerfoto: Speisen am Foto erkennen, vollständig am Gerät (Modell in ki/, Rechnung in ki-worker.js)
 let kiData = null; let kiWorker = null; let kiPic = null; let kiUrl = null; let kiHits = []; let kiSpot = []; let kiRows = []; let kiJob = 0; let kiMsg = 0;
+let kiWhole = null; let kiBlob = null; let kiFrom = null; let kiWait = [];
 async function kiDishes() {
   if (kiData) return kiData;
   const r = await fetch('data/speisen.json'); if (!r.ok) throw new Error('Speisen');
@@ -2568,7 +2572,7 @@ async function kiDishes() {
   return kiData;
 }
 // Die Erkennung bleibt beim Schließen bereit: Safari gibt den Speicher sonst nicht zuverlässig frei, und der nächste Start scheitert
-function kiEnd() { if (kiUrl) URL.revokeObjectURL(kiUrl); kiUrl = null; kiPic = null; kiHits = []; kiSpot = []; kiRows = []; kiJob++; }
+function kiEnd() { if (kiUrl) URL.revokeObjectURL(kiUrl); kiUrl = null; kiPic = null; kiHits = []; kiSpot = []; kiRows = []; kiWhole = null; kiBlob = null; kiFrom = null; kiJob++; }
 // Foto einmal auf höchstens 2048 Pixel halbieren, daraus kommen alle Ausschnitte
 function kiShrink(img) {
   let src = img; let w = img.naturalWidth; let h = img.naturalHeight;
@@ -2627,11 +2631,92 @@ function kiAsk([bx, by, bw, bh], ks) {
 function kiShow() {
   const box = $('#ki-hits'); if (!box) return;
   const places = [...new Set(kiHits.map((d) => d.at))];
-  box.innerHTML = places.map((at) => `<div class="ki-place"><span class="ki-no">${at || '?'}</span><div class="row wrap">${kiHits.map((d, i) => (d.at === at ? kiHitHtml(d, 'hit', i) : '')).join('')}</div></div>`).join('');
+  box.innerHTML = places.map((at) => `<div class="ki-place"><span class="ki-no"${at ? '' : ' title="Ganzer Teller"'}>${at || '🍽'}</span><div class="row wrap">${kiHits.map((d, i) => (d.at === at ? kiHitHtml(d, 'hit', i) : '')).join('')}</div></div>`).join('');
   $('#ki-spot').innerHTML = kiSpot.length ? `<p class="small" style="margin:8px 0 6px">An dieser Stelle:</p><div class="row wrap">${kiSpot.map((d, i) => kiHitHtml(d, 'spot', i)).join('')}</div>` : '';
   $('#ki-pins').innerHTML = places.filter((at) => at).map((at) => { const d = kiHits.find((h) => h.at === at); return `<span class="ki-pin" style="left:${d.px * 100}%;top:${d.py * 100}%">${at}</span>`; }).join('');
 }
 function kiFail(err) { const el = $('#ki-status'); if (el) el.textContent = navigator.onLine === false ? 'Für das erste Mal brauchst du Internet.' : `Erkennung hat nicht geklappt. Bitte nochmal versuchen oder unten suchen. (Grund: ${String(err && err.message || err).slice(0, 90)})`; }
+// ---- Tellerfoto lernt mit: zu bestätigten Speisen merkt sich die App Aussehen (768 Zahlen, kein Bild) und deine Menge
+// S.ki = { Name: { n, id, p, g: [letzte Mengen], v: [bis 3 Aussehen], t } }
+const kiPack = (v) => { let m = 0; for (const x of v) m = Math.max(m, Math.abs(x)); let s = ''; for (const x of v) s += String.fromCharCode(Math.round(x / m * 127) & 255); return btoa(s); };
+const kiUnpack = {};
+function kiVec(t) {
+  if (!kiUnpack[t]) { const v = Int8Array.from(atob(t), (c) => c.charCodeAt(0)); let len = 0; for (const x of v) len += x * x; kiUnpack[t] = { v, len: Math.sqrt(len) }; }
+  return kiUnpack[t];
+}
+function kiAmount(name) { const g = S.ki && S.ki[name] && S.ki[name].g; return g && g.length ? [...g].sort((a, b) => a - b)[Math.floor((g.length - 1) / 2)] : 0; }
+// Ähnlichstes gemerktes Essen. Grenzen gemessen: strenger bei allem, was die App laut eigener Rechnung nicht vermutet
+function kiMine(v, p, dishes) {
+  let len = 0; for (const x of v) len += x * x; len = Math.sqrt(len); let best = null;
+  for (const [name, o] of Object.entries(S.ki || {})) {
+    const i = dishes.findIndex((d) => d.name === name);
+    for (const t of o.v || []) {
+      const e = kiVec(t); if (e.v.length !== v.length) continue; let c = 0; for (let q = 0; q < v.length; q++) c += v[q] * e.v[q]; c /= len * e.len;
+      if ((c >= 0.82 || (c >= 0.74 && i >= 0 && p[i] >= 0.02)) && (!best || c > best.c)) best = { c, i, name, o };
+    }
+  }
+  return best && { c: best.c, d: best.i >= 0 && !best.o.id ? dishes[best.i] : { name: best.name, n: best.o.n, id: best.o.id, portion: best.o.p } };
+}
+// Gemerktes in die Vorschläge einer Stelle einreihen: ganz vorne nur, wenn die App unsicher ist oder es fast gleich aussieht
+function kiOwn(v, p, dishes, list) {
+  const m = kiMine(v, p, dishes); if (!m) return list;
+  const rest = list.filter((d) => d.name !== m.d.name); const d = { ...m.d, mine: true };
+  const first = !rest.length || (list[0] && list[0].name === d.name) || m.c >= 0.88 || Math.max(...p.slice(0, dishes.length)) < 0.5;
+  return first ? [d, ...rest] : [rest[0], d, ...rest.slice(1)];
+}
+function kiLearn(rows) {
+  const eat = rows.filter((r) => r.name !== 'Öl'); S.ki = S.ki || {};
+  for (const r of eat) {
+    const look = r.look || (eat.length === 1 ? r.whole : null); const alone = look && eat.filter((x) => x.look === look).length < 2;   // zwei Sachen an derselben Stelle: Aussehen nicht eindeutig
+    if (!r.own && !alone) continue;
+    const o = S.ki[r.name] || (S.ki[r.name] = { g: [], v: [] });
+    o.n = r.n; if (r.foodId) o.id = r.foodId; o.p = r.base; o.t = Date.now();
+    if (r.own) o.g = [...o.g, r.grams].slice(-3);
+    if (alone) o.v = [...o.v, kiPack(look)].slice(-3);
+  }
+  const names = Object.keys(S.ki); if (names.length > 80) names.sort((a, b) => S.ki[a].t - S.ki[b].t).slice(0, names.length - 80).forEach((n) => delete S.ki[n]);
+}
+function openKiMine() {
+  const list = Object.entries(S.ki || {}).sort((a, b) => a[0].localeCompare(b[0], 'de'));
+  openSheet(`<h2>🧠 Gemerkte Speisen</h2>
+    <p class="muted small">Das hast du beim Tellerfoto bestätigt. Gespeichert sind nur Zahlen zum Aussehen und deine Menge, keine Fotos.</p>
+    ${list.length ? `<ul class="list">${list.map(([n, o]) => `<li><div class="grow"><div class="title">${esc(n)}</div><div class="sub">${kiAmount(n) ? `zuletzt meist ${fmt(kiAmount(n))} g` : 'Menge: übliche Portion'}${(o.v || []).length ? '' : ' · nur die Menge gemerkt'}</div></div>
+      <button class="ghost" data-action="ki-forget" data-name="${esc(n)}" aria-label="${esc(n)} vergessen">✕</button></li>`).join('')}</ul>` : '<div class="empty small">Noch nichts gemerkt.</div>'}
+    <button class="block" data-action="ki-open" style="margin-top:12px">Zurück zum Tellerfoto</button>`);
+}
+// ---- Jetzt fotografieren, später eintragen
+let kiWaitUrls = [];
+async function kiWaitLoad() {
+  let list = []; try { list = await TellerDB.all(); } catch (e) { /* kein Fotospeicher */ }
+  kiWaitUrls.forEach((u) => URL.revokeObjectURL(u)); kiWaitUrls = [];
+  kiWait = list.sort((a, b) => a.t - b.t).map((p) => { const url = URL.createObjectURL(p.blob); kiWaitUrls.push(url); return { id: p.id, date: p.date, meal: p.meal, t: p.t, url }; });
+  if (view === 'food') render();
+}
+async function kiKeep(blobs, date, meal) {
+  try { let i = 0; for (const blob of blobs) await TellerDB.put({ id: uid(), date: date > dayKey() ? dayKey() : date, meal, t: Date.now() + i++, blob }); } catch (e) { toast('⚠️ Foto konnte nicht gespeichert werden'); return false; }
+  await kiWaitLoad(); toast(blobs.length > 1 ? `${blobs.length} Fotos warten unter „Essen“` : 'Foto wartet unter „Essen“'); return true;
+}
+async function kiKeepFiles(files, date, meal) {
+  const out = []; for (const f of files) { try { out.push(await compressImage(f, 1280)); } catch (e) { toast('Foto nicht lesbar'); } }
+  return out.length ? kiKeep(out, date, meal) : false;
+}
+const mealLabel = (id) => (MEALS.find((m) => m[0] === id) || ['', ''])[1];
+function kiWaitCard() {
+  return kiWait.length ? `<div class="card ki-wait"><h2>📷 ${kiWait.length === 1 ? 'Ein Foto wartet' : `${kiWait.length} Fotos warten`}</h2>
+      <div class="photo-grid">${kiWait.map((p) => `<button class="ph" data-action="ki-wait-open" data-id="${p.id}" style="background-image:url('${p.url}')" aria-label="Foto eintragen: ${fmtShort(p.date)}, ${mealLabel(p.meal)}"><span>${p.date === dayKey() ? 'Heute' : fmtShort(p.date)} · ${mealLabel(p.meal)}</span></button>`).join('')}</div>
+      ${kiQuick('📷 Noch ein Foto merken')}</div>` : foodDate === dayKey() ? kiQuick('📷 Schnell fotografieren, später eintragen') : '';
+}
+const kiQuick = (t) => `<label class="btn block ki-quick"><span>${t}</span><input type="file" accept="image/*" id="ki-quick" multiple hidden></label>`;
+async function kiWaitOpen(id) {
+  let p = null; try { p = (await TellerDB.all()).find((x) => x.id === id); } catch (e) { /* unten */ }
+  if (!p) { toast('Foto nicht mehr da'); kiWaitLoad(); return; }
+  addMeal = p.meal; openKi(); kiFrom = { id: p.id, date: p.date }; kiFromHtml(); kiShowPhoto(p.blob);
+}
+function kiFromHtml() {
+  $('#ki-from').innerHTML = `<p class="small" style="margin:0 0 6px">Foto von ${kiFrom.date === dayKey() ? 'heute' : fmtDay(kiFrom.date)}. Wird eingetragen bei:</p>
+    <div class="chips">${MEALS.map(([m, l]) => `<button class="chip ${m === addMeal ? 'on' : ''}" data-action="ki-meal" data-id="${m}">${l}</button>`).join('')}</div>
+    <button class="ghost sm" data-action="ki-wait-del">Foto löschen</button>`;
+}
 // Ganzes Foto: Stellen suchen (ki-finden.js), je Stelle ein paar mögliche Namen
 async function kiLook() {
   const job = ++kiJob; const ok = () => job === kiJob && kiPic && $('#ki-hits'); const st = (t) => { if (ok()) $('#ki-status').textContent = t; };
@@ -2640,8 +2725,11 @@ async function kiLook() {
     const dishes = await kiDishes(); if (!ok()) return;
     const look = async (b, ks) => { const r = await kiRun(b, ks); if (!ok()) throw new Error('abgebrochen'); return r; };
     const found = await kiFind(look, dishes, (i, n) => st(`Schaue genauer hin… ${i} von ${n}`)); if (!ok()) return;
-    kiHits = found.flatMap((o, i) => o.al.filter((a, q) => q < 1 || o.p[a] > 0.01).map((a) => ({ ...dishes[a], at: i + 1, px: o.x, py: o.y })));
-    kiShow(); st(found.length ? 'Gefunden. Tippe an, was stimmt.' : 'Nicht sicher, ob da Essen ist. Tippe im Foto auf das Lebensmittel oder such es unten.');
+    kiWhole = found.whole || null;
+    kiHits = found.flatMap((o, i) => kiOwn(o.v, kiProb(o.v, dishes), dishes, o.al.filter((a, q) => q < 1 || o.p[a] > 0.01).map((a) => dishes[a])).map((d) => ({ ...d, at: i + 1, px: o.x, py: o.y, look: o.v })));
+    const all = kiWhole && kiMine(kiWhole, kiProb(kiWhole, dishes), dishes);   // gemerktes Gericht, das der ganze Teller ist
+    if (all && !kiHits.some((h) => h.name === all.d.name)) kiHits.unshift({ ...all.d, mine: true, at: 0, look: kiWhole });
+    kiShow(); st(kiHits.length ? 'Gefunden. Tippe an, was stimmt.' : 'Nicht sicher, ob da Essen ist. Tippe im Foto auf das Lebensmittel oder such es unten.');
   } catch (e) { if (job === kiJob) kiFail(e); }
 }
 // Angetippte Stelle (0–1) einzeln bestimmen
@@ -2653,10 +2741,10 @@ async function kiPoint(px, py) {
   $('#ki-status').textContent = 'Schaue mir die Stelle an…'; kiSpot = []; kiShow();
   try {
     const dishes = await kiDishes(); const [[r]] = await kiRun([x, y, w, h], [[14, 1]]); if (job !== kiJob || !$('#ki-hits')) return;
-    const p = kiProb(r.v, dishes); kiSpot = dishes.map((d, i) => ({ ...d, prob: p[i] })).sort((a, c) => c.prob - a.prob).slice(0, 5); kiShow(); $('#ki-status').textContent = 'Tippe an, was stimmt.';
+    const p = kiProb(r.v, dishes); kiSpot = kiOwn(r.v, p, dishes, dishes.map((d, i) => ({ ...d, prob: p[i] })).sort((a, c) => c.prob - a.prob).slice(0, 5)).map((d) => ({ ...d, look: r.v })); kiShow(); $('#ki-status').textContent = 'Tippe an, was stimmt.';
   } catch (e) { if (job === kiJob) kiFail(e); }
 }
-const kiHitHtml = (d, src, i) => { const on = kiRows.some((r) => r.name === d.name); return `<button class="sm${on ? ' ki-on' : ''}" data-action="ki-add" data-src="${src}" data-i="${i}" aria-pressed="${on}">${on ? '✓' : '+'} ${esc(d.name)}</button>`; };
+const kiHitHtml = (d, src, i) => { const on = kiRows.some((r) => r.name === d.name); return `<button class="sm${on ? ' ki-on' : ''}" data-action="ki-add" data-src="${src}" data-i="${i}" aria-pressed="${on}">${on ? '✓' : d.mine ? '⭐' : '+'} ${esc(d.name)}</button>`; };
 let kiFound = [];
 function kiSearch(q) {
   const box = $('#ki-found'); if (!box) return; const ql = q.trim().toLowerCase();
@@ -2666,22 +2754,27 @@ function kiSearch(q) {
   box.innerHTML = kiFound.map((d, i) => kiHitHtml(d, 'found', i)).join('') || '<span class="muted small">Nichts gefunden</span>';
 }
 function openKi() {
-  openSheet(`<h2>🍽️ Tellerfoto</h2>
-    <div id="ki-start"><p class="muted small">Ideal erkennt das Essen direkt am Handy, das Foto bleibt bei dir. Beim ersten Mal werden einmalig rund 115 MB geladen, am besten im WLAN.</p></div>
+  const known = Object.keys(S.ki || {}).length;
+  openSheet(`<h2>🍽️ Tellerfoto</h2><div id="ki-from"></div>
+    <div id="ki-start"><p class="muted small">Ideal erkennt das Essen direkt am Handy, das Foto bleibt bei dir. Beim ersten Mal werden einmalig rund 115 MB geladen, am besten im WLAN.</p>
+      ${known ? `<button class="ghost sm" data-action="ki-mine">🧠 ${known === 1 ? 'Eine Speise' : `${known} Speisen`} gemerkt</button>` : ''}</div>
     <div class="ki-pic" id="ki-pic" hidden><img id="ki-img" alt="Dein Foto" data-action="ki-tap"><div id="ki-pins"></div><div class="ki-mark" id="ki-mark" hidden></div></div>
     <p class="small" id="ki-status" role="status"></p><div class="row wrap" id="ki-hits"></div><div id="ki-spot"></div>
     <div id="ki-more" hidden><p class="muted small" style="margin:10px 0 6px">Fehlt etwas oder stimmt etwas nicht? Tippe im Foto genau darauf.</p>
       <input id="ki-q" placeholder="Nicht dabei? Hier suchen…" aria-label="Lebensmittel suchen" autocomplete="off"><div class="row wrap" id="ki-found" style="margin-top:8px"></div></div>
     <div id="ki-preview"></div>
-    <label class="btn primary block photo-btn" id="ki-label" style="margin-top:12px"><span id="ki-pick">📷 Foto aufnehmen oder wählen</span><input type="file" accept="image/*" id="ki-photo" hidden></label>`, kiEnd);
+    <label class="btn primary block photo-btn" id="ki-label" style="margin-top:12px"><span id="ki-pick">📷 Foto aufnehmen oder wählen</span><input type="file" accept="image/*" id="ki-photo" hidden></label>
+    <label class="btn block ki-quick" id="ki-later-new"><span>⏱ Nur fotografieren, später eintragen</span><input type="file" accept="image/*" id="ki-later" multiple hidden></label>
+    <button class="block" id="ki-later-this" data-action="ki-later" style="margin-top:8px" hidden>⏱ Dieses Foto später eintragen</button>`, kiEnd);
   kiWarm();
 }
-function kiPhoto(file) {
-  compressImage(file, 1280).then((b) => new Promise((ok, bad) => {
+function kiPhoto(file) { compressImage(file, 1280).then(kiShowPhoto).catch(() => toast('Foto nicht lesbar')); }
+function kiShowPhoto(b) {
+  return new Promise((ok, bad) => {
     const img = $('#ki-img'); if (!img) return; if (kiUrl) URL.revokeObjectURL(kiUrl);
     kiUrl = URL.createObjectURL(b); img.onload = () => ok(img); img.onerror = bad; img.src = kiUrl;
-  })).then((img) => {
-    kiPic = img; $('#ki-start').hidden = true; $('#ki-pic').hidden = false; $('#ki-more').hidden = false;
+  }).then((img) => {
+    kiPic = img; kiBlob = b; kiWhole = null; $('#ki-later-new').hidden = true; $('#ki-later-this').hidden = !!kiFrom; $('#ki-start').hidden = true; $('#ki-pic').hidden = false; $('#ki-more').hidden = false;
     $('#ki-pick').textContent = '📷 Anderes Foto'; $('#ki-label').classList.replace('primary', 'ki-again'); kiLook();
   }).catch(() => toast('Foto nicht lesbar'));
 }
@@ -2693,7 +2786,7 @@ const KI_SIZES = [['wenig', 0.35], ['klein', 0.65], ['normal', 1], ['groß', 1.4
 function kiAuto() { const n = kiRows.filter((r) => r.name !== 'Öl').length; const x = n > 2 ? 0.35 : n > 1 ? 0.65 : 1; kiRows.forEach((r) => { if (r.auto) r.grams = Math.round(r.base * x); }); }
 function kiPreview() {
   const box = $('#ki-preview'); if (!box) return;
-  box.innerHTML = !kiRows.length ? '' : `<h3 style="margin:16px 0 4px">Auf dem Teller</h3><ul class="list">${kiRows.map((r, i) => `<li class="ki-row"><div class="grow"><div class="title">${esc(r.name)}</div><div class="sub">${kiSub(r)}</div>
+  box.innerHTML = !kiRows.length ? '' : `<h3 style="margin:16px 0 4px">Auf dem Teller</h3><ul class="list">${kiRows.map((r, i) => `<li class="ki-row"><div class="grow"><div class="title">${esc(r.name)}</div><div class="sub">${kiSub(r)}${r.last ? ' · wie zuletzt' : ''}</div>
       <div class="row ki-sizes">${KI_SIZES.map(([t, x]) => `<button class="sm${r.grams === Math.round(r.base * x) ? ' primary' : ''}" data-action="ki-size" data-i="${i}" data-x="${x}">${t}</button>`).join('')}
       <input class="goal" inputmode="decimal" value="${r.grams}" data-bind="ki-g" data-i="${i}" aria-label="Gramm ${esc(r.name)}"><span class="small muted">g</span></div></div>
       <button class="ghost" data-action="ki-del" data-i="${i}" aria-label="${esc(r.name)} entfernen">✕</button></li>`).join('')}</ul>
@@ -3257,22 +3350,33 @@ const actions = {
     closeSheet(); render(); toast(`${fmt(v)} Schritte übernommen 👟`);
   },
   'ki-open': () => openKi(),
+  'ki-mine': () => openKiMine(),
+  'ki-forget': (el) => { delete S.ki[el.dataset.name]; save(); openKiMine(); },
+  'ki-meal': (el) => { addMeal = el.dataset.id; kiFromHtml(); },
+  'ki-wait-open': (el) => kiWaitOpen(el.dataset.id),
+  'ki-wait-del': async () => { const f = kiFrom; if (!f || !confirm('Foto löschen, ohne es einzutragen?')) return; await TellerDB.del(f.id).catch(() => {}); closeSheet(); await kiWaitLoad(); },
+  'ki-later': async () => { if (kiBlob && await kiKeep([kiBlob], foodDate, addMeal)) closeSheet(); },
   'ki-tap': (el, ev) => { const r = el.getBoundingClientRect(); kiPoint((ev.clientX - r.left) / r.width, (ev.clientY - r.top) / r.height); },
   'ki-add': (el) => {
     const d = ({ hit: kiHits, spot: kiSpot, found: kiFound })[el.dataset.src][Number(el.dataset.i)]; if (!d) return;
     const at = kiRows.findIndex((r) => r.name === d.name);
-    if (at >= 0) kiRows.splice(at, 1); else { const g = Math.round(d.portion || 150); kiRows.push({ name: d.name, n: d.n, grams: g, base: g, foodId: d.id, auto: true }); }
+    if (at >= 0) kiRows.splice(at, 1); else {
+      const g = Math.round(d.portion || 150); const last = kiAmount(d.name);   // eigene Menge vom letzten Mal schlägt die übliche Portion
+      const look = d.look || (el.dataset.src === 'found' && kiSpot[0] && kiSpot[0].look) || null;
+      kiRows.push({ name: d.name, n: d.n, grams: last || g, base: g, foodId: d.id, auto: !last, last: !!last, look, whole: kiWhole });
+    }
     if (el.dataset.src === 'found') { $('#ki-q').value = ''; kiSearch(''); }
     kiAuto(); kiShow(); kiPreview(); if (at < 0) toast(`${d.name} dazu`);
   },
-  'ki-size': (el) => { const r = kiRows[Number(el.dataset.i)]; if (r) { r.auto = false; r.grams = Math.round(r.base * Number(el.dataset.x)); kiPreview(); } },
+  'ki-size': (el) => { const r = kiRows[Number(el.dataset.i)]; if (r) { r.auto = false; r.own = true; r.last = false; r.grams = Math.round(r.base * Number(el.dataset.x)); kiPreview(); } },
   'ki-del': (el) => { kiRows.splice(Number(el.dataset.i), 1); kiAuto(); kiShow(); kiPreview(); },
   'ki-oil': () => { kiRows.push({ name: 'Öl', grams: 12, base: 12, n: { kcal: 884, p: 0, c: 0, f: 100 } }); kiPreview(); },
   'ki-commit': () => {
     const rows = kiRows.filter((r) => r.grams > 0); if (!rows.length) return;
-    const k = foodDate; let treat = false; const kc = kiSum().kcal;
+    const from = kiFrom; const k = from ? from.date : foodDate; let treat = false; const kc = kiSum().kcal;
     rows.forEach((r) => { const f = { name: r.name, brand: 'Fotoschätzung', n: r.n }; const t = isTreatFood(f); treat = treat || t; addEntry(k, { id: uid(), ...(r.foodId ? { foodId: r.foodId } : {}), ...f, grams: r.grams, meal: addMeal, treat: t, ...macrosFor(r.n, r.grams) }); });
-    addSession = null; save(); closeSheet(); render(); toast(`${fmt(kc)} kcal eingetragen`); if (treat) afterTreat(k);
+    kiLearn(rows); addSession = null; save(); closeSheet(); render(); toast(`${fmt(kc)} kcal eingetragen`); if (treat) afterTreat(k);
+    if (from) TellerDB.del(from.id).catch(() => {}).then(kiWaitLoad);
   },
   'text-add': () => openTextAdd(),
   'recipe': () => openRecipe(),
@@ -3774,7 +3878,7 @@ document.addEventListener('input', (e) => {
     const sub = t.closest('li')?.querySelector('.sub'); if (sub && r.food) sub.textContent = `aus „${r.text}“ · ${fmt(macrosFor(r.food.n, r.grams).kcal)} kcal`;
   }
   if (t.dataset.bind === 'ki-g') {
-    const r = kiRows[Number(t.dataset.i)]; if (r) { r.auto = false; r.grams = num(t.value); t.closest('li').querySelector('.sub').innerHTML = kiSub(r); $('#ki-sum').innerHTML = kiSumHtml(); }
+    const r = kiRows[Number(t.dataset.i)]; if (r) { r.auto = false; r.own = true; r.last = false; r.grams = num(t.value); t.closest('li').querySelector('.sub').innerHTML = kiSub(r); $('#ki-sum').innerHTML = kiSumHtml(); }
   }
   if (t.id === 'ki-q') kiSearch(t.value);
   if (t.id === 'label-text') {
@@ -3801,6 +3905,8 @@ document.addEventListener('change', (e) => {
   if (t.dataset.bind === 'habit-active') { const h = S.habits.find((x) => x.id === t.dataset.id); h.active = t.checked; save(); render(); }
   if (t.dataset.bind === 'habit-goal') { const h = S.habits.find((x) => x.id === t.dataset.id); h.goal = Math.max(1, num(t.value) || 1); save(); render(); }
   if (t.dataset.bind === 'progress-ex') { progressExercise = t.value; render(); }
+  if (t.id === 'ki-quick' && t.files.length) { kiKeepFiles([...t.files], foodDate, mealNow()); t.value = ''; return; }
+  if (t.id === 'ki-later' && t.files.length) { kiKeepFiles([...t.files], foodDate, addMeal).then((ok) => { if (ok) closeSheet(); }); t.value = ''; return; }
   if (t.id === 'ki-photo' && t.files[0]) { kiPhoto(t.files[0]); t.value = ''; }
   if (t.id === 'label-photo' && t.files[0]) { runLabelOcr(t.files[0]); t.value = ''; }
   if (t.id === 'photo-input' && t.files[0]) {
@@ -4758,6 +4864,6 @@ document.addEventListener('visibilitychange', () => {
 })();
 
 // ---------------------------------------------------------------- Start
-render();
+render(); kiWaitLoad();
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});

@@ -21,13 +21,13 @@ async function kiFind(blick, dishes, step = () => {}) {
   const food = (p) => { const o = p.slice(0, nL); dishes.forEach((d, i) => { if (d.kombi) o[i] = 0; }); return o; };
   const names = (p, al) => al.reduce((t, a) => t + p[a], 0); const bgOf = (p) => kfSum(p.slice(nL));
   const win = (r) => r.map(({ b, v }) => { const p = kiProb(v, dishes); return { b, v, p, f: food(p), bg: bgOf(p) }; });
-  const place = (p, b, W) => {   // Nadel: Mitte der Fenster, die am besten zur Stelle passen
+  const place = (p, b, W, v) => {   // Nadel: Mitte der Fenster, die am besten zur Stelle passen
     const s = food(p); const al = kfTop(s); const a = W.map((w) => kfLike(w.f, s)); const m = Math.max(...a); let t = 0; let x = 0; let y = 0;
     W.forEach((w, i) => { if (a[i] >= KF.pin * m) { t += a[i]; x += a[i] * (w.b[0] + w.b[2] / 2); y += a[i] * (w.b[1] + w.b[3] / 2); } });
-    const sum = kfSum(p); return { p: s, al, c: names(s, al) / sum, bg: bgOf(p) / sum, b, x: x / t, y: y / t };
+    const sum = kfSum(p); return { p: s, al, c: names(s, al) / sum, bg: bgOf(p) / sum, b, v, x: x / t, y: y / t };
   };
   // 1) erster Blick aufs ganze Foto
-  const r0 = await blick(all, [[4, 1], [7, 7], [14, 1]]); const W0 = win(r0[0]); const W = W0.filter((w) => w.bg <= KF.bg); if (!W.length) return [];
+  const r0 = await blick(all, [[4, 1], [7, 7], [14, 1]]); const W0 = win(r0[0]); const W = W0.filter((w) => w.bg <= KF.bg); if (!W.length) return Object.assign([], { whole: r0[2][0].v });
   const best = (list, i) => list.reduce((m, w) => Math.max(m, w.f[i]), 0); const peak = dishes.map((d, i) => best(W, i));
   // 2) Vorschläge: Speise mit der größten unerklärten Fläche, ähnliche Fenster rundherum, daraus ein Kasten
   let cov = W.map(() => 0); const used = new Set(); let V = [];
@@ -46,12 +46,12 @@ async function kiFind(blick, dishes, step = () => {}) {
   }
   // 3) Sieht alles nach demselben Gericht aus, steht der Gesamteindruck an erster Stelle
   const pg = kiProb(r0[2][0].v, dishes); const quarter = kfMean(r0[1].map((w) => kiProb(w.v, dishes))); const first = kfMean(W.map((w) => w.p)); for (let i = 0; i < pg.length; i++) pg[i] += quarter[i] + first[i];
-  const fg = food(pg); const whole = W.reduce((t, w) => t + kfLike(w.f, fg), 0) / W.length > KF.whole; const out = whole ? [place(pg, all, W0)] : []; if (whole) V = V.slice(0, KF.wcrops);
+  const fg = food(pg); const whole = W.reduce((t, w) => t + kfLike(w.f, fg), 0) / W.length > KF.whole; const out = whole ? [place(pg, all, W0, r0[2][0].v)] : []; if (whole) V = V.slice(0, KF.wcrops);
   // 4) zweiter Blick: je Vorschlag ein enger Ausschnitt
   const R = []; const N = W0.map((w) => ({ ...w, g: 1 / W0.length })); let i = 0;
   for (const [b, p1] of V) {
     step(++i, V.length); const [w14, w7] = await blick(b, [[14, 1], [7, 3]]); const S = win(w7); const p = kiProb(w14[0].v, dishes); const m = kfMean(S.map((w) => w.p)); for (let q = 0; q < p.length; q++) p[q] = 2 * p[q] + m[q] + 0.5 * p1[q];
-    R.push(place(p, b, S)); W0.forEach((w, q) => { if (kfOver(w.b, b) > 0.7) N[q].g *= 1 - KF.lok; }); S.forEach((w) => N.push({ ...w, g: b[2] * b[3] / S.length }));
+    R.push(place(p, b, S, w14[0].v)); W0.forEach((w, q) => { if (kfOver(w.b, b) > 0.7) N[q].g *= 1 - KF.lok; }); S.forEach((w) => N.push({ ...w, g: b[2] * b[3] / S.length }));
   }
   // 5) Unsichere weg, gleiche am selben Fleck zusammenlegen
   for (const r of R.filter((x) => x.c >= KF.sure && x.bg <= KF.bg).sort((a, b) => b.c - a.c)) {
@@ -66,9 +66,9 @@ async function kiFind(blick, dishes, step = () => {}) {
     const s = F[kfMax(F.map((w, k) => w.f[j] * (1 - cv[k])))]; const g = F.map((w) => (kfOver(w.b, s.b) > 0.4 ? w.f[j] : 0)); const gs = kfSum(g); const p = new Float64Array(nL); let x = 0; let y = 0;
     F.forEach((w, k) => { const t = g[k] / gs; if (!t) return; for (let q = 0; q < nL; q++) p[q] += t * w.f[q]; x += t * (w.b[0] + w.b[2] / 2); y += t * (w.b[1] + w.b[3] / 2); });
     let al = kfTop(p); if (!al.includes(j)) al = [...al.slice(0, -1), j]; named.add(j); al.forEach((a) => named.add(a)); cv = cv.map((c, k) => Math.min(1, c + 1.5 * names(F[k].f, al)));
-    const c = names(p, al); if (c >= KF.sure && !(whole && kfLike(p, out[0].p) > KF.wlike)) out.push({ p, al, c, b: s.b, x, y });
+    const c = names(p, al); if (c >= KF.sure && !(whole && kfLike(p, out[0].p) > KF.wlike)) out.push({ p, al, c, b: s.b, v: s.v, x, y });
   }
   // 7) Sicheres und zum Gesamteindruck Passendes zuerst
   const head = whole ? out.splice(0, 1) : []; out.sort((a, b) => b.c * kfLike(b.p, fg) - a.c * kfLike(a.p, fg));
-  return [...head, ...out].slice(0, KF.max).map((o) => ({ al: o.al, x: o.x, y: o.y, c: o.c, p: o.p }));
+  return Object.assign([...head, ...out].slice(0, KF.max).map((o) => ({ al: o.al, x: o.x, y: o.y, c: o.c, p: o.p, v: o.v })), { whole: r0[2][0].v });
 }

@@ -15,6 +15,10 @@ Persönliche iPhone-App ohne App Store und ohne Entwickler-Lizenz:
 
 **Essen** – 7.140 Lebensmittel aus dem BLS 4.0 offline (mit österreichischen Synonymen: Topfen, Erdäpfel, Paradeiser …), rund 74.000 Markenprodukte offline (in Österreich verkauft plus die meistgescannten aus Deutschland – dm, Hofer, Lidl, Spar …), Suche in Open Food Facts, Barcode-Scanner, ~260 Grundnahrungsmittel und Gasthaus-Gerichte offline (Schnitzel, Schweinsbraten, Käsespätzle, Leberkässemmel … als ganze Portion), McDonald's Österreich pro Stück (`chains.js`), eigene Lebensmittel, „Nur kcal“-Schnelleintrag, Vortag übernehmen. **Tellerfoto**: erkennt rund 300 Speisen (auch österreichische) direkt am Gerät, ohne Schnittstelle und ohne dass das Foto das Handy verlässt; auch mehrere am selben Teller, je Stelle ein paar Vorschläge; einmalig rund 115 MB, danach offline; Menge wenig/klein/normal/groß oder in Gramm – Schätzwerte.
 
+**Tellerfoto lernt mit** – zu jeder bestätigten Speise merkt sich die App am Handy, wie sie aussieht (nur Zahlen, kein Foto) und welche Menge du selbst eingestellt hast. Beim nächsten Mal steht sie mit ⭐ dabei, gleich mit deiner Menge. Unter „🧠 gemerkt“ lässt sich jede Speise wieder vergessen.
+
+**Jetzt fotografieren, später eintragen** – unter „Essen“ nur schnell das Foto machen; es wartet dort mit Tag und Mahlzeit, bis du Zeit hast. Erkannt wird es erst beim Eintragen, danach wird es gelöscht. Wartende Fotos sind nicht im Backup.
+
 **Training** – Ganzkörper A/B fürs Fitnessstudio (abwechselnd, 3× pro Woche), eigene Pläne, Satz-Logging mit Werten vom letzten Mal, Pausen-Timer mit Ton, Verlauf.
 
 **Wochen-Check-in** – berechnet aus Essen + Gewicht deinen echten Verbrauch und schlägt ein angepasstes Kalorienziel vor.
@@ -125,7 +129,7 @@ Sprüche anpassen: `quotes.json` bearbeiten (gilt für App und Widget). Ohne `AP
 
 ## Tests
 
-60 automatische Tests prüfen die Hauptabläufe (Essen, Suche, Etiketten-Parser, Favoriten, Plan für morgen, Naschen, Supplemente, Schritte, Training, Check-in, Wochenplaner, Boxen, Module, Backup, Yazio-Import, Muster, Backup-Erinnerung, Meal-Prep, Portionen, Bewertung, neue Lebensmittellisten, Supplement-Check, Beste Wahl unterwegs, Diät-Pause, Wochenkonto, Meal-Prep für 2, schlankes Dashboard, „Heute“ anpassen, Supplement-Check für alle, Einnahmezeiten, Supplement-Rhythmus, Blutwerte/Vorrat/Eiweiß pro Mahlzeit/Tempo, Sattmacher, Tempo mit einem Jahr Daten) in einem simulierten iPhone:
+62 automatische Tests prüfen die Hauptabläufe (Essen, Suche, Etiketten-Parser, Favoriten, Plan für morgen, Naschen, Supplemente, Schritte, Training, Check-in, Wochenplaner, Boxen, Module, Backup, Yazio-Import, Muster, Backup-Erinnerung, Meal-Prep, Portionen, Bewertung, neue Lebensmittellisten, Supplement-Check, Beste Wahl unterwegs, Diät-Pause, Wochenkonto, Meal-Prep für 2, schlankes Dashboard, „Heute“ anpassen, Supplement-Check für alle, Einnahmezeiten, Supplement-Rhythmus, Blutwerte/Vorrat/Eiweiß pro Mahlzeit/Tempo, Sattmacher, Tempo mit einem Jahr Daten) in einem simulierten iPhone:
 
 ```bash
 npm install

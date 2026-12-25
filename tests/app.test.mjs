@@ -1069,6 +1069,56 @@ test('Tellerfoto: Erkennung am Gerät, Menge anpassen, eintragen', async () => {
   noErrors(p);
 });
 
+test('Tellerfoto lernt: bestätigte Speise und Menge stehen beim nächsten Mal vorne', async () => {
+  const p = await openApp(srv.url, baseState()); const pic = new URL('../icons/icon-512.png', import.meta.url).pathname;
+  const look = async () => {
+    await p.evaluate(() => { addMeal = 'lunch'; openKi(); }); await p.setInputFiles('#ki-photo', pic);
+    await p.waitForFunction(() => /Gefunden|Nicht sicher/.test($('#ki-status').textContent), null, { timeout: 90000 });
+  };
+  await look(); assert.equal(await p.evaluate(() => kiHits.some((d) => d.mine)), false);
+  await p.fill('#ki-q', 'leberkäse'); await p.click('#ki-found button:text-is("+ Leberkäse") >> nth=0');
+  await p.fill('[data-bind=ki-g][data-i="0"]', '180'); await p.click('[data-action=ki-commit]');
+  const o = await p.evaluate(() => S.ki['Leberkäse']); assert.deepEqual(o.g, [180]); assert.equal(o.v.length, 1); assert.ok(o.v[0].length < 1100);
+  await look(); await p.waitForSelector('#ki-hits button:has-text("⭐ Leberkäse")');
+  await p.click('#ki-hits button:has-text("⭐ Leberkäse") >> nth=0');
+  assert.match(await p.textContent('#ki-preview .sub'), /wie zuletzt/); assert.equal(await p.evaluate(() => kiRows[0].grams), 180);
+  await p.click('[data-action=ki-commit]');
+  assert.deepEqual(await p.evaluate(() => S.ki['Leberkäse'].g), [180]);   // nur selbst eingestellte Mengen zählen
+  // Zwei Speisen an derselben Stelle: Aussehen nicht eindeutig, wird nicht gemerkt. Öl nie. Höchstens 3 je Speise, höchstens 80 Speisen
+  const r = await p.evaluate(() => {
+    const v = Float32Array.from({ length: 768 }, (_, i) => Math.sin(i)); const n = { kcal: 100, p: 1, c: 1, f: 1 }; const row = (name, o) => ({ name, n, grams: 50, base: 100, ...o });
+    kiLearn([row('A', { look: v }), row('B', { look: v }), row('Öl', { own: true })]); const x = [!!S.ki.A, !!S.ki.B, !!S.ki['Öl']];
+    for (let i = 0; i < 5; i++) kiLearn([row('C', { look: v, own: true, grams: 100 + i * 10 })]); x.push(S.ki.C.v.length, S.ki.C.g.join(), kiAmount('C'));
+    for (let i = 0; i < 90; i++) kiLearn([row('D' + i, { own: true })]); x.push(Object.keys(S.ki).length); return x;
+  });
+  assert.deepEqual(r, [false, false, false, 3, '120,130,140', 130, 80]);
+  await p.evaluate(() => openKi()); await p.click('[data-action=ki-mine]'); const before = await p.$$eval('[data-action=ki-forget]', (e) => e.length);
+  await p.click('[data-action=ki-forget] >> nth=0'); assert.equal(await p.$$eval('[data-action=ki-forget]', (e) => e.length), before - 1);
+  noErrors(p);
+});
+
+test('Tellerfoto später eintragen: Foto wartet, überlebt Neustart, landet am richtigen Tag', async () => {
+  const p = await openApp(srv.url, baseState()); const pic = new URL('../icons/icon-512.png', import.meta.url).pathname;
+  await p.click('#nav [data-nav=food]'); assert.equal(await p.$('.ki-wait'), null);
+  await p.setInputFiles('#ki-quick', [pic, pic]); await p.waitForSelector('.ki-wait .ph >> nth=1');
+  await p.evaluate(async () => { const l = await TellerDB.all(); l.sort((a, b) => a.t - b.t); l[0].date = addDays(dayKey(), -1); l[0].meal = 'snack'; await TellerDB.put(l[0]); });
+  await p.reload(); await p.click('#nav [data-nav=food]'); await p.waitForSelector('.ki-wait .ph >> nth=1');
+  await p.click('.ki-wait .ph >> nth=0'); await p.waitForSelector('#ki-pic:not([hidden])');
+  assert.equal(await p.textContent('#ki-from .chip.on'), 'Snacks'); await p.click('#ki-from .chip[data-id=dinner]');
+  assert.equal(await p.isVisible('#ki-later-this'), false);
+  await p.waitForFunction(() => /Gefunden|Nicht sicher/.test($('#ki-status').textContent), null, { timeout: 90000 });
+  await p.fill('#ki-q', 'reis'); await p.click('#ki-found button >> nth=0'); await p.click('[data-action=ki-commit]');
+  await p.waitForFunction(() => document.querySelectorAll('.ki-wait .ph').length === 1);
+  assert.deepEqual(await p.evaluate(() => [dayEntries(dayKey()).length, dayEntries(addDays(dayKey(), -1)).map((e) => [e.name, e.meal])]), [0, [['Reis', 'dinner']]]);
+  // Schon geöffnetes Foto doch auf später verschieben
+  await p.evaluate(() => { addMeal = 'lunch'; openKi(); }); assert.equal(await p.isVisible('#ki-later-this'), false);
+  await p.setInputFiles('#ki-photo', pic); await p.waitForSelector('#ki-later-this:not([hidden])'); assert.equal(await p.isVisible('#ki-later-new'), false);
+  await p.click('#ki-later-this'); await p.waitForFunction(() => document.querySelectorAll('.ki-wait .ph').length === 2);
+  p.on('dialog', (d) => d.accept().catch(() => {}));
+  for (const n of [1, 0]) { await p.click('.ki-wait .ph >> nth=0'); await p.click('[data-action=ki-wait-del]'); await p.waitForFunction((x) => document.querySelectorAll('.ki-wait .ph').length === x, n); }
+  noErrors(p);
+});
+
 test('Tellerfoto: Nährwerte der Speisenliste sind plausibel', async () => {
   const p = await openApp(srv.url, baseState());
   const bad = await p.evaluate(async () => (await kiDishes()).filter((d) => { const c = 4 * d.n.p + 4 * d.n.c + 9 * d.n.f; const alk = /Bier|wein$/.test(d.name); return !(d.n.kcal > 0 && d.n.kcal <= 650) || !(d.portion >= 30 && d.portion <= 550) || !(d.len > 0) || (!alk && Math.abs(c - d.n.kcal) > Math.max(20, d.n.kcal * 0.15)); }).map((d) => d.name));
