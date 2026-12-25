@@ -17,6 +17,8 @@ Persönliche iPhone-App ohne App Store und ohne Entwickler-Lizenz:
 
 **Aussehen** – drei Farben (Dunkelgrün, Gelb, Weiß, dazu nur Grünabstufungen), Schrift Barlow (liegt in `fonts/`, SIL OFL), keine Emojis und keine Kästen, sondern Linien und Abstand. Gelb ist für die Hauptaktion, den Ring und „zu viel“ reserviert. Farben stehen oben in `styles.css`, der Nachtmodus hat eigene.
 
+**Menge vom Foto** – aus demselben Blick wie die Erkennung schätzt ein kleines Modell (`ki-menge.js`, `data/menge.bin`, 146 KB) die Gramm je Speise. Geprüft an 484 gewogenen Tellern, die beim Lernen nicht dabei waren: Gesamtmenge im Schnitt 24 % daneben (vorher 52 %). Eigene Mengen gehen vor; Suppen, Schüsseln und Getränke behalten die übliche Portion. Den Tellerdurchmesser stellt man im Profil ein. Gelernt mit Nutrition5k (US-Kantine), große Portionen werden eher unterschätzt.
+
 **Tellerfoto lernt mit** – zu jeder bestätigten Speise merkt sich die App am Handy, wie sie aussieht (nur Zahlen, kein Foto) und welche Menge du selbst eingestellt hast. Beim nächsten Mal steht sie mit ★ dabei, gleich mit deiner Menge. Unter „gemerkt“ lässt sich jede Speise wieder vergessen.
 
 **Wie immer?** – isst du zu einer Mahlzeit oft dasselbe, steht es unter „Essen“ und beim Eintragen schon als Vorschlag da, mit deiner mittleren Menge. Werktage und Wochenende werden getrennt betrachtet; ein Tipp trägt alles ein, „Zurücknehmen“ macht es rückgängig.
@@ -133,7 +135,7 @@ Sprüche anpassen: `quotes.json` bearbeiten (gilt für App und Widget). Ohne `AP
 
 ## Tests
 
-63 automatische Tests prüfen die Hauptabläufe (Essen, Suche, Etiketten-Parser, Favoriten, Plan für morgen, Naschen, Supplemente, Schritte, Training, Check-in, Wochenplaner, Boxen, Module, Backup, Yazio-Import, Muster, Backup-Erinnerung, Meal-Prep, Portionen, Bewertung, neue Lebensmittellisten, Supplement-Check, Beste Wahl unterwegs, Diät-Pause, Wochenkonto, Meal-Prep für 2, schlankes Dashboard, „Heute“ anpassen, Supplement-Check für alle, Einnahmezeiten, Supplement-Rhythmus, Blutwerte/Vorrat/Eiweiß pro Mahlzeit/Tempo, Sattmacher, Tempo mit einem Jahr Daten) in einem simulierten iPhone:
+64 automatische Tests prüfen die Hauptabläufe (Essen, Suche, Etiketten-Parser, Favoriten, Plan für morgen, Naschen, Supplemente, Schritte, Training, Check-in, Wochenplaner, Boxen, Module, Backup, Yazio-Import, Muster, Backup-Erinnerung, Meal-Prep, Portionen, Bewertung, neue Lebensmittellisten, Supplement-Check, Beste Wahl unterwegs, Diät-Pause, Wochenkonto, Meal-Prep für 2, schlankes Dashboard, „Heute“ anpassen, Supplement-Check für alle, Einnahmezeiten, Supplement-Rhythmus, Blutwerte/Vorrat/Eiweiß pro Mahlzeit/Tempo, Sattmacher, Tempo mit einem Jahr Daten) in einem simulierten iPhone:
 
 ```bash
 npm install

@@ -37,7 +37,7 @@ function weekStart(k = dayKey()) { const d = keyToDate(k); const wd = (d.getDay(
 
 // ---------------------------------------------------------------- Daten
 const STORE_KEY = 'ideal-v1';
-const APP_VERSION = '2026-12-26.3';
+const APP_VERSION = '2026-12-26.4';
 const MEALS = [['breakfast', 'Frühstück'], ['lunch', 'Mittagessen'], ['dinner', 'Abendessen'], ['snack', 'Snacks']];
 const ACTIVITY = [
   [1.3, 'Wenig (unter 5.000 Schritte)'],
@@ -2183,6 +2183,12 @@ const views = {
         <p class="muted small" style="margin-top:6px">Süßes wird beim Eintragen automatisch erkannt (Häkchen „Zählt als Naschen“). „Kein Naschen“ gilt als erfüllt, solange du im Budget bleibst.</p>
       </div>
       <div class="card">
+        <h2>Tellerfoto</h2>
+        <label>Durchmesser deiner Teller</label>
+        <select data-bind="plate">${[21, 23, 25, 26, 27, 28, 30, 32].map((c) => `<option value="${c}" ${plateCm() === c ? 'selected' : ''}>${c} cm${c === 27 ? ' (üblich)' : ''}</option>`).join('')}</select>
+        <p class="muted small" style="margin-top:6px">Von Rand zu Rand. Damit schätzt die App die Menge am Foto genauer.</p>
+      </div>
+      <div class="card">
         <h2>Training</h2>
         <label>Pausenzeit zwischen Sätzen</label>
         <select data-bind="rest">${[60, 90, 120, 150, 180].map((s) => `<option value="${s}" ${S.settings.restSec === s ? 'selected' : ''}>${s / 60 >= 1 ? fmt(s / 60, s % 60 ? 1 : 0) + ' min' : s + ' s'}</option>`).join('')}</select>
@@ -2220,7 +2226,7 @@ const views = {
       <div class="card"><h2>Motivations-Widget</h2><p class="small muted">Sprüche als Widget am Home- und Sperrbildschirm (mit der Gratis-App Scriptable).</p>
         <a href="widget.html"><button class="block">Widget einrichten</button></a></div>
       <p class="muted small gap" style="text-align:center">App-Version ${APP_VERSION}</p>
-      <p class="muted small" style="text-align:center">Lebensmitteldaten: Open Food Facts (ODbL) · Bundeslebensmittelschlüssel BLS 4.0, Max Rubner-Institut (2025), CC BY 4.0, Auszug gerundet. Körper-Grafik: MuscleMap von Melih Colpan (MIT). Richtwerte ohne Gewähr.</p>`;
+      <p class="muted small" style="text-align:center">Lebensmitteldaten: Open Food Facts (ODbL) · Bundeslebensmittelschlüssel BLS 4.0, Max Rubner-Institut (2025), CC BY 4.0, Auszug gerundet. Fotomengen: gelernt mit Nutrition5k (Google, CC BY 4.0). Körper-Grafik: MuscleMap von Melih Colpan (MIT). Richtwerte ohne Gewähr.</p>`;
   },
 };
 
@@ -2589,7 +2595,7 @@ function parseFoodText(text) {
 }
 // ---- Tellerfoto: Speisen am Foto erkennen, vollständig am Gerät (Modell in ki/, Rechnung in ki-worker.js)
 let kiData = null; let kiWorker = null; let kiPic = null; let kiUrl = null; let kiHits = []; let kiSpot = []; let kiRows = []; let kiJob = 0; let kiMsg = 0;
-let kiWhole = null; let kiBlob = null; let kiFrom = null; let kiWait = [];
+let kiScale = null; let kiFelder = null; let kiWhole = null; let kiBlob = null; let kiFrom = null; let kiWait = [];
 async function kiDishes() {
   if (kiData) return kiData;
   const r = await fetch('data/speisen.json'); if (!r.ok) throw new Error('Speisen');
@@ -2599,8 +2605,12 @@ async function kiDishes() {
   kiData.bg = []; for (let i = d.f.length; i < raw.length / n; i++) kiData.bg.push({ bias: d.b[i], ...vec(i) });   // Tisch, leerer Teller, Besteck …
   return kiData;
 }
+// Waage fürs Foto (ki-menge.js). Fehlt sie, bleibt es bei üblichen Portionen
+async function kiScaleLoad() {
+  if (!kiScale) try { const r = await fetch('data/menge.bin'); if (r.ok) kiScale = kiMengeLaden(await r.arrayBuffer()); } catch (e) { /* ohne */ }
+}
 // Die Erkennung bleibt beim Schließen bereit: Safari gibt den Speicher sonst nicht zuverlässig frei, und der nächste Start scheitert
-function kiEnd() { if (kiUrl) URL.revokeObjectURL(kiUrl); kiUrl = null; kiPic = null; kiHits = []; kiSpot = []; kiRows = []; kiWhole = null; kiBlob = null; kiFrom = null; kiJob++; }
+function kiEnd() { if (kiUrl) URL.revokeObjectURL(kiUrl); kiUrl = null; kiPic = null; kiHits = []; kiSpot = []; kiRows = []; kiWhole = null; kiFelder = null; kiBlob = null; kiFrom = null; kiJob++; }
 // Foto einmal auf höchstens 2048 Pixel halbieren, daraus kommen alle Ausschnitte
 function kiShrink(img) {
   let src = img; let w = img.naturalWidth; let h = img.naturalHeight;
@@ -2649,11 +2659,11 @@ function kiAsk([bx, by, bw, bh], ks) {
       wait();
       if (data.pct) { const e = $('#ki-status'); if (e && data.pct < 100) e.textContent = `Erkennung wird geladen… ${data.pct} %`; return; }
       if (data.id !== id) return;
-      if (data.err) fail(data.err); else { done(); resolve(data.out.map((list) => list.map((q) => ({ v: q.v, b: [bx + q.x * bw, by + q.y * bh, q.s * bw, q.s * bh] })))); }
+      if (data.err) fail(data.err); else { done(); if (data.roh && kiScale && kiPic) kiFelder = kiMengeFelder(kiScale, data.roh); resolve(data.out.map((list) => list.map((q) => ({ v: q.v, b: [bx + q.x * bw, by + q.y * bh, q.s * bw, q.s * bh] })))); }
     };
     const bad = (e) => fail(e.message || 'Start blockiert');
     wk.addEventListener('message', on); wk.addEventListener('error', bad); wait();
-    wk.postMessage({ id, x, ks }, [x.buffer]);
+    wk.postMessage({ id, x, ks, roh: bw === 1 && bh === 1 }, [x.buffer]);
   });
 }
 function kiShow() {
@@ -2750,7 +2760,7 @@ async function kiLook() {
   const job = ++kiJob; const ok = () => job === kiJob && kiPic && $('#ki-hits'); const st = (t) => { if (ok()) $('#ki-status').textContent = t; };
   kiHits = []; kiSpot = []; $('#ki-mark').hidden = true; kiShow(); st('Schaue mir den Teller an…');
   try {
-    const dishes = await kiDishes(); if (!ok()) return;
+    const dishes = await kiDishes(); await kiScaleLoad(); if (!ok()) return;
     const look = async (b, ks) => { const r = await kiRun(b, ks); if (!ok()) throw new Error('abgebrochen'); return r; };
     const found = await kiFind(look, dishes, (i, n) => st(`Schaue genauer hin… ${i} von ${n}`)); if (!ok()) return;
     kiWhole = found.whole || null;
@@ -2802,7 +2812,7 @@ function kiShowPhoto(b) {
     const img = $('#ki-img'); if (!img) return; if (kiUrl) URL.revokeObjectURL(kiUrl);
     kiUrl = URL.createObjectURL(b); img.onload = () => ok(img); img.onerror = bad; img.src = kiUrl;
   }).then((img) => {
-    kiPic = img; kiBlob = b; kiWhole = null; $('#ki-later-new').hidden = true; $('#ki-later-this').hidden = !!kiFrom; $('#ki-start').hidden = true; $('#ki-pic').hidden = false; $('#ki-more').hidden = false;
+    kiPic = img; kiBlob = b; kiWhole = null; kiFelder = null; $('#ki-later-new').hidden = true; $('#ki-later-this').hidden = !!kiFrom; $('#ki-start').hidden = true; $('#ki-pic').hidden = false; $('#ki-more').hidden = false;
     $('#ki-pick').textContent = 'Anderes Foto'; $('#ki-label').classList.replace('primary', 'ki-again'); kiLook();
   }).catch(() => toast('Foto nicht lesbar'));
 }
@@ -2810,17 +2820,29 @@ const kiSum = () => kiRows.reduce((t, r) => { const m = macrosFor(r.n, r.grams);
 const kiSumHtml = () => { const t = kiSum(); return `Zusammen <b>${fmt(t.kcal)} kcal</b> · ${fmt(t.p)} g Eiweiß`; };
 const kiSub = (r) => { const m = macrosFor(r.n, r.grams); return `${fmt(m.kcal)} kcal · ${fmt(m.p)} g Eiweiß`; };
 const KI_SIZES = [['wenig', 0.35], ['klein', 0.65], ['normal', 1], ['groß', 1.4]];
-// Liegen mehrere Sachen am Teller, ist von jeder weniger da – bis man die Menge selbst einstellt
-function kiAuto() { const n = kiRows.filter((r) => r.name !== 'Öl').length; const x = n > 2 ? 0.35 : n > 1 ? 0.65 : 1; kiRows.forEach((r) => { if (r.auto) r.grams = Math.round(r.base * x); }); }
+// Mengen, solange du sie nicht selbst einstellst: aus dem Foto geschätzt, sonst eine übliche Portion (bei mehreren Sachen von jeder weniger)
+function kiAuto() {
+  const rows = kiRows.filter((r) => r.name !== 'Öl'); const x = rows.length > 2 ? 0.35 : rows.length > 1 ? 0.65 : 1; const foto = kiGrams(rows);
+  kiRows.forEach((r) => { r.foto = false; if (!r.auto) return; const g = foto && foto.get(r); r.foto = !!g; r.grams = g || Math.round(r.base * x); });
+}
+// Nur wenn ein Teller zu sehen ist und jede Speise bekannt. Nie weit weg von einer üblichen Portion, gerundet auf 5 oder 10 g
+function kiGrams(rows) {
+  if (!kiFelder || !kiData || kiFelder.plate < 25 || !rows.length) return null;
+  const ids = rows.map((r) => kiData.findIndex((d) => d.name === r.name)); if (ids.some((i) => i < 0)) return null;
+  const g = kiMenge(kiScale, kiFelder, ids, plateCm()); const out = new Map();
+  rows.forEach((r, i) => { if (KM_DEEP.test(r.name)) return; const v = Math.min(r.base * 2, Math.max(r.base * 0.2, g[i])); const step = v < 100 ? 5 : 10; out.set(r, Math.max(5, Math.round(v / step) * step)); });
+  return out;
+}
+const plateCm = () => S.settings.plate || 27;
 function kiPreview() {
   const box = $('#ki-preview'); if (!box) return;
-  box.innerHTML = !kiRows.length ? '' : `<h3 style="margin:16px 0 4px">Auf dem Teller</h3><ul class="list">${kiRows.map((r, i) => `<li class="ki-row"><div class="grow"><div class="title">${esc(r.name)}</div><div class="sub">${kiSub(r)}${r.last ? ' · wie zuletzt' : ''}</div>
+  box.innerHTML = !kiRows.length ? '' : `<h3 style="margin:16px 0 4px">Auf dem Teller</h3><ul class="list">${kiRows.map((r, i) => `<li class="ki-row"><div class="grow"><div class="title">${esc(r.name)}</div><div class="sub">${kiSub(r)}${r.last ? ' · wie zuletzt' : r.foto ? ' · Menge vom Foto' : ''}</div>
       <div class="row ki-sizes">${KI_SIZES.map(([t, x]) => `<button class="sm${r.grams === Math.round(r.base * x) ? ' primary' : ''}" data-action="ki-size" data-i="${i}" data-x="${x}">${t}</button>`).join('')}
       <input class="goal" inputmode="decimal" value="${r.grams}" data-bind="ki-g" data-i="${i}" aria-label="Gramm ${esc(r.name)}"><span class="small muted">g</span></div></div>
       <button class="ghost" data-action="ki-del" data-i="${i}" aria-label="${esc(r.name)} entfernen">✕</button></li>`).join('')}</ul>
     <p id="ki-sum" style="margin:8px 0">${kiSumHtml()}</p>
     ${kiRows.some((r) => r.name === 'Öl') ? '' : '<button class="block" data-action="ki-oil">+ 1 EL Öl (sieht man am Foto nicht)</button>'}
-    <p class="muted small">Die Menge kann ein Foto nicht wiegen, sie ist geschätzt: eine übliche Portion, bei mehreren Sachen von jeder weniger. Pass sie an, wenn du es besser weißt.</p>
+    <p class="muted small">${kiRows.some((r) => r.foto) ? `Mengen vom Foto liegen im Schnitt rund ein Viertel daneben. Gerechnet mit einem Teller von ${plateCm()} cm (änderbar im Profil).` : 'Mengen sind geschätzt: eine übliche Portion, bei mehreren Sachen von jeder weniger.'} Was du selbst einstellst, merkt sich die App fürs nächste Mal.</p>
     <button class="primary block" data-action="ki-commit">Alles eintragen</button>`;
 }
 let textPlan = [];
@@ -3397,7 +3419,7 @@ const actions = {
     if (el.dataset.src === 'found') { $('#ki-q').value = ''; kiSearch(''); }
     kiAuto(); kiShow(); kiPreview(); if (at < 0) toast(`${d.name} dazu`);
   },
-  'ki-size': (el) => { const r = kiRows[Number(el.dataset.i)]; if (r) { r.auto = false; r.own = true; r.last = false; r.grams = Math.round(r.base * Number(el.dataset.x)); kiPreview(); } },
+  'ki-size': (el) => { const r = kiRows[Number(el.dataset.i)]; if (r) { r.auto = false; r.foto = false; r.own = true; r.last = false; r.grams = Math.round(r.base * Number(el.dataset.x)); kiPreview(); } },
   'ki-del': (el) => { kiRows.splice(Number(el.dataset.i), 1); kiAuto(); kiShow(); kiPreview(); },
   'ki-oil': () => { kiRows.push({ name: 'Öl', grams: 12, base: 12, n: { kcal: 884, p: 0, c: 0, f: 100 } }); kiPreview(); },
   'ki-commit': () => {
@@ -3916,7 +3938,7 @@ document.addEventListener('input', (e) => {
     const sub = t.closest('li')?.querySelector('.sub'); if (sub && r.food) sub.textContent = `aus „${r.text}“ · ${fmt(macrosFor(r.food.n, r.grams).kcal)} kcal`;
   }
   if (t.dataset.bind === 'ki-g') {
-    const r = kiRows[Number(t.dataset.i)]; if (r) { r.auto = false; r.own = true; r.last = false; r.grams = num(t.value); t.closest('li').querySelector('.sub').innerHTML = kiSub(r); $('#ki-sum').innerHTML = kiSumHtml(); }
+    const r = kiRows[Number(t.dataset.i)]; if (r) { r.auto = false; r.foto = false; r.own = true; r.last = false; r.grams = num(t.value); t.closest('li').querySelector('.sub').innerHTML = kiSub(r); $('#ki-sum').innerHTML = kiSumHtml(); }
   }
   if (t.id === 'ki-q') kiSearch(t.value);
   if (t.id === 'label-text') {
@@ -3939,6 +3961,7 @@ document.addEventListener('change', (e) => {
   if (t.dataset.bind === 'mod') { S.settings.mods = S.settings.mods || {}; if (t.checked) delete S.settings.mods[t.dataset.id]; else S.settings.mods[t.dataset.id] = true; save(); }
   if (t.dataset.bind === 'snack-budget') { S.settings.snackBudget = Number(t.value); const h = S.habits.find((x) => x.id === 'nosweets'); if (h && Number(t.value) > 0) { h.name = 'Im Nasch-Budget'; h.active = true; } else if (h) h.name = 'Kein Naschen'; save(); toast('Gespeichert'); }
   if (t.dataset.bind === 'ask-trigger') { S.settings.askTrigger = t.checked; save(); }
+  if (t.dataset.bind === 'plate') { S.settings.plate = Number(t.value); save(); toast('Gespeichert'); }
   if (t.dataset.bind === 'rest') { S.settings.restSec = Number(t.value); save(); toast('Gespeichert'); }
   if (t.dataset.bind === 'habit-active') { const h = S.habits.find((x) => x.id === t.dataset.id); h.active = t.checked; save(); render(); }
   if (t.dataset.bind === 'habit-goal') { const h = S.habits.find((x) => x.id === t.dataset.id); h.goal = Math.max(1, num(t.value) || 1); save(); render(); }

@@ -1097,6 +1097,27 @@ test('Tellerfoto lernt: bestätigte Speise und Menge stehen beim nächsten Mal v
   noErrors(p);
 });
 
+test('Tellerfoto: Menge vom Foto, eigene Menge und Schüsseln gehen vor', async () => {
+  const p = await openApp(srv.url, baseState());
+  const r = await p.evaluate(async () => {
+    await kiDishes(); await kiScaleLoad(); openKi(); const out = {};
+    const row = (name, o) => { const d = kiData.find((x) => x.name === name); return { name, n: d.n, base: d.portion, grams: d.portion, auto: true, ...o }; };
+    const h = new Float32Array(196 * 768); for (let i = 0; i < h.length; i++) h[i] = kiScale.mu[i % 768];           // überall der Durchschnitt
+    kiFelder = kiMengeFelder(kiScale, h); kiFelder.plate = 100;
+    const g = (cm) => kiMenge(kiScale, kiFelder, [0, 1], cm); const klein = g(21); const gross = g(30);
+    out.mehr = gross[0] + gross[1] > klein[0] + klein[1]; out.ok = [...klein, ...gross].every((x) => x > 0 && x < 2000);
+    kiRows = [row('Reis'), row('Wiener Schnitzel')]; kiAuto(); out.foto = kiRows.map((x) => x.foto && x.grams % 5 === 0 && x.grams >= x.base * 0.2 - 5 && x.grams <= x.base * 2 + 5);
+    kiPreview(); out.text = /Menge vom Foto/.test($('#ki-preview').textContent) && /27 cm/.test($('#ki-preview').textContent);
+    kiRows = [row('Reis', { auto: false, last: true, grams: 123 }), row('Tomatensuppe')]; kiAuto(); out.eigen = kiRows.map((x) => [x.grams === 123 || x.grams === Math.round(x.base * 0.65), !!x.foto]);
+    kiFelder.plate = 10; kiRows = [row('Reis')]; kiAuto(); out.ohne = [kiRows[0].foto, kiRows[0].grams === kiRows[0].base];   // kein Teller zu sehen
+    out.kaputt = (() => { try { kiMengeLaden(new ArrayBuffer(5)); return false; } catch (e) { return true; } })();
+    out.platte = [KM_DEEP.test('Käseplatte'), KM_DEEP.test('Reis'), KM_DEEP.test('Gulaschsuppe')]; closeSheet(); return out;
+  });
+  assert.deepEqual(r, { mehr: true, ok: true, foto: [true, true], text: true, eigen: [[true, false], [true, false]], ohne: [false, true], kaputt: true, platte: [false, false, true] });
+  await p.click('#nav [data-nav=settings]'); await p.selectOption('[data-bind=plate]', '30'); assert.equal(await evalS(p, () => plateCm()), 30);
+  noErrors(p);
+});
+
 test('Tellerfoto später eintragen: Foto wartet, überlebt Neustart, landet am richtigen Tag', async () => {
   const p = await openApp(srv.url, baseState()); const pic = new URL('../icons/icon-512.png', import.meta.url).pathname;
   await p.click('#nav [data-nav=food]'); assert.equal(await p.$('.ki-wait'), null);

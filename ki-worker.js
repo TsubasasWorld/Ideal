@@ -54,6 +54,6 @@ self.onmessage = async ({ data }) => {
       const v = (await (await head(k)).run({ last_hidden_state: new ort.Tensor('float32', t, [pos.length, k * k, dim]) })).pooler_output.data;
       out.push(pos.map(([c, a], i) => ({ x: c / 14, y: a / 14, s: k / 14, v: v.slice(i * dim, (i + 1) * dim) })));
     }
-    self.postMessage({ id: data.id, out });
+    self.postMessage(data.roh ? { id: data.id, out, roh: h } : { id: data.id, out });   // roh: für die Mengen (ki-menge.js)
   } catch (e) { self.postMessage({ id: data.id, err: String(e && e.message || e) }); }
 };
