@@ -58,7 +58,7 @@
   let code = '';
   fetch('widget/motivation-widget.js', { cache: 'no-store' })
     .then((r) => { if (!r.ok) throw new Error(); return r.text(); })
-    .then((t) => { code = t; btn.disabled = false; btn.textContent = '📋 Script kopieren'; })
+    .then((t) => { code = t; btn.disabled = false; btn.textContent = 'Script kopieren'; })
     .catch(() => { btn.textContent = 'Laden fehlgeschlagen'; status.textContent = 'Bitte Seite neu laden.'; });
 
   btn.addEventListener('click', async () => {

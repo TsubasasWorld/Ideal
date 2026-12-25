@@ -83,7 +83,7 @@ window.MEAL_TEMPLATES = [
   { name: 'Thunfisch-Semmel', types: ['snack', 'lunch'], styles: ['quick', 'at'], min: 4,
     items: [['Semmel', 50], ['Thunfisch im eigenen Saft', 65], ['Sauerrahm 15 %', 15]] },
 
-  // ❤️ Für dich – nach deinem Geschmack (Jause mit Semmel & Schinken, Faschiertes, Gnocchi, TK-Gemüse mit Kochcreme,
+  // Für dich – nach deinem Geschmack (Jause mit Semmel & Schinken, Faschiertes, Gnocchi, TK-Gemüse mit Kochcreme,
   // Shake mit Beeren, Joghurt-Bowl) – gleich einfach, aber mit mehr Eiweiß und jeweils mind. 150 g Gemüse.
   { name: 'Schinken-Topfen-Semmel mit Knabbergemüse', types: ['breakfast', 'lunch', 'snack'], styles: ['fav', 'quick', 'at'], min: 4,
     items: [['Semmel', 50], ['Magertopfen / Magerquark', 60], ['Kochschinken', 60], ['Paprika', 100], ['Gurke', 100]],
@@ -125,7 +125,7 @@ window.MEAL_TEMPLATES = [
   { name: 'Clear-Whey & Gemüsesticks mit Topfen-Dip', types: ['snack'], styles: ['fav', 'quick'], min: 3,
     items: [['Whey Protein', 30], ['Karotten', 80], ['Paprika', 100], ['Magertopfen / Magerquark', 50]],
     tip: 'Wie dein ISO Clear – und zum Knuspern Sticks mit Dip statt Chips.' },
-  // 📋 Daniels Essensplan (13.12.2026) – feste Portionen, werden NICHT skaliert (fixed). Box = 1/6 des Rezepts bzw. 1/12 bei doppelter Menge.
+  // Daniels Essensplan (13.12.2026) – feste Portionen, werden NICHT skaliert (fixed). Box = 1/6 des Rezepts bzw. 1/12 bei doppelter Menge.
   { name: 'Plan A: Gnocchi-Faschiertes (Box)', types: ['lunch', 'dinner'], styles: ['fav', 'prep', 'warm'], min: 3, fixed: true,
     items: [['Rinderfaschiertes 5 % (roh)', 165], ['Gnocchi (Kühlregal)', 85], ['Passierte Tomaten', 165], ['Paprika', 60], ['Zucchini', 65], ['Zwiebel', 25], ['Parmesan', 8]], steps: ['Faschiertes in 2 Runden krümelig braten, bis nichts mehr rosa ist (je ca. 8 Min.). Salz, Pfeffer, 2 EL Paprikapulver.', 'TK-Zwiebel und TK-Gemüse gefroren dazu, 8 Min. mitbraten.', 'Passierte Tomaten, 2 TL Oregano, 2 TL Knoblauch, 10 Min. köcheln.', 'Sauce OHNE Gnocchi abfüllen: ca. 400 g pro Box (bei 12 Boxen; genau: Inhalt ÷ Boxenzahl). Max. 1 Std. abkühlen, dann Kühlschrank (max. 3 Tage) oder Truhe.', 'Grana extra: ca. 8 g (1 EL) pro Portion erst beim Essen drüberstreuen (100-g-Packung = 12 Portionen).', 'Gnocchi extra: 85 g pro Portion (500-g-Packung = 6 Portionen). Frisch 2–3 Min. in Salzwasser, bis sie schwimmen – oder vorkochen, mit 1 TL Öl mischen und auf die Sauce in die Box legen.'], tip: '1 Portion = ca. 400 g Sauce + 85 g Gnocchi + 1 EL Grana (8 g). Box in der Mikrowelle aufwärmen, bis es dampft.' },
   { name: 'Plan B: Hendl-Brokkoli-Nudeln (Box)', types: ['lunch', 'dinner'], styles: ['fav', 'prep', 'warm'], min: 3, fixed: true,
@@ -144,7 +144,7 @@ window.MEAL_TEMPLATES = [
     items: [['Proteinpudding', 200]] },
   { name: 'Plan: Schinken-Semmeln (Samstag)', types: ['breakfast'], styles: ['fav', 'quick', 'at'], min: 3, fixed: true,
     items: [['Semmel', 100], ['Kochschinken', 100]] },
-  // 🌟 Beliebte Rezepte (Recherche 14.12.2026, Mengen pro Portion selbst festgelegt, Schritte in eigenen Worten für 6 Portionen)
+  // Beliebte Rezepte (Recherche 14.12.2026, Mengen pro Portion selbst festgelegt, Schritte in eigenen Worten für 6 Portionen)
   { name: 'Paprikahendl mit Nudeln', types: ['lunch', 'dinner'], styles: ['prep', 'warm', 'at'], min: 60,
     items: [['Hühnerbrust (roh)',150],['Paprika',100],['Zwiebel',60],['Sauerrahm 15 %',30],['Kochcreme light (z. B. Cremefine 7 %)',40],['Passierte Tomaten',40],['Mehl',8],['Nudeln (roh)',60],['Rapsöl',5]],
     steps: ['Hendl in Stücke schneiden, würzen und portionsweise in einem großen Topf mit wenig Öl anbraten, dann herausnehmen.','Zwiebel (TK oder Granulat) anschwitzen, Topf vom Herd ziehen, reichlich edelsüßes Paprikapulver einrühren und sofort mit passierten Tomaten und etwas Wasser oder Brühe aufgießen.','Hendl zurück in den Topf, Paprikastreifen (TK) dazu und etwa 25 Minuten zugedeckt sanft köcheln.','Sauerrahm und Kochcreme mit dem Mehl glatt rühren, einrühren und 5 Minuten leicht kochen lassen, nicht mehr stark aufkochen.','Nudeln separat bissfest kochen, portionsweise zur Sauce in die Boxen füllen.'],

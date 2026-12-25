@@ -15,7 +15,9 @@ Persönliche iPhone-App ohne App Store und ohne Entwickler-Lizenz:
 
 **Essen** – 7.140 Lebensmittel aus dem BLS 4.0 offline (mit österreichischen Synonymen: Topfen, Erdäpfel, Paradeiser …), rund 74.000 Markenprodukte offline (in Österreich verkauft plus die meistgescannten aus Deutschland – dm, Hofer, Lidl, Spar …), Suche in Open Food Facts, Barcode-Scanner, ~260 Grundnahrungsmittel und Gasthaus-Gerichte offline (Schnitzel, Schweinsbraten, Käsespätzle, Leberkässemmel … als ganze Portion), McDonald's Österreich pro Stück (`chains.js`), eigene Lebensmittel, „Nur kcal“-Schnelleintrag, Vortag übernehmen. **Tellerfoto**: erkennt rund 300 Speisen (auch österreichische) direkt am Gerät, ohne Schnittstelle und ohne dass das Foto das Handy verlässt; auch mehrere am selben Teller, je Stelle ein paar Vorschläge; einmalig rund 115 MB, danach offline; Menge wenig/klein/normal/groß oder in Gramm – Schätzwerte.
 
-**Tellerfoto lernt mit** – zu jeder bestätigten Speise merkt sich die App am Handy, wie sie aussieht (nur Zahlen, kein Foto) und welche Menge du selbst eingestellt hast. Beim nächsten Mal steht sie mit ⭐ dabei, gleich mit deiner Menge. Unter „🧠 gemerkt“ lässt sich jede Speise wieder vergessen.
+**Aussehen** – drei Farben (Dunkelgrün, Gelb, Weiß, dazu nur Grünabstufungen), Schrift Barlow (liegt in `fonts/`, SIL OFL), keine Emojis und keine Kästen, sondern Linien und Abstand. Gelb ist für die Hauptaktion, den Ring und „zu viel“ reserviert. Farben stehen oben in `styles.css`, der Nachtmodus hat eigene.
+
+**Tellerfoto lernt mit** – zu jeder bestätigten Speise merkt sich die App am Handy, wie sie aussieht (nur Zahlen, kein Foto) und welche Menge du selbst eingestellt hast. Beim nächsten Mal steht sie mit ★ dabei, gleich mit deiner Menge. Unter „gemerkt“ lässt sich jede Speise wieder vergessen.
 
 **Wie immer?** – isst du zu einer Mahlzeit oft dasselbe, steht es unter „Essen“ und beim Eintragen schon als Vorschlag da, mit deiner mittleren Menge. Werktage und Wochenende werden getrennt betrachtet; ein Tipp trägt alles ein, „Zurücknehmen“ macht es rückgängig.
 
@@ -60,7 +62,7 @@ Persönliche iPhone-App ohne App Store und ohne Entwickler-Lizenz:
 
 **Supplemente in der Wochenkarte** – wie oft jedes Supplement laut Rhythmus genommen wurde (z. B. Zink 3/4).
 
-**Sattmacher** – in der Lebensmittelsuche 🟢 für Lebensmittel, die pro kcal lange satt halten (wenig kcal pro Bissen, viel Eiweiß/Ballaststoffe, Suppen – z. B. Skyr, Erdäpfel, Linsen, Brokkoli) und 🔴 für solche, die kaum satt machen (Säfte, Limo, Bier, Schokolade, Öl). Beim Antippen steht, warum. Nach Satiety-Index (Holt 1995) und Energiedichte-Forschung (Rolls).
+**Sattmacher** – in der Lebensmittelsuche „macht satt“ für Lebensmittel, die pro kcal lange satt halten (wenig kcal pro Bissen, viel Eiweiß/Ballaststoffe, Suppen – z. B. Skyr, Erdäpfel, Linsen, Brokkoli) und „macht kaum satt“ für solche, die kaum satt machen (Säfte, Limo, Bier, Schokolade, Öl). Beim Antippen steht, warum. Nach Satiety-Index (Holt 1995) und Energiedichte-Forschung (Rolls).
 
 **Supplement-Check** – „Was brauche ich wirklich?“ für alle: Ziel (Abnehmen / Muskelaufbau / Gesund bleiben), Ernährung (Mischkost / vegetarisch / vegan) und bei Frauen die Phase (Kinderwunsch / schwanger / Stillzeit). Basis / Optional / Nicht nötig, jeweils mit Zweck und Dosis, angepasst an Alter, Jahreszeit und deine Daten (Eiweißziel erreicht? Fisch pro Woche? Training?) – u. a. Vitamin D, B12, Jod, Folsäure, Eisen, Kalzium, Omega-3, Kreatin. Ein Tipp entfernt Unnötiges, der Verlauf bleibt.
 
@@ -84,7 +86,7 @@ Persönliche iPhone-App ohne App Store und ohne Entwickler-Lizenz:
 
 **Schneller eintragen** – mehrere Lebensmittel hintereinander: nach jedem Eintrag bleibt das Suchfenster offen (mit Zwischensumme), bis „Fertig“. Außerdem Favoriten-Leiste (häufigste Lebensmittel mit deiner üblichen Menge, ein Tipp) und **Morgen vorplanen** (Einträge für morgen = Plan, am Tag mit einem Tipp bestätigen).
 
-**Mahlzeiten-Empfehlung** – 51 Vorlagen (`meals.js`, davon 14 „❤️ Für dich“ nach deinem Geschmack) nach Mahlzeit (Frühstück/Mittag/Abend/Snack) und Stil (schnell, warm, Meal-Prep, vegetarisch, österreichisch, süß), Mengen automatisch auf deine restlichen kcal skaliert; eintragen oder für morgen planen. **⭐ Meine**: Kombinationen, die du im letzten Jahr mindestens 3× gegessen hast (z. B. aus dem Yazio-Import), kommen zuerst – sortiert nach Häufigkeit.
+**Mahlzeiten-Empfehlung** – 51 Vorlagen (`meals.js`, davon 14 „Für dich“ nach deinem Geschmack) nach Mahlzeit (Frühstück/Mittag/Abend/Snack) und Stil (schnell, warm, Meal-Prep, vegetarisch, österreichisch, süß), Mengen automatisch auf deine restlichen kcal skaliert; eintragen oder für morgen planen. **Meine**: Kombinationen, die du im letzten Jahr mindestens 3× gegessen hast (z. B. aus dem Yazio-Import), kommen zuerst – sortiert nach Häufigkeit.
 
 **Einkaufsliste** – entsteht aus dem Wochenplan, nach Supermarkt-Bereichen zum Abhaken und Teilen.
 

@@ -32,7 +32,7 @@ test('App-Version wird im Profil angezeigt', async () => {
 // ---------------------------------------------------------------- Essen
 test('Lokale Suche mit österreichischen Begriffen (BLS geladen)', async () => {
   const p = await openApp(srv.url, baseState());
-  await p.click('text=+ Essen eintragen');
+  await p.click('text=Essen eintragen');
   await p.waitForFunction(() => typeof BLS !== 'undefined' && BLS && BLS.length > 7000);
   await p.fill('#food-q', 'paradeiser'); await p.waitForTimeout(150);
   const titles = await p.$$eval('#food-results .title', (e) => e.map((x) => x.textContent));
@@ -42,7 +42,7 @@ test('Lokale Suche mit österreichischen Begriffen (BLS geladen)', async () => {
 
 test('Lebensmittel hinzufügen, Menge ändern, Summen stimmen', async () => {
   const p = await openApp(srv.url, baseState());
-  await p.click('text=+ Essen eintragen'); await p.fill('#food-q', 'skyr'); await p.waitForTimeout(200);
+  await p.click('text=Essen eintragen'); await p.fill('#food-q', 'skyr'); await p.waitForTimeout(200);
   await p.click('#food-results [data-action=pick-food] >> nth=0');
   await p.fill('#amount-g', '300'); await p.click('text=Hinzufügen');
   const e = await evalS(p, () => dayEntries(dayKey())[0]);
@@ -53,7 +53,7 @@ test('Lebensmittel hinzufügen, Menge ändern, Summen stimmen', async () => {
 test('Online-Treffer (simuliert) lässt sich hinzufügen', async () => {
   const hits = [{ code: '9999000011112', product_name: 'Testfaschiertes XY', brands: ['xx:Testhof'], serving_quantity: 200, nutriments: { 'energy-kcal_100g': 141, proteins_100g: 20, carbohydrates_100g: 0, fat_100g: 6 } }];
   const p = await openApp(srv.url, baseState(), { offHits: hits });
-  await p.click('text=+ Essen eintragen'); await p.fill('#food-q', 'testfaschiertes xy'); await p.waitForTimeout(1800);
+  await p.click('text=Essen eintragen'); await p.fill('#food-q', 'testfaschiertes xy'); await p.waitForTimeout(1800);
   await p.click('#food-results li:has-text("Testfaschiertes")');
   await p.fill('#amount-g', '300'); await p.click('text=Hinzufügen');
   const e = await evalS(p, () => dayEntries(dayKey())[0]);
@@ -63,7 +63,7 @@ test('Online-Treffer (simuliert) lässt sich hinzufügen', async () => {
 
 test('Texteingabe erkennt mehrere Lebensmittel', async () => {
   const p = await openApp(srv.url, baseState());
-  await p.click('text=+ Essen eintragen'); await p.click('[data-action=text-add]');
+  await p.click('text=Essen eintragen'); await p.click('[data-action=text-add]');
   await p.fill('#sheet textarea', '2 Eier, 1 Semmel mit 20 g Butter');
   await p.click('form[data-form=tp-parse] button'); await p.waitForTimeout(1200);
   const names = await p.$$eval('#tp-preview li .title', (e) => e.map((x) => x.textContent));
@@ -85,7 +85,7 @@ test('Favoriten-Leiste: ein Tipp trägt die übliche Menge ein', async () => {
   const diary = {};
   for (const [i, g] of [[1, 150], [2, 170], [3, 150]]) diary[ago(i)] = [{ id: 'f' + i, foodId: 'b:Skyr natur', name: 'Skyr natur', n: { kcal: 63, p: 11, c: 4, f: 0.2 }, grams: g, meal: 'breakfast', kcal: 63 * g / 100, p: 11 * g / 100, c: 4, f: 0 }];
   const p = await openApp(srv.url, baseState({ diary }));
-  await p.click('text=+ Essen eintragen');
+  await p.click('text=Essen eintragen');
   const chip = await p.textContent('.chip.fav');
   assert.match(chip, /Skyr natur.*150 g/);
   await p.click('.chip.fav');
@@ -97,7 +97,7 @@ test('Favoriten-Leiste: ein Tipp trägt die übliche Menge ein', async () => {
 test('Morgen vorplanen und am Tag bestätigen', async () => {
   const p = await openApp(srv.url, baseState());
   await p.click('#nav [data-nav=food]'); await p.click('[data-action=day][data-d="1"]');
-  assert.match(await p.textContent('.daynav b'), /Morgen/);
+  assert.match(await p.textContent('.daynav'), /Morgen/);
   await p.click('[data-action=add-food][data-meal=lunch]'); await p.fill('#food-q', 'skyr'); await p.waitForTimeout(200);
   await p.click('#food-results [data-action=pick-food] >> nth=0'); await p.click('text=Hinzufügen'); await p.click('[data-action=add-done]');
   const planned = await evalS(p, () => dayEntries(addDays(dayKey(), 1))[0].planned);
@@ -294,7 +294,7 @@ test('Supplement-Check für alle: Ziel, Ernährung und Lebensphase ändern die E
 
 test('„Heute“ anpassen: Vorlagen, Reihenfolge, An/Aus/Auto und Zeilen der Tageskarte', async () => {
   const p = await openApp(srv.url, baseState());
-  const cards = () => p.$$eval('#main > .card h2, #main > .card .daynav', (e) => e.map((x) => x.textContent.trim().slice(0, 14)));
+  const cards = () => p.$$eval('#main > .card h2, #main > .hero .ring', (e) => e.map((x) => x.textContent.trim().slice(0, 14)));
   await p.click('[data-action=dash-open]');
   await p.waitForSelector('.dash-list');
   // Vorlage Minimal: kein „Was soll ich essen?“, keine Gewohnheiten
@@ -325,7 +325,7 @@ test('„Heute“ anpassen: Vorlagen, Reihenfolge, An/Aus/Auto und Zeilen der Ta
 test('Supplemente nach Einnahmezeit, Hinweise und Warnung bei Zink + Magnesium / Eisen + Kalzium', async () => {
   const p = await openApp(srv.url, baseState());
   await evalS(p, () => { for (const id of ['magnesium', 'iron', 'calcium']) S.habits.find((h) => h.id === id).active = true;
-    S.habits.push({ id: 'h-zn', icon: '💊', name: 'Zink', dose: '10 mg', type: 'check', cat: 'Supplemente', active: true, custom: true, time: 'bed' });
+    S.habits.push({ id: 'h-zn', name: 'Zink', dose: '10 mg', type: 'check', cat: 'Supplemente', active: true, custom: true, time: 'bed' });
     S.habits.find((h) => h.id === 'calcium').time = 'morning'; save(); render(); });
   const txt = await p.textContent('#main');
   assert.match(txt, /Früh/); assert.match(txt, /Vor dem Schlafen/);
@@ -345,7 +345,7 @@ test('Supplemente nach Einnahmezeit, Hinweise und Warnung bei Zink + Magnesium /
 
 test('Supplement-Rhythmus: jeden 2. Tag, Wochentage, bei Bedarf; Dosis-Warnung', async () => {
   const p = await openApp(srv.url, baseState());
-  await evalS(p, () => { S.habits.push({ id: 'h-zn', icon: '💊', name: 'Zink', dose: '25 mg', type: 'check', cat: 'Supplemente', active: true, custom: true }); save(); render(); });
+  await evalS(p, () => { S.habits.push({ id: 'h-zn', name: 'Zink', dose: '25 mg', type: 'check', cat: 'Supplemente', active: true, custom: true }); save(); render(); });
   // 25 mg täglich → Hinweis (Kupfer), 50 mg → Warnung, 5.000 IE Vitamin D täglich → Warnung
   assert.match(await p.textContent('#main'), /Kupfer/);
   assert.equal(await evalS(p, () => doseCheck({ ...S.habits.find((x) => x.id === 'h-zn'), dose: '50 mg' }).level), 'warn');
@@ -385,7 +385,7 @@ test('Supplement-Rhythmus: jeden 2. Tag, Wochentage, bei Bedarf; Dosis-Warnung',
 
 test('Blutwerte, Vorrat, Eiweiß pro Mahlzeit, Tempo-Check, Supplemente in der Wochenkarte', async () => {
   const p = await openApp(srv.url, baseState());
-  await evalS(p, () => { S.habits.push({ id: 'h-zn', icon: '💊', name: 'Zink', dose: '25 mg', type: 'check', cat: 'Supplemente', active: true, custom: true }); save(); render(); });
+  await evalS(p, () => { S.habits.push({ id: 'h-zn', name: 'Zink', dose: '25 mg', type: 'check', cat: 'Supplemente', active: true, custom: true }); save(); render(); });
   // 1. Blutwerte: Kupfer fällig wegen Zink → eintragen in µmol/l, Hinweis verschwindet
   assert.ok(await evalS(p, () => labDue().some((d) => d.k === 'copper')));
   await p.click('.lab-due');
@@ -432,14 +432,14 @@ test('Blutwerte, Vorrat, Eiweiß pro Mahlzeit, Tempo-Check, Supplemente in der W
   noErrors(p);
 });
 
-test('Sattmacher: 🟢/🔴 in der Suche und Erklärung beim Antippen', async () => {
+test('Sattmacher: Hinweis in der Suche und Erklärung beim Antippen', async () => {
   const p = await openApp(srv.url, baseState());
   await p.evaluate(() => loadBls()); await p.waitForFunction(() => typeof BLS !== 'undefined' && BLS && BLS.length);
   const lv = (q) => evalS(p, (q) => { const x = satiety(localMatches(q)[0]); return x && x.level; }, q);
   assert.equal(await lv('skyr'), 'good'); assert.equal(await lv('brokkoli'), 'good'); assert.equal(await lv('gemüsesuppe'), 'good');
   assert.equal(await lv('orangensaft'), 'bad'); assert.equal(await lv('milchschokolade'), 'bad');
   assert.equal(await lv('cola zero'), null);
-  await p.click('text=+ Essen eintragen'); await p.fill('#food-q', 'skyr'); await p.waitForTimeout(250);
+  await p.click('text=Essen eintragen'); await p.fill('#food-q', 'skyr'); await p.waitForTimeout(250);
   assert.ok(await p.$('#food-results .sat.good'));
   await p.click('#food-results [data-action=pick-food] >> nth=0');
   assert.match(await p.textContent('#sheet'), /Sattmacher.*viel Eiweiß/);
@@ -482,7 +482,7 @@ test('Wochenplaner: Plan erstellen und eintragen, alter Plan trägt nichts rück
 test('Gerichte: Reiter und Dialog tragen feste Portionen ein, geplante lassen sich entfernen', async () => {
   const p = await openApp(srv.url, baseState());
   await p.click('#nav [data-nav=dishes]');
-  await p.click('[data-action=gd-meal][data-v=lunch]'); await p.click('[data-action=gd-port][data-v="2"]');
+  await p.click('[data-action=gd-meal][data-v=lunch]'); await p.click('.gd-filter summary'); await p.click('[data-action=gd-port][data-v="2"]');
   await p.click('[data-action=gd-add] >> nth=0');
   assert.ok(await evalS(p, () => dayEntries(dayKey()).filter((e) => e.meal === 'lunch').reduce((a, e) => a + e.kcal, 0)) > 500);
   await p.click('#nav [data-nav=food]'); await p.click('[data-action=add-food][data-meal=dinner]');
@@ -540,7 +540,7 @@ test('Lebensmittel-Index: gleiche Treffer wie die volle Liste, Vitamin-D-Entwarn
 // ---------------------------------------------------------------- Naschen
 test('Nasch-Budget: Süßes wird erkannt und gezählt, Heißhunger-Knopf läuft', async () => {
   const p = await openApp(srv.url, baseState());
-  await p.click('text=+ Essen eintragen'); await p.fill('#food-q', 'gummibärchen'); await p.waitForTimeout(250);
+  await p.click('text=Essen eintragen'); await p.fill('#food-q', 'gummibärchen'); await p.waitForTimeout(250);
   await p.click('#food-results [data-action=pick-food] >> nth=0');
   assert.equal(await p.isChecked('input[name=treat]'), true);
   await p.fill('#amount-g', '44'); await p.click('text=Hinzufügen');
@@ -740,7 +740,7 @@ test('Gerichte-Reiter: passend zur Mahlzeit, aufklappen, suchen, für morgen pla
   const types = () => p.$$eval('#gd-list [data-action=gd-add]', (e) => e.map((x) => MEAL_TEMPLATES.find((t) => 't:' + t.name === x.dataset.k).types.includes('breakfast')));
   assert.ok((await types()).every(Boolean));
   await p.click('.gd-row [data-action=gd-toggle] >> nth=0'); assert.equal(await p.$eval('.gd-row .gd-more', (e) => e.hidden), false);
-  await p.click('[data-action=gd-day][data-v="1"]'); await p.click('[data-action=gd-add] >> nth=0');
+  await p.click('.gd-filter summary'); await p.click('[data-action=gd-day][data-v="1"]'); await p.click('[data-action=gd-add] >> nth=0');
   assert.deepEqual(await evalS(p, () => [dayEntries(dayKey()).length, plannedOf(addDays(dayKey(), 1)).length > 0]), [0, true]);
   await p.fill('[data-bind=gd-q]', 'chili'); assert.ok((await p.$$eval('.gd-name b', (e) => e.map((x) => x.textContent))).every((n) => /chili/i.test(n)));
   await p.fill('[data-bind=gd-q]', ''); await p.check('[data-bind=gd-all]'); assert.ok(!(await types()).every(Boolean));
@@ -814,7 +814,7 @@ test('Eigene Mahlzeiten: wiederkehrende Kombination wird vorgeschlagen und einge
   await p.waitForSelector('.mr-card');
   await p.click('[data-action=mr-type][data-v=breakfast]');
   assert.equal(await p.$eval('[data-action=mr-style].on', (x) => x.dataset.v), 'mine');
-  assert.equal(await p.$eval('.mr-card > .row > b', (x) => x.textContent), '⭐ Kaisersemmel + Schinken');
+  assert.equal(await p.$eval('.mr-card > .row > b', (x) => x.textContent), '★ Kaisersemmel + Schinken');
   assert.match(await p.$eval('.mr-card', (x) => x.textContent), /4× gegessen/);
   const before = await evalS(p, () => dayEntries(foodDate).length);
   await p.click('.mr-card [data-action=mr-add]');
@@ -935,13 +935,13 @@ test('Eintragen-Dialog: Lebensmittel zuerst, Gerichte passend zur Mahlzeit', asy
   const fits = await p.$$eval('.gd-sheet [data-action=gd-add-sheet]', (els) => els.map((e) => MEAL_TEMPLATES.find((t) => 't:' + t.name === e.dataset.k).types.includes('breakfast')));
   assert.ok(fits.length > 0 && fits.every(Boolean));
   await p.fill('#food-q', 'semmel'); await p.waitForTimeout(250);
-  assert.match(await p.textContent('#food-results li >> nth=0'), /^\s*(🟢|🔴)?\s*Semmel/);
+  assert.match(await p.textContent('#food-results li >> nth=0'), /^\s*Semmel/);
   const order = await p.$$eval('#food-results li [data-action], #food-results li[data-action]', (e) => e.slice(0, 7).map((x) => x.dataset.action));
   assert.deepEqual(order.slice(0, 6), [...Array(5).fill('pick-food'), 'gd-add-sheet']);
   // Lebensmittel nach den Gerichten öffnen das richtige
   const six = await p.textContent('#food-results [data-action=pick-food] .title >> nth=6');
   await p.click('#food-results [data-action=pick-food] >> nth=6');
-  assert.ok((await p.textContent('#sheet')).includes(six.replace(/^(🟢|🔴)\s*/, '').trim()));
+  assert.ok((await p.textContent('#sheet')).includes(six.replace(/ macht (kaum )?satt\s*$/, '').trim()));
   noErrors(p);
 });
 
@@ -964,11 +964,11 @@ test('Yazio-Portionen in Gramm: Vorschlag übernehmen rechnet Lebensmittel und T
   noErrors(p);
 });
 
-test('Gerichte bewerten: Karte nach dem Essen, 🤩 zuerst, 👎 nie wieder', async () => {
+test('Gerichte bewerten: Karte nach dem Essen, extrem gut zuerst, nicht meins nie wieder', async () => {
   const p = await openApp(srv.url, baseState());
   // Mahlzeit aus der Empfehlung eintragen → Bewertungskarte erscheint
   await p.waitForSelector('.mr-card');
-  const name = await p.$eval('.mr-card > .row > b', (x) => x.textContent.replace(/^[⭐🤩👍 ]+/u, ''));
+  const name = await p.$eval('.mr-card > .row > b', (x) => x.textContent.replace(/^(★|extrem gut|gut|\s)+/, ''));
   await p.click('.mr-card [data-action=mr-add]');
   await p.waitForSelector('.rate-card');
   assert.match(await p.$eval('.rate-card', (x) => x.textContent), new RegExp(name.slice(0, 10)));
@@ -976,7 +976,7 @@ test('Gerichte bewerten: Karte nach dem Essen, 🤩 zuerst, 👎 nie wieder', as
   assert.equal(await p.$('.rate-card'), null);
   const key = await evalS(p, () => Object.keys(S.ratings)[0]);
   assert.equal(await evalS(p, (k) => ratingOf(k), key), 2);
-  // 🤩 steht beim Tauschen im Wochenplaner vorne, 👎 taucht nirgends mehr auf
+  // „Extrem gut“ steht beim Tauschen im Wochenplaner vorne, „Nicht meins“ taucht nirgends mehr auf
   const swap = (v) => evalS(p, ([k, v]) => { S.ratings[k] = { v, date: dayKey() }; const slot = findTpl(k).types[0]; S.planPrefs = { ...planPrefs(), dislike: [], tk: false, preg: false, breakfast: slot === 'breakfast', lunch: slot === 'lunch', dinner: slot === 'dinner', snack: slot === 'snack' };
     S.plan = makePlan(1); for (let i = 2; S.plan.dishes.some((d) => d.key === k); i++) S.plan = makePlan(i);
     openPlanSwap(S.plan.dishes[0].id); return [...document.querySelectorAll('[data-action=plan-swap-to]')].map((e) => e.dataset.k).indexOf(k); }, [key, v]);
@@ -1079,8 +1079,8 @@ test('Tellerfoto lernt: bestätigte Speise und Menge stehen beim nächsten Mal v
   await p.fill('#ki-q', 'leberkäse'); await p.click('#ki-found button:text-is("+ Leberkäse") >> nth=0');
   await p.fill('[data-bind=ki-g][data-i="0"]', '180'); await p.click('[data-action=ki-commit]');
   const o = await p.evaluate(() => S.ki['Leberkäse']); assert.deepEqual(o.g, [180]); assert.equal(o.v.length, 1); assert.ok(o.v[0].length < 1100);
-  await look(); await p.waitForSelector('#ki-hits button:has-text("⭐ Leberkäse")');
-  await p.click('#ki-hits button:has-text("⭐ Leberkäse") >> nth=0');
+  await look(); await p.waitForSelector('#ki-hits button:has-text("★ Leberkäse")');
+  await p.click('#ki-hits button:has-text("★ Leberkäse") >> nth=0');
   assert.match(await p.textContent('#ki-preview .sub'), /wie zuletzt/); assert.equal(await p.evaluate(() => kiRows[0].grams), 180);
   await p.click('[data-action=ki-commit]');
   assert.deepEqual(await p.evaluate(() => S.ki['Leberkäse'].g), [180]);   // nur selbst eingestellte Mengen zählen
