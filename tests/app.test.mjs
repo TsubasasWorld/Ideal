@@ -1041,6 +1041,16 @@ test('Tellerfoto: Erkennung am Gerät, Menge anpassen, eintragen', async () => {
     kiPic = old; kiWorker = wk; return seen;
   });
   assert.deepEqual(px, [-1, 1]);
+  // Start scheitert einmal: Die App versucht es selbst noch einmal. Scheitert es immer, steht der Grund dabei.
+  const again = await p.evaluate(async () => {
+    const W = window.Worker; const old = kiWorker; const out = []; kiWorker = null; let n = 0; let bad = 1;
+    window.Worker = class { constructor() { this.l = {}; this.nr = ++n; } addEventListener(t, f) { this.l[t] = f; } removeEventListener() {} terminate() {}
+      postMessage(m) { setTimeout(() => (this.nr <= bad ? this.l.error({ message: 'Speicher' }) : this.l.message({ data: { id: m.id, out: [[]] } })), 5); } };
+    out.push(await kiRun([0, 0, 1, 1], [[14, 1]]).then((r) => r.length), n);
+    kiWorker = null; n = 0; bad = 9; out.push(await kiRun([0, 0, 1, 1], [[14, 1]]).catch((e) => { kiFail(e); return $('#ki-status').textContent.includes('Speicher'); }), n);
+    window.Worker = W; kiWorker = old; $('#ki-status').textContent = ''; return out;
+  });
+  assert.deepEqual(again, [1, 2, true, 2]);
   await p.click('#ki-img', { position: { x: 20, y: 20 } });            // Stelle antippen
   await p.waitForSelector('#ki-mark:not([hidden])'); await p.waitForSelector('#ki-spot button', { timeout: 60000 });
   assert.equal(await p.$$eval('#ki-spot button', (e) => e.length), 5);
@@ -1054,7 +1064,7 @@ test('Tellerfoto: Erkennung am Gerät, Menge anpassen, eintragen', async () => {
   await p.click('[data-action=ki-oil]'); await p.click('[data-action=ki-commit]');
   const es = await p.evaluate(() => dayEntries(dayKey()).map((e) => [e.name, e.meal, e.grams, Math.round(e.kcal), e.brand]));
   assert.deepEqual(es, [['Kaiserschmarrn', 'lunch', 163, 408, 'Fotoschätzung'], ['Reis', 'lunch', 100, 130, 'Fotoschätzung'], ['Öl', 'lunch', 12, 106, 'Fotoschätzung']]);
-  assert.equal(await p.evaluate(() => kiWorker), null);                 // Speicher wieder frei
+  assert.deepEqual(await p.evaluate(() => [kiPic, kiUrl, !!kiWorker]), [null, null, true]);   // Foto weg, Erkennung bleibt bereit (Safari gibt Speicher beim Neustart nicht verlässlich frei)
   assert.deepEqual(out, [], 'nichts geht nach außen');
   noErrors(p);
 });

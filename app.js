@@ -37,7 +37,7 @@ function weekStart(k = dayKey()) { const d = keyToDate(k); const wd = (d.getDay(
 
 // ---------------------------------------------------------------- Daten
 const STORE_KEY = 'ideal-v1';
-const APP_VERSION = '2026-12-25.5';
+const APP_VERSION = '2026-12-25.6';
 const MEALS = [['breakfast', 'Frühstück'], ['lunch', 'Mittagessen'], ['dinner', 'Abendessen'], ['snack', 'Snacks']];
 const ACTIVITY = [
   [1.3, 'Wenig (unter 5.000 Schritte)'],
@@ -2557,7 +2557,7 @@ function parseFoodText(text) {
   }).filter(Boolean);
 }
 // ---- Tellerfoto: Speisen am Foto erkennen, vollständig am Gerät (Modell in ki/, Rechnung in ki-worker.js)
-let kiData = null; let kiWorker = null; let kiPic = null; let kiUrl = null; let kiHits = []; let kiSpot = []; let kiRows = []; let kiJob = 0; let kiMsg = 0; let kiOne = false;
+let kiData = null; let kiWorker = null; let kiPic = null; let kiUrl = null; let kiHits = []; let kiSpot = []; let kiRows = []; let kiJob = 0; let kiMsg = 0;
 async function kiDishes() {
   if (kiData) return kiData;
   const r = await fetch('data/speisen.json'); if (!r.ok) throw new Error('Speisen');
@@ -2567,7 +2567,8 @@ async function kiDishes() {
   kiData.bg = []; for (let i = d.f.length; i < raw.length / n; i++) kiData.bg.push({ bias: d.b[i], ...vec(i) });   // Tisch, leerer Teller, Besteck …
   return kiData;
 }
-function kiEnd() { if (kiWorker) kiWorker.terminate(); kiWorker = null; if (kiUrl) URL.revokeObjectURL(kiUrl); kiUrl = null; kiPic = null; kiHits = []; kiSpot = []; kiRows = []; kiJob++; }
+// Die Erkennung bleibt beim Schließen bereit: Safari gibt den Speicher sonst nicht zuverlässig frei, und der nächste Start scheitert
+function kiEnd() { if (kiUrl) URL.revokeObjectURL(kiUrl); kiUrl = null; kiPic = null; kiHits = []; kiSpot = []; kiRows = []; kiJob++; }
 // Foto einmal auf höchstens 2048 Pixel halbieren, daraus kommen alle Ausschnitte
 function kiShrink(img) {
   let src = img; let w = img.naturalWidth; let h = img.naturalHeight;
@@ -2588,31 +2589,38 @@ function kiPixels(src, x, y, w, h) {
   for (let i = 0; i < out.length; i++) out[i] = out[i] / 127.5 - 1;
   return out;
 }
-function kiStart() { if (!kiWorker) kiWorker = new Worker(kiOne ? 'ki-worker.js?eins' : 'ki-worker.js', { type: 'module' }); }
+function kiStart() { if (!kiWorker) kiWorker = new Worker('ki-worker.js', { type: 'module' }); }
 // Schon beim Öffnen vorbereiten, aber nur wenn das Modell bereits am Gerät liegt (kein ungefragter großer Download)
 async function kiWarm() {
   try {
-    if (!('caches' in window) || !(await caches.match(new URL('ki/rumpf.onnx', location.href).href)) || !(await caches.match(new URL('ki/kopf.onnx', location.href).href))) return;
+    if (!('caches' in window) || !(await caches.match(new URL('ki/rumpf4.onnx', location.href).href)) || !(await caches.match(new URL('ki/kopf.onnx', location.href).href))) return;
     if (!$('#ki-photo') || kiWorker) return;
     kiStart(); kiWorker.postMessage({ warm: true }); kiDishes().catch(() => {});
   } catch (e) { /* dann eben beim Foto */ }
 }
 // Kasten in Bildanteilen (0–1); ks: [Fenstergröße im 14er-Raster, Schritt] …
-function kiRun([bx, by, bw, bh], ks) {
+async function kiRun(box, ks) {
+  try { return await kiAsk(box, ks); } catch (e) {   // einmal ganz frisch starten, bevor wir aufgeben
+    if (!kiPic || !$('#ki-status')) throw e;
+    await new Promise((r) => setTimeout(r, 400)); if (!kiPic) throw e; return kiAsk(box, ks);
+  }
+}
+function kiAsk([bx, by, bw, bh], ks) {
   if (kiPic.smallOf !== kiPic.src) { kiPic.small = kiShrink(kiPic); kiPic.smallOf = kiPic.src; }
   const { width: w, height: h } = kiPic.small; const x = kiPixels(kiPic.small, bx * w, by * h, bw * w, bh * h);
   return new Promise((resolve, reject) => {
-    kiStart();
-    const id = ++kiMsg; const wk = kiWorker;
-    const done = () => { wk.removeEventListener('message', on); wk.removeEventListener('error', bad); };
+    kiStart(); const id = ++kiMsg; const wk = kiWorker; let timer = 0;
+    const done = () => { clearTimeout(timer); wk.removeEventListener('message', on); wk.removeEventListener('error', bad); };
+    const fail = (t) => { done(); wk.terminate(); if (kiWorker === wk) kiWorker = null; reject(new Error(t)); };
+    const wait = () => { clearTimeout(timer); timer = setTimeout(() => fail('keine Antwort'), 60000); };   // jede Meldung beim Laden verlängert
     const on = ({ data }) => {
+      wait();
       if (data.pct) { const e = $('#ki-status'); if (e && data.pct < 100) e.textContent = `Erkennung wird geladen… ${data.pct} %`; return; }
-      if (data.id !== id) return; done();
-      if (data.err && data.cores > 1) { kiOne = true; wk.terminate(); if (kiWorker === wk) kiWorker = null; resolve(kiRun([bx, by, bw, bh], ks)); return; }   // zwei Kerne klappen hier nicht: mit einem weiter
-      if (data.err) reject(new Error(data.err)); else resolve(data.out.map((list) => list.map((q) => ({ v: q.v, b: [bx + q.x * bw, by + q.y * bh, q.s * bw, q.s * bh] }))));
+      if (data.id !== id) return;
+      if (data.err) fail(data.err); else { done(); resolve(data.out.map((list) => list.map((q) => ({ v: q.v, b: [bx + q.x * bw, by + q.y * bh, q.s * bw, q.s * bh] })))); }
     };
-    const bad = () => { done(); kiWorker = null; reject(new Error('Erkennung')); };
-    wk.addEventListener('message', on); wk.addEventListener('error', bad);
+    const bad = (e) => fail(e.message || 'Start blockiert');
+    wk.addEventListener('message', on); wk.addEventListener('error', bad); wait();
     wk.postMessage({ id, x, ks }, [x.buffer]);
   });
 }
@@ -2623,7 +2631,7 @@ function kiShow() {
   $('#ki-spot').innerHTML = kiSpot.length ? `<p class="small" style="margin:8px 0 6px">An dieser Stelle:</p><div class="row wrap">${kiSpot.map((d, i) => kiHitHtml(d, 'spot', i)).join('')}</div>` : '';
   $('#ki-pins').innerHTML = places.filter((at) => at).map((at) => { const d = kiHits.find((h) => h.at === at); return `<span class="ki-pin" style="left:${d.px * 100}%;top:${d.py * 100}%">${at}</span>`; }).join('');
 }
-function kiFail() { const el = $('#ki-status'); if (el) el.textContent = navigator.onLine === false ? 'Für das erste Mal brauchst du Internet.' : 'Erkennung hat nicht geklappt. Bitte nochmal versuchen oder unten suchen.'; }
+function kiFail(err) { const el = $('#ki-status'); if (el) el.textContent = navigator.onLine === false ? 'Für das erste Mal brauchst du Internet.' : `Erkennung hat nicht geklappt. Bitte nochmal versuchen oder unten suchen. (Grund: ${String(err && err.message || err).slice(0, 90)})`; }
 // Ganzes Foto: Stellen suchen (ki-finden.js), je Stelle ein paar mögliche Namen
 async function kiLook() {
   const job = ++kiJob; const ok = () => job === kiJob && kiPic && $('#ki-hits'); const st = (t) => { if (ok()) $('#ki-status').textContent = t; };
@@ -2634,7 +2642,7 @@ async function kiLook() {
     const found = await kiFind(look, dishes, (i, n) => st(`Schaue genauer hin… ${i} von ${n}`)); if (!ok()) return;
     kiHits = found.flatMap((o, i) => o.al.filter((a, q) => q < 1 || o.p[a] > 0.01).map((a) => ({ ...dishes[a], at: i + 1, px: o.x, py: o.y })));
     kiShow(); st(found.length ? 'Gefunden. Tippe an, was stimmt.' : 'Nicht sicher, ob da Essen ist. Tippe im Foto auf das Lebensmittel oder such es unten.');
-  } catch (e) { if (job === kiJob) kiFail(); }
+  } catch (e) { if (job === kiJob) kiFail(e); }
 }
 // Angetippte Stelle (0–1) einzeln bestimmen
 async function kiPoint(px, py) {
@@ -2646,7 +2654,7 @@ async function kiPoint(px, py) {
   try {
     const dishes = await kiDishes(); const [[r]] = await kiRun([x, y, w, h], [[14, 1]]); if (job !== kiJob || !$('#ki-hits')) return;
     const p = kiProb(r.v, dishes); kiSpot = dishes.map((d, i) => ({ ...d, prob: p[i] })).sort((a, c) => c.prob - a.prob).slice(0, 5); kiShow(); $('#ki-status').textContent = 'Tippe an, was stimmt.';
-  } catch (e) { if (job === kiJob) kiFail(); }
+  } catch (e) { if (job === kiJob) kiFail(e); }
 }
 const kiHitHtml = (d, src, i) => { const on = kiRows.some((r) => r.name === d.name); return `<button class="sm${on ? ' ki-on' : ''}" data-action="ki-add" data-src="${src}" data-i="${i}" aria-pressed="${on}">${on ? '✓' : '+'} ${esc(d.name)}</button>`; };
 let kiFound = [];
