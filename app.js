@@ -37,7 +37,7 @@ function weekStart(k = dayKey()) { const d = keyToDate(k); const wd = (d.getDay(
 
 // ---------------------------------------------------------------- Daten
 const STORE_KEY = 'ideal-v1';
-const APP_VERSION = '2026-12-22.4';
+const APP_VERSION = '2026-12-25.1';
 const MEALS = [['breakfast', 'Frühstück'], ['lunch', 'Mittagessen'], ['dinner', 'Abendessen'], ['snack', 'Snacks']];
 const ACTIVITY = [
   [1.3, 'Wenig (unter 5.000 Schritte)'],
@@ -2752,6 +2752,12 @@ function expandWord(w) {
   }
   return [...alts];
 }
+const HAY = new WeakMap();   // Suchtext je Produkt der mitgelieferten Listen (eigene Lebensmittel können sich ändern)
+function hayOf(f) {
+  let h = HAY.get(f); if (h !== undefined) return h;
+  h = (f.name + ' ' + (f.brand || '') + ' ' + (f.alias || '')).toLowerCase();
+  if (!S.foods[f.id]) HAY.set(f, h); return h;
+}
 function localMatches(q) {
   const ql = q.trim().toLowerCase();
   if (!ql) {
@@ -2771,9 +2777,10 @@ function localMatches(q) {
     return s + Math.min(n.length, 80) / 200;                     // kurze Namen zuerst
   };
   return allFoods().filter((f) => {
-    const hay = (f.name + ' ' + (f.brand || '') + ' ' + (f.alias || '')).toLowerCase();
+    if (ql.length < 2 && f.at !== undefined && !S.foods[f.id]) return false;   // ein Buchstabe: nur Grundnahrungsmittel und Eigenes
+    const hay = hayOf(f);
     return words.every((alts) => alts.some((w) => hay.includes(w)));
-  }).sort((x, y) => score(x) - score(y)).slice(0, 50);
+  }).map((f) => [score(f), f]).sort((x, y) => x[0] - y[0]).slice(0, 50).map((x) => x[1]);
 }
 
 // ---------------------------------------------------------------- Sattmacher: wie lange hält ein Lebensmittel pro kcal satt?
