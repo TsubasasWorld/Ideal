@@ -1539,7 +1539,7 @@ test('Ausdauer: eintragen, harte Minuten doppelt, Ziel wächst nach zwei geschaf
 
 test('Abwechslung: alle Einheiten laufen bis zum Ende, Karten kommen je einmal, Probe merkt den Bestwert, in der Schwangerschaft gesperrt', async () => {
   const p = await openApp(srv.url, baseState()); await p.click('#nav [data-nav=training]'); await p.click('[data-action=tr-go][data-v=andere]'); await p.click('[data-action=kr-list][data-v=kb]'); await p.click('#sheet [data-id=kb-start]'); await p.click('[data-action=kr-go]');
-  assert.match(await p.textContent('.mobi'), /Runde 1 von 5.*5× Kreuzheben.*3× Halo je Richtung/s); await p.click('[data-action=kr-next]'); assert.match(await p.textContent('.mobi'), /Pause, dann Runde 2/); await p.click('[data-action=kr-pause]'); assert.equal(await evalS(p, () => krOn()), false);
+  assert.match(await p.textContent('.mobi'), /Runde 1 von 5.*5× Kreuzheben.*3× Halo je Richtung/s); await p.click('[data-action=kr-next]'); assert.match(await p.textContent('.mobi'), /Pause\s*Dann Runde 2/); await p.click('[data-action=kr-pause]'); assert.equal(await evalS(p, () => krOn()), false);
   await p.reload(); await p.click('#nav [data-nav=training]'); await p.click('[data-action=kr-resume]'); await p.click('[data-action=kr-next]'); assert.match(await p.textContent('.mobi'), /Runde 2 von 5/);
   const r = await evalS(p, () => { const bad = []; S.krAct = null; S.extra = [];
     for (const [id, m] of Object.entries(KR.moves)) { if (!m.text || /NaN|undefined/.test(krFig(id, 'paar')) || (m.mob && !krFig(id, 'A'))) bad.push(id); }
@@ -1655,10 +1655,19 @@ test('Mir zwickt was: ausweichen, langsam zurück, Warnzeichen, Gewichte bleiben
 
 test('Soldatentest: Werte, Plan über 6 Wochen, Coach, Vergleich', async () => {
   const p = await openApp(srv.url, baseState()); await p.click('#nav [data-nav=training]'); await p.click('[data-action=tr-go][data-v=andere]'); await p.click('[data-action=kr-list][data-v=heer]'); await p.click('#sheet [data-action=so-open]');
-  await p.click('#sheet [data-action=so-save]'); assert.equal(await evalS(p, () => (S.tests || []).length), 0);
-  await p.click('#sheet [data-action=so-uhr][data-k=stuetz]'); await p.waitForTimeout(1300); await p.click('#sheet [data-action=so-uhr][data-k=stuetz]'); assert.equal(await p.inputValue('[data-bind=so][data-k=stuetz]'), '1');
-  for (const [k, v] of [['liege', '20'], ['knie', '40'], ['stuetz', '60'], ['gehen', '18,5']]) await p.fill(`[data-bind=so][data-k=${k}]`, v);
-  await p.click('#sheet [data-action=so-save]'); await p.click('#sheet [data-action=so-start][data-v=statt]'); assert.match(await p.textContent('#coach'), /Soldatenplan, Woche 1/);
+  await p.click('#sheet [data-action=so-go]'); assert.match(await p.textContent('.mobi'), /Übung 1 von 4.*Liegestütze/s); assert.equal(await p.isVisible('#nav'), false);
+  // Uhr läuft an und von selbst ab, dann erst die Zahl
+  await p.click('[data-action=so-ph][data-v=bereit]'); await evalS(p, () => { S.soAct.t -= 6000; soTickFn(); }); assert.equal(await evalS(p, () => S.soAct.ph), 'lauf'); await evalS(p, () => { S.soAct.t -= 121000; soTickFn(); });
+  await p.click('[data-action=so-weiter]'); assert.equal(await evalS(p, () => S.soAct.ph), 'wert');   // ohne Zahl geht es nicht weiter
+  await p.click('[data-action=so-step][data-d="1"]'); assert.equal(await p.inputValue('[data-bind=so]'), '10'); await p.fill('[data-bind=so]', '20'); await p.click('[data-action=so-weiter]'); assert.match(await p.textContent('.mobi'), /Pause.*Dann Kniebeugen/s);
+  // Neuladen mitten im Test: nichts geht verloren
+  await p.reload(); await p.click('#nav [data-nav=training]'); await p.click('.mobi .main'); await p.click('[data-action=so-ph][data-v=wert]'); await p.fill('[data-bind=so]', '40'); await p.click('[data-action=so-weiter]'); await p.click('.mobi .main');
+  // Unterarmstütz: die gestoppte Zeit wird übernommen
+  await p.click('.mobi .main'); await evalS(p, () => { S.soAct.t -= 6000; soTickFn(); S.soAct.t -= 60000; }); await p.click('[data-action=so-stopp]'); assert.equal(await p.inputValue('[data-bind=so]'), '60'); await p.click('[data-action=so-weiter]'); await p.click('.mobi .main');
+  assert.equal(await evalS(p, () => (S.tests || []).length), 0); await p.click('[data-action=so-fertig]'); assert.deepEqual(await evalS(p, () => [S.tests.length, S.tests[0].liege, S.tests[0].knie, S.tests[0].stuetz, S.tests[0].gehen, !!S.soAct]), [1, 20, 40, 60, 0, false]);
+  // 2 km später nachtragen
+  await evalS(p, () => { closeSheet(); actions['so-open'](); }); await p.click('#sheet [data-nur]'); await p.click('[data-action=so-ph][data-v=wert]'); await p.fill('[data-bind=so]', '18,5'); await p.click('[data-action=so-weiter]'); assert.deepEqual(await evalS(p, () => [S.tests.length, S.tests[0].liege, S.tests[0].gehen]), [1, 20, 18.5]);
+  await p.click('#sheet [data-action=so-start][data-v=statt]'); assert.match(await p.textContent('#coach'), /Soldatenplan, Woche 1/);
   await p.click('#coach [data-action=kr-open]'); await p.click('#sheet [data-action=kr-go]'); assert.equal(await evalS(p, () => S.krAct.id), 'soldat'); await p.click('[data-action=kr-next]'); await evalS(p, () => { S.krAct = null; render(); });
   const r = await evalS(p, () => {
     const o = { w: [], bad: 0 }; const D0 = Date; const mon = addDays(weekStart(), 7); let cur = mon; window.Date = class extends D0 { constructor(...a) { if (a.length) super(...a); else super(`${cur}T12:00:00`); } };

@@ -68,11 +68,11 @@ const KR_HOW = {
 function krPreview() {
   const s = krFind(krId); if (!s) return ''; const kb = s.g === 'kb'; const p = s.art === 'probe' && KR.proben.find((x) => `probe-${x.id}` === s.id);
   const z = s.art === 'zehn'; const half = krSize(s.id) === 'halb'; const best = z && krZehn(s.id, krSize(s.id)); const t0 = z ? krLaps(s, 0, half) : s.t;
-  return `<h2>${esc(s.name)}</h2><p class="small">${KR_HOW[s.art](s)}</p>
+  return `<h2>${esc(s.name)}</h2><p class="small">${KR_HOW[s.art](s)}</p>${s.id === 'soldat' ? soWochen() : ''}
     ${z ? `<div class="chips">${[['halb', 'Halbe Runden'], ['voll', 'Volle Runden']].map(([v, t]) => `<button class="chip ${krSize(s.id) === v ? 'on' : ''}" data-action="kr-size" data-v="${v}">${t}</button>`).join('')}</div><p class="small">${best ? `<b>Dein Rekord: ${krZahl(best.laps.length)}${best.all ? ` in ${mobClock(best.sec)}` : ''}</b>, ${fmtDay(best.date)}` : half ? 'Zum Einstieg halbe Runden. Wenn du durchgehend sauber bleibst, nimm die vollen.' : 'Noch kein Rekord mit vollen Runden.'}</p>` : ''}
     ${s.art === 'karten' ? `<div class="chips">${[[13, 'Viertel Stapel'], [26, 'Halber'], [52, 'Ganzer Stapel']].map(([n, t]) => `<button class="chip ${krDeck === n ? 'on' : ''}" data-action="kr-deck" data-v="${n}">${t}</button>`).join('')}</div>` : ''}
     <button class="primary main block" data-action="kr-go">Los</button>
-    ${t0.map((t, i) => `<div class="kr-move"><b>${s.art === 'karten' ? `${krSuit(i)} ${KR_SUITS[i][0]}: ` : ''}${esc(s.art === 'karten' || s.leiter ? KR.moves[t[0]].name + (t[3] > 1 ? `, ${t[3]} pro Stufe` : '') + (t[2] ? ` ${t[2]}` : '') : krAmount(t))}${s.stufen ? ' am Anfang' : ''}</b>${krFig(t[0], 'paar')}<p class="small">${esc((p && p.text) || KR.moves[t[0]].text)}</p></div>`).join('')}
+    ${s.art === 'probe' ? `${krFig(s.t[0][0], 'paar')}<p>${esc((p && p.text) || KR.moves[s.t[0][0]].text)}</p>` : `<ul class="rows ab-rows">${t0.map((t, i) => abRow(krFig(t[0], 'paar'), { act: 'kr-how', data: `data-id="${t[0]}" data-back="1"`, label: `${s.art === 'karten' ? `${krSuit(i)} ` : ''}${esc(s.art === 'karten' || s.leiter ? KR.moves[t[0]].name : krAmount(t))}`, sub: s.art === 'karten' ? `${KR_SUITS[i][0]}${t[2] ? `, ${esc(t[2])}` : ''}` : s.leiter ? `${t[3] > 1 ? `${t[3]} pro Stufe` : 'eine pro Stufe'}${t[2] ? ` ${esc(t[2])}` : ''}` : s.stufen ? 'am Anfang' : '' })).join('')}</ul><p class="muted small">Tipp auf eine Übung, dann siehst du, wie sie geht.</p>`}
     <p class="muted small">${kb || s.g === 'scheibe' ? 'Freie Fläche rundherum, nichts Zerbrechliches in Flugrichtung. Aufhören, sobald die Bewegung unsauber wird. ' : ''}${z ? 'Saubere Wiederholungen zählen mehr als viele. ' : ''}Bei Herzkrankheit, unbehandeltem Bluthochdruck, frischer Verletzung oder Operation vorher ärztlich abklären. Bei stechendem Schmerz oder Schwindel aufhören.</p>`;
 }
 
@@ -84,7 +84,7 @@ const krShuffle = (n) => { const d = Array.from({ length: 52 }, (_, i) => i); fo
 const krCard = (c) => { const v = c % 13; return { suit: Math.floor(c / 13), v: v === 0 ? 'A' : v < 10 ? String(v + 1) : 'BDK'[v - 10], n: v === 0 ? 11 : Math.min(10, v + 1) }; };
 const krSteps = (s, a) => (s.art === 'takt' ? s.runden * s.t.length : s.art === 'karten' ? a.deck.length : s.art === 'dauer' || s.art === 'zehn' || s.art === 'probe' ? 1 : krRounds(s));
 function krGo() {
-  const s = krFind(krId); if (!s || isPreg() || S.active || S.mobAct) { if (S.active || S.mobAct) toast('Zuerst das laufende Training beenden'); return; }
+  const s = krFind(krId); if (!s || isPreg() || S.active || S.mobAct || S.soAct) { if (S.active || S.mobAct || S.soAct) toast('Zuerst das laufende Training beenden'); return; }
   unlockAudio(); S.krAct = { id: s.id, i: 0, used: 0, since: Date.now(), cnt: 0, ...(s.art === 'karten' ? { deck: krShuffle(krDeck) } : {}), ...(s.art === 'zehn' ? { laps: [], size: krSize(s.id) } : {}) };
   closeSheet(); view = 'training'; if (s.art === 'karten' || s.art === 'runden') krPhase('work'); else krPhase('ready'); window.scrollTo(0, 0);
 }
@@ -116,30 +116,40 @@ function krLap() {   // Runde fertig; ein doppelter Tipper innerhalb von 3 Sekun
 }
 function krPause() { const a = S.krAct; if (!a || !a.since) return; a.used = krUsed(a); delete a.since; if (a.end) { a.left = Math.max(1, Math.ceil((a.end - Date.now()) / 1000)); delete a.end; } clearInterval(krTick); save(); if (view === 'training') render(); }
 function krResume() { const a = S.krAct; if (!a || a.since) return; unlockAudio(); a.since = Date.now(); if (a.left) { a.end = Date.now() + a.left * 1000; delete a.left; } save(); render(); krLoop(); }
-function krPaint(n) { const e = $('#kr-n'); if (e) { e.textContent = mobClock(Math.max(0, n)); $('.mobi').classList.toggle('last', !!S.krAct.end && n <= 3); } }
+function krPaint(n) {
+  const a = S.krAct; const e = $('#kr-n'); if (!e) return; e.textContent = mobClock(Math.max(0, n)); $('.mobi').classList.toggle('last', !!a.end && n <= 3);
+  const s = krFind(a.id); const l = document.querySelectorAll('.mobi .tr-prog b'); if (a.phase === 'work' && a.end && s) { const all = s.art === 'minute' ? 60 : s.art === 'takt' ? (s.zeiten ? s.zeiten[a.i % s.t.length] : s.an) : s.sek; const b = l.length > 1 ? l[a.i] : l.length && s.sek ? l[0] : null; if (b && all) b.style.width = `${Math.round((1 - n / all) * 100)}%`; }
+}
+// Übungsliste mit kleinen Figuren, Tippen zeigt die Technik groß
+const krRowsOf = (l, step, back) => `<ul class="rows ab-rows">${l.map((t) => abRow(krFig(t[0], 'paar'), { act: 'kr-how', data: `data-id="${t[0]}" data-back="${back ? 1 : ''}"`, label: esc(krAmount(t, step)) })).join('')}</ul>`;
+let krHow = null;   // { id, back }
+const krHowSheet = () => `<h2>${esc(KR.moves[krHow.id].name)}</h2>${krFig(krHow.id, 'paar')}<p>${esc(KR.moves[krHow.id].text)}</p>${krHow.back ? '<button class="block" data-action="kr-back">Zurück</button>' : '<button class="block" data-action="close-sheet">Weiter im Training</button>'}`;
 function viewKr() {
   const a = S.krAct; const s = krFind(a.id); if (!s) { S.krAct = null; return views.training(); }
   const n = krSteps(s, a); const run = !!a.since; const shown = a.end ? Math.max(1, Math.ceil((a.end - Date.now()) / 1000)) : a.left || Math.floor(krUsed(a) - (a.t0 || 0));
   const word = s.art === 'karten' ? 'Karte' : s.art === 'minute' ? 'Minute' : s.art === 'takt' ? 'Übung' : 'Runde'; const idx = a.phase === 'rest' ? a.i + 1 : a.i; const ladder = s.leiter && s.leiter[Math.min(idx, s.leiter.length - 1)];
-  const now = s.art === 'takt' ? [s.t[idx % s.t.length]] : s.wechsel ? [s.t[idx % s.t.length]] : s.t; const rest = a.phase !== 'work';
-  let mid;
+  const now = s.art === 'takt' || s.wechsel ? [s.t[idx % s.t.length]] : s.t; const rest = a.phase !== 'work'; const ready = a.phase === 'ready'; const big = `<b class="num mobi-n" id="kr-n">${mobClock(shown)}</b>`; const halt = run ? '' : 'Angehalten';
+  let mid; let foot = '';   // foot: Uhr fest über dem Knopf, damit sie auch bei langen Listen sichtbar bleibt
   if (s.art === 'karten') {
-    const c = krCard(a.deck[a.i]); const t = s.t[c.suit];
-    mid = `<div class="karte" role="img" aria-label="${KR_SUITS[c.suit][0]} ${c.v}"><b>${c.v}</b>${krSuit(c.suit)}<b>${c.v}</b></div><h1>${c.n}× ${esc(KR.moves[t[0]].name)}</h1><p class="mobi-text">${t[2] ? `${esc(t[2][0].toUpperCase() + t[2].slice(1))}. ` : ''}${esc(KR.moves[t[0]].text)}</p><b class="muted num" id="kr-n">${mobClock(shown)}</b>`;
+    const c = krCard(a.deck[a.i]); const t = s.t[c.suit]; const m = KR.moves[t[0]];
+    mid = `<h2 class="ab-t">${c.n}× ${esc(m.name)}</h2><p class="ab-x">${t[2] ? `${esc(t[2][0].toUpperCase() + t[2].slice(1))}. ` : ''}${esc(m.text)}</p><div class="ab-karte"><div class="karte" role="img" aria-label="${KR_SUITS[c.suit][0]} ${c.v}"><b>${c.v}</b>${krSuit(c.suit)}<b>${c.v}</b></div>${krFig(t[0], 'AB')}</div><p class="ab-d muted">${halt ? `<span>${halt}</span>` : ''}<span class="num" id="kr-n">${mobClock(shown)}</span></p>`;
   } else if (s.art === 'zehn') {
     const b = krZehn(s.id, a.size); const el = s.sek - shown; const c = a.laps.length; const da = b ? b.laps.filter((x) => x <= el).length : 0;
-    const l = rest ? 'Bereitmachen' : !b ? (c ? `${krZahl(c)} geschafft` : '') : c > b.laps.length ? 'Neuer Rekord, weiter so' : c > da ? `Rekord ${b.laps.length}. Du bist voraus` : c < da ? `Rekord ${b.laps.length}. Damals warst du schon bei ${da}` : `Rekord ${b.laps.length}. Gleichauf`;
-    mid = `<p class="mobi-line">${l}</p><b class="num mobi-n" id="kr-n">${mobClock(shown)}</b><ol class="kr-list">${krLaps(s, c, a.size === 'halb').map((t) => `<li>${esc(krAmount(t))}</li>`).join('')}</ol>${c && run ? '<button class="ghost" data-action="kr-unlap">Letzte Runde zurücknehmen</button>' : ''}`;
+    const l = halt || (ready ? 'Bereitmachen' : !b ? (c ? `${krZahl(c)} geschafft` : 'Los geht’s') : c > b.laps.length ? 'Neuer Rekord, weiter so' : c > da ? `Rekord ${b.laps.length}. Du bist voraus` : c < da ? `Rekord ${b.laps.length}. Damals warst du schon bei ${da}` : `Rekord ${b.laps.length}. Gleichauf`);
+    mid = `<h2 class="ab-t">Runde ${c + 1}</h2>${krRowsOf(krLaps(s, c, a.size === 'halb'))}`; foot = `<p class="ab-l">${l}</p>${big}`;
   } else if (now.length === 1) {
-    mid = `${krFig(now[0][0], rest ? 'A' : 'AB')}<h1>${s.art === 'takt' || s.art === 'probe' ? esc(KR.moves[now[0][0]].name) : esc(krAmount(now[0]))}</h1><p class="mobi-line">${rest ? (a.phase === 'ready' ? 'Bereitmachen' : 'Pause, gleich geht es weiter') : s.art === 'minute' ? 'Danach Pause bis zur nächsten Minute' : ''}</p><b class="num mobi-n" id="kr-n">${mobClock(shown)}</b><p class="mobi-text">${esc((s.art === 'probe' && (KR.proben.find((x) => `probe-${x.id}` === s.id) || {}).text) || KR.moves[now[0][0]].text)}</p>`;
+    const m = KR.moves[now[0][0]]; const text = (s.art === 'probe' && (KR.proben.find((x) => `probe-${x.id}` === s.id) || {}).text) || m.text;
+    mid = `<h2 class="ab-t">${s.art === 'takt' || s.art === 'probe' ? esc(m.name) : esc(krAmount(now[0]))}</h2><p class="ab-x">${esc(text)}</p>${abFig(krFig(now[0][0], rest ? 'A' : 'AB'))}<p class="ab-l">${halt || (ready ? 'Bereitmachen' : rest ? 'Pause, gleich geht es weiter' : s.art === 'minute' ? 'Danach Pause bis zur nächsten Minute' : s.art === 'probe' ? 'Halten' : 'Bewegen')}</p>${big}`;
   } else {
-    mid = `<p class="mobi-line">${rest ? (a.phase === 'ready' ? 'Bereitmachen' : `Pause, dann Runde ${idx + 1}`) : ladder ? `Stufe ${ladder}` : ''}</p><b class="num mobi-n" id="kr-n">${mobClock(shown)}</b><ol class="kr-list">${now.map((t) => `<li>${esc(krAmount(t, ladder))}</li>`).join('')}</ol>${s.id === 'kb-213' ? `<p class="mobi-line">${a.i % 2 ? 'Linke' : 'Rechte'} Seite</p>` : ''}`;
+    const seite = s.id === 'kb-213' ? `${a.i % 2 ? 'Linke' : 'Rechte'} Seite` : '';
+    mid = `<h2 class="ab-t">${rest && !ready ? 'Pause' : ladder ? `Stufe ${ladder}` : s.art === 'dauer' ? 'Im Kreis' : `${word} ${idx + 1}`}</h2>${rest && !ready ? `<p class="ab-x">Dann ${ladder ? `Stufe ${ladder}` : `Runde ${idx + 1}`}</p>` : ''}${krRowsOf(now, ladder)}`; foot = `<p class="ab-l">${halt || (ready ? 'Bereitmachen' : rest ? 'Durchatmen' : seite || (s.art === 'runden' ? 'In deinem Tempo' : ''))}</p>${big}`;
   }
   const main = !run ? ['kr-resume', 'Weiter'] : a.phase === 'work' && s.art === 'runden' ? ['kr-next', 'Runde fertig'] : a.phase === 'work' && s.art === 'zehn' ? ['kr-lap', 'Runde fertig'] : a.phase === 'work' && s.art === 'karten' ? ['kr-next', a.i + 1 < n ? 'Nächste Karte' : 'Fertig'] : a.phase === 'work' && s.art === 'probe' ? ['kr-next', 'Stopp'] : a.phase === 'work' && s.art === 'dauer' ? ['kr-count', `${s.zaehl}: ${a.cnt}`] : a.phase === 'work' ? ['kr-pause', 'Pause'] : ['kr-next', 'Gleich los'];
-  return `<div class="mobi" data-t="${a.phase}"><div class="mobi-top"><button class="ghost" data-action="kr-stop">Aufhören</button><span class="num">${a.laps ? `Runde ${a.laps.length + 1}` : n > 1 ? `${word} ${Math.min(n, idx + 1)} von ${n}` : esc(s.name)}</span><button class="ghost" data-action="mob-mute" aria-pressed="${!mobCfg().mute}">${mobCfg().mute ? 'Ton aus' : 'Ton an'}</button></div>
-    ${n > 1 && n <= 13 ? `<div class="mobi-bar" aria-hidden="true">${Array.from({ length: n }, (_, i) => `<i class="${i < idx ? 'on' : i === idx ? 'now' : ''}"></i>`).join('')}</div>` : ''}
-    <div class="mobi-mid">${mid}</div>
-    <div class="mobi-btns two">${main[0] === 'kr-pause' || !run ? '' : '<button data-action="kr-pause">Pause</button>'}<button class="primary main" data-action="${main[0]}">${main[1]}</button></div></div>`;
+  const line = a.laps ? `${krZahl(a.laps.length)} geschafft` : n > 1 ? `${word} ${Math.min(n, idx + 1)} von ${n}` : s.art === 'probe' ? 'Wie lange schaffst du es?' : `${s.sek / 60} Minuten`;
+  const prog = n > 13 ? [a.i / n] : n > 1 ? Array.from({ length: n }, (_, i) => (i < idx ? 1 : 0)) : s.sek ? [ready ? 0 : 1 - shown / s.sek] : [];
+  return `<div class="mobi" data-t="${run ? a.phase : 'halt'}">${abHead(s.name, line, prog, 'kr-stop')}<div class="ab-mid">${mid}</div>
+    <div class="mobi-btns">${foot ? `<div class="ab-foot">${foot}</div>` : ''}<button class="${main[0] === 'kr-pause' ? '' : 'primary '}main block" data-action="${main[0]}">${main[1]}</button>
+      ${abNav(main[0] === 'kr-pause' || !run ? '' : '<button data-action="kr-pause">Pause</button>', a.laps && a.laps.length && run ? '<button data-action="kr-unlap">Runde zurück</button>' : '')}</div></div>`;
 }
 function krEnd() {
   const a = S.krAct; const s = krFind(a.id); clearInterval(krTick); const sec = Math.round(s.art === 'probe' ? krUsed(a) - (a.t0 || 0) : krUsed(a)); S.krAct = null;
@@ -158,7 +168,7 @@ function krEnd() {
 }
 const KR_ACTIONS = {
   'kr-list': (el) => { if (isPreg()) return; if (el && el.dataset.v) krTab = el.dataset.v; openLive(krListSheet); }, 'kr-open': (el) => { krId = el.dataset.id; openLive(krPreview); },
-  'kr-deck': (el) => { krDeck = Number(el.dataset.v); render(); }, 'kr-go': () => krGo(), 'kr-pause': () => krPause(), 'kr-lap': () => { unlockAudio(); krLap(); }, 'kr-unlap': () => { if (S.krAct && S.krAct.laps) { S.krAct.laps.pop(); save(); render(); } }, 'kr-size': (el) => { S.krSize = { ...(S.krSize || {}), [krId]: el.dataset.v }; save(); render(); }, 'kr-resume': () => krResume(),
+  'kr-deck': (el) => { krDeck = Number(el.dataset.v); render(); }, 'kr-go': () => krGo(), 'kr-how': (el) => { krHow = { id: el.dataset.id, back: !!el.dataset.back }; openLive(krHowSheet); }, 'kr-back': () => openLive(krPreview), 'kr-pause': () => krPause(), 'kr-lap': () => { unlockAudio(); krLap(); }, 'kr-unlap': () => { if (S.krAct && S.krAct.laps) { S.krAct.laps.pop(); save(); render(); } }, 'kr-size': (el) => { S.krSize = { ...(S.krSize || {}), [krId]: el.dataset.v }; save(); render(); }, 'kr-resume': () => krResume(),
   'kr-next': () => { if (S.krAct) { unlockAudio(); krStep(); } }, 'kr-count': () => { if (S.krAct) { S.krAct.cnt++; save(); render(); } },
   'kr-stop': () => { const run = krOn(); krPause(); if (confirm('Hier aufhören? Was du geschafft hast, wird gespeichert.')) krEnd(); else if (run) krResume(); },
   'ca-open': (el) => { caD = { art: 'gehen', min: 30, talk: 'saetze', day: 0, ...(S.extra || []).filter((x) => x.kind === 'cardio').slice(-1).map((x) => ({ art: x.art, min: x.min, talk: x.talk }))[0], ...(el && el.dataset.art ? { art: el.dataset.art } : {}), ...(el && el.dataset.min ? { min: Number(el.dataset.min) } : {}) }; openLive(cardioSheet); },

@@ -37,7 +37,7 @@ function weekStart(k = dayKey()) { const d = keyToDate(k); const wd = (d.getDay(
 
 // ---------------------------------------------------------------- Daten
 const STORE_KEY = 'ideal-v1';
-const APP_VERSION = '2026-12-26.17';
+const APP_VERSION = '2026-12-26.18';
 const MEALS = [['breakfast', 'Frühstück'], ['lunch', 'Mittagessen'], ['dinner', 'Abendessen'], ['snack', 'Snacks']];
 const ACTIVITY = [
   [1.3, 'Wenig (unter 5.000 Schritte)'],
@@ -952,6 +952,7 @@ function nextPlan() {
 const isPreg = () => !!S.profile && S.profile.sex === 'f' && ((S.settings.supp || {}).phase === 'preg');
 function workoutsThisWeek() { const ws = weekStart(); return S.workouts.filter((w) => w.date >= ws).length; }
 function startWorkout(planId, how) {   // how: { light, short } vom Coach
+  if (S.soAct) return toast('Zuerst den Soldatentest beenden');
   trReset(); const plan = S.plans.find((p) => p.id === planId);
   if (plan && plan.prog && isPreg()) return toast('Diese Pläne sind nicht für die Schwangerschaft gemacht');
   const r = readiness();
@@ -2383,6 +2384,7 @@ const views = {
   training() {
     if (S.mobAct) return viewMobi();
     if (S.krAct) return viewKr();
+    if (S.soAct) { if (S.soAct.date === dayKey() && !isPreg()) return viewSo(); S.soAct = null; }
     if (S.active) return viewActiveWorkout();
     return viewTraining();
   },
@@ -2758,8 +2760,8 @@ function loggingStreak() {
 function render() {
   $('#main').innerHTML = views[view](); $('#main').dataset.view = view; a11y($('#main'));
   trTick(); if (timerEnd) tickTimer();
-  document.body.classList.toggle('mobi-on', view === 'training' && !!(S.mobAct || S.krAct));
-  keepAwake(((!!S.active || mobRun() || krOn()) && view === 'training') || (!!S.cook && view === 'dishes'));
+  document.body.classList.toggle('mobi-on', view === 'training' && !!(S.mobAct || S.krAct || S.soAct));
+  keepAwake(((!!S.active || mobRun() || krOn() || !!S.soAct) && view === 'training') || (!!S.cook && view === 'dishes'));
   if (view === 'progress') fillPhotos();
   if (sheetLive) { const s = $('#sheet'); const y = s.scrollTop; s.innerHTML = SHEET_TOP + sheetLive(); s.scrollTop = y; a11y(s); }
   document.querySelectorAll('#nav button').forEach((b) => b.classList.toggle('active', b.dataset.nav === view));
@@ -5414,7 +5416,7 @@ setInterval(() => { if (!document.hidden && !['INPUT', 'TEXTAREA', 'SELECT'].inc
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#sheet-backdrop').hidden) { if (!sheetDirty || confirm('Eingaben verwerfen?')) closeSheet(); } });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { krPause(); return mobPause(); }   // Handy weggelegt: der Ablauf wartet
-  tickTimer(); nextQuote(); keepAwake((!!S.active || mobRun() || krOn()) && view === 'training');
+  tickTimer(); nextQuote(); keepAwake((!!S.active || mobRun() || krOn() || !!S.soAct) && view === 'training');
   if (dayKey() !== lastDay) { if (!sheetDirty) closeSheet(); newDay(); }
   let waiting = 0; try { waiting = Number(localStorage.getItem('ideal-await-steps') || 0); } catch (e) { /* egal */ }
   if (waiting && Date.now() - waiting < 5 * 60 * 1000) {
@@ -5455,6 +5457,7 @@ try { abgleich = Abgleich.create({ daten: () => S, melde: abgleichZeigen }); abg
 Object.assign(actions, MOB_ACTIONS, KR_ACTIONS, STIL_ACTIONS, KU_ACTIONS, ZW_ACTIONS, COACH_ACTIONS, TR_ACTIONS); Object.assign(forms, STIL_FORMS);
 if (S.mobAct && S.mobAct.end) mobPause();
 if (S.krAct && S.krAct.since) { S.krAct.since = Math.max(S.krAct.since, Date.now() - 1000); krPause(); }
+soLoop();
 checkGoal(); render(); kpLoop(); kiWaitLoad(); saveBar();
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});

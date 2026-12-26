@@ -122,7 +122,7 @@ function mobWarmRow(a) {
 let mobTab = 'alltag'; let mobBer = 'alle'; let mobAsk = null;
 function mobListSheet() {
   const c = mobCfg(); const list = MB.ablaeufe.filter((r) => (mobTab === 'training' ? ['vor', 'nach'].includes(r.gruppe) : r.gruppe === mobTab));
-  return `<h2>Mobility</h2><p class="muted small">Kurze geführte Abläufe für mehr Beweglichkeit. Regelmäßig ist wichtiger als lang.</p>
+  return `<h2>Beweglichkeit</h2>
     <div class="chips">${MOB_GROUPS.map(([id, l]) => `<button class="chip ${mobTab === id ? 'on' : ''}" data-action="mob-tab" data-v="${id}">${l}</button>`).join('')}</div>
     <ul class="rows">${mobTab === 'prog' ? MB.programme.map((p) => rowBtn({ act: 'mob-prog', data: `data-id="${p.id}"`, label: esc(p.name.replace('4 Wochen ', '')), sub: c.prog && c.prog.id === p.id ? `Läuft · Woche ${c.prog.week}` : esc(p.fuer) })).join('')
       : list.map((r) => rowBtn({ act: 'mob-open', data: `data-id="${r.id}"`, label: esc(r.name), sub: esc(r.wann), val: `<span class="muted rv">${mobMin(mobList(r))} Min.</span>` })).join('')}</ul>
@@ -133,7 +133,7 @@ function mobPreview() {
   const rt = mobRoutine(mobId); if (!rt) return ''; const l = mobList(rt); const gear = [...new Set(l.map((x) => MB.uebungen[x.id].geraet).filter(Boolean))]; const gone = rt.s.length - l.length;
   return `<h2>${esc(rt.name)}</h2><p class="muted small">${esc(rt.wann)}. Etwa ${mobMin(l)} Minuten mit allen Wechseln.${gear.length ? ` Dazu brauchst du: ${esc(gear.join(', '))}.` : ''}</p>
     ${l.length ? `<button class="primary main block" data-action="mob-go">Los</button>` : '<div class="hint">Alle Übungen dieses Ablaufs sind ausgeblendet.</div>'}
-    <ul class="rows">${l.map((x) => rowBtn({ act: 'mob-ex', data: `data-id="${x.id}" data-from="${x.from}"`, label: esc(MB.uebungen[x.id].name), sub: mobAmount(x) })).join('')}</ul>
+    <ul class="rows">${l.map((x) => abRow(mobFig(x.id, 'paar'), { act: 'mob-ex', data: `data-id="${x.id}" data-from="${x.from}"`, label: esc(MB.uebungen[x.id].name), sub: mobAmount(x) })).join('')}</ul>
     ${gone ? `<p class="muted small">${gone === 1 ? 'Eine ausgeblendete Übung fehlt' : `${gone} ausgeblendete Übungen fehlen`} hier.</p>` : ''}
     <p class="muted small">Ein Ziehen ist in Ordnung. Bei stechendem Schmerz, Kribbeln, Taubheit oder Schwindel aufhören.</p>`;
 }
@@ -187,7 +187,7 @@ function mobTone(freqs) {
     v.gain.setValueAtTime(0.22, t); v.gain.exponentialRampToValueAtTime(0.001, t + 0.18); o.start(t); o.stop(t + 0.2); });
 }
 function mobGo() {
-  const rt = mobRoutine(mobId); if (!rt || isPreg()) return; const list = mobList(rt); if (!list.length) return;
+  const rt = mobRoutine(mobId); if (!rt || isPreg()) return; if (S.soAct) return toast('Zuerst den Soldatentest beenden'); const list = mobList(rt); if (!list.length) return;
   unlockAudio(); const wo = S.active && rt.gruppe === 'vor' ? S.active.id : null;
   S.mobAct = { id: rt.id, name: rt.name, kind: rt.gruppe === 'vor' ? 'vor' : rt.gruppe === 'nach' ? 'nach' : 'tag', list, step: 0, start: Date.now(), used: 0, ok: {}, ...(wo ? { workoutId: wo } : {}) };
   closeSheet(); view = 'training'; mobSet(0); window.scrollTo(0, 0);
@@ -212,25 +212,33 @@ function mobCount(full) {   // zählt als gemacht, wenn mindestens die Hälfte d
   a.used = (a.used || 0) + did; if (s.t === 'work' && did >= s.sec / 2) a.ok[s.i] = true;
 }
 const mobClock = (n) => `${Math.floor(n / 60)}:${pad(n % 60)}`;
+// Gemeinsamer Rahmen für geführte Abläufe, kurze Einheiten und Soldatentest, gleich gebaut wie das laufende Training
+const abBar = (l) => `<div class="tr-prog" aria-hidden="true">${l.map((x) => `<i><b style="width:${Math.round(Math.max(0, Math.min(1, x)) * 100)}%"></b></i>`).join('')}</div>`;
+const abHead = (name, line, prog, stop) => `<header class="top tr-run"><div class="row between"><div class="grow"><h1>${esc(name)}</h1><span class="small">${line}</span></div><button data-action="${stop}">Beenden</button></div>${prog.length ? abBar(prog) : ''}</header>`;
+const abTon = () => `<button data-action="mob-mute" aria-pressed="${!mobCfg().mute}">${mobCfg().mute ? 'Ton ist aus' : 'Ton ist an'}</button>`;
+const abNav = (l, r) => `<div class="tr-nav">${l || '<span></span>'}${abTon()}${r || '<span></span>'}</div>`;
+const abFig = (html) => (html ? `<div class="ab-fig">${html}</div>` : '');
+const abRow = (fig, o) => rowBtn({ ...o, cls: 'ab-r' }).replace('<span class="grow">', () => `${fig || '<span class="ab-km"></span>'}<span class="grow">`);   // Zeile mit kleiner Figur
 function mobPaint(left) {
   const a = S.mobAct; const st = mobSteps(a.list); const s = st[a.step]; const u = MB.uebungen[a.list[s.i].id]; const n = $('#mob-n'); if (!n) return;
   const reps = s.t === 'work' && u.mass === 'wdh'; n.textContent = reps ? `${a.list[s.i].wert}×` : s.t === 'work' ? mobClock(left) : left;
   $('#mob-t').textContent = reps ? `etwa ${mobClock(left)}` : ''; $('.mobi').classList.toggle('last', left <= 3 && !!a.end);
   $('#mob-rest').textContent = `noch ${Math.max(1, Math.round((left + st.slice(a.step + 1).reduce((x, y) => x + y.sec, 0)) / 60))} Min.`;
+  const own = st.filter((x) => x.i === s.i); const all = own.reduce((x, y) => x + y.sec, 0); const done = own.slice(0, own.indexOf(s)).reduce((x, y) => x + y.sec, 0) + s.sec - left; const b = document.querySelectorAll('.mobi .tr-prog b')[s.i]; if (b) b.style.width = `${Math.round((done / all) * 100)}%`;
 }
 function viewMobi() {
   const a = S.mobAct; const st = mobSteps(a.list); const s = st[a.step]; if (!s) { S.mobAct = null; return views.training(); }
   const x = a.list[s.i]; const u = MB.uebungen[x.id]; const run = !!a.end; const left = run ? Math.max(1, Math.ceil((a.end - Date.now()) / 1000)) : a.left; const next = a.list[s.i + 1]; const nextStep = st[a.step + 1];
-  const head = s.t === 'side' ? 'Seite wechseln' : u.name; const reps = s.t === 'work' && u.mass === 'wdh';
-  const line = s.t === 'ready' ? 'Bereitmachen' : s.t === 'side' ? esc(u.name) : s.t === 'rest' ? `Kurz lockern, dann Satz ${s.set + 1} von ${x.sets}` : u.seite ? `${s.side ? 'Zweite' : 'Erste'} Seite` : u.mass === 'sek' ? 'Ruhig halten' : 'In deinem Tempo';
-  const fig = mobFig(x.id, s.t === 'work' ? (u.mass === 'sek' ? 'B' : 'AB') : 'A', !!s.side);
-  const danach = s.t !== 'work' ? '' : nextStep && nextStep.t === 'side' ? 'Danach: Seite wechseln' : nextStep && nextStep.t === 'rest' ? `Danach: Satz ${nextStep.set + 1} von ${x.sets}` : next ? `Danach: ${esc(MB.uebungen[next.id].name)}` : 'Danach: fertig';
+  const reps = s.t === 'work' && u.mass === 'wdh';
+  const line = !run ? 'Angehalten' : s.t === 'ready' ? 'Bereitmachen' : s.t === 'side' ? 'Seite wechseln' : s.t === 'rest' ? `Kurz lockern, dann Satz ${s.set + 1} von ${x.sets}` : u.seite ? `${s.side ? 'Zweite' : 'Erste'} Seite` : u.mass === 'sek' ? 'Ruhig halten' : 'In deinem Tempo';
+  const danach = s.t !== 'work' ? '' : nextStep && nextStep.t === 'side' ? 'Dann Seite wechseln' : nextStep && nextStep.t === 'rest' ? `Dann Satz ${nextStep.set + 1} von ${x.sets}` : next ? `Dann ${esc(MB.uebungen[next.id].name)}` : 'Dann bist du fertig';
   setTimeout(() => { if (S.mobAct && $('#mob-n')) mobPaint(left); }, 0);
-  return `<div class="mobi" data-t="${s.t}"><div class="mobi-top"><button class="ghost" data-action="mob-stop">Aufhören</button><span class="num">${s.i + 1} von ${a.list.length} · <span id="mob-rest"></span></span><button class="ghost" data-action="mob-mute" aria-pressed="${!mobCfg().mute}">${mobCfg().mute ? 'Ton aus' : 'Ton an'}</button></div>
-    <div class="mobi-bar" aria-hidden="true">${a.list.map((_, i) => `<i class="${i < s.i ? 'on' : i === s.i ? 'now' : ''}"></i>`).join('')}</div>
-    <div class="mobi-mid">${fig}<h1>${esc(head)}</h1><p class="mobi-line">${line}</p><b class="num mobi-n" id="mob-n">${reps ? `${x.wert}×` : s.t === 'work' ? mobClock(left) : left}</b><p class="muted num" id="mob-t"></p>
-      <p class="mobi-text ${fig ? '' : 'big'}">${esc(u.text)}</p>${run ? '' : `<p class="small muted">Leichter: ${esc(u.leichter)}</p>`}<p class="muted small">${danach}</p></div>
-    <div class="mobi-btns"><button data-action="mob-prev">Zurück</button><button class="primary main" data-action="${run ? 'mob-pause' : 'mob-resume'}">${run ? 'Pause' : 'Weiter'}</button><button data-action="mob-next">Nächste</button></div></div>`;
+  return `<div class="mobi" data-t="${run ? s.t : 'halt'}">${abHead(a.name, `Übung ${s.i + 1} von ${a.list.length} · <span id="mob-rest"></span>`, a.list.map((_, i) => (i < s.i ? 1 : 0)), 'mob-stop')}
+    <div class="ab-mid"><h2 class="ab-t">${esc(u.name)}</h2><p class="ab-x">${esc(u.text)}${run ? '' : ` <b>Leichter:</b> ${esc(u.leichter)}`}</p>
+      ${abFig(mobFig(x.id, s.t === 'work' ? (u.mass === 'sek' ? 'B' : 'AB') : 'A', !!s.side))}
+      <p class="ab-l">${line}</p><b class="num mobi-n" id="mob-n">${reps ? `${x.wert}×` : s.t === 'work' ? mobClock(left) : left}</b><p class="ab-d muted"><span class="num" id="mob-t"></span><span>${danach}</span></p></div>
+    <div class="mobi-btns"><button class="${run ? '' : 'primary '}main block" data-action="${run ? 'mob-pause' : 'mob-resume'}">${run ? 'Pause' : 'Weiter'}</button>
+      ${abNav(a.step > 0 ? '<button data-action="mob-prev">‹ Zurück</button>' : '', '<button data-action="mob-next">Nächste ›</button>')}</div></div>`;
 }
 function mobEnd() {
   const a = S.mobAct; clearInterval(mobTick); const n = Object.keys(a.ok).length; S.mobAct = null;

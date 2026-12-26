@@ -70,38 +70,89 @@ const zwLong = (p) => daysBetween(p.since, dayKey()) >= 21 || (p.worse || 0) >= 
 // ---------------------------------------------------------------- Soldatentest und 6-Wochen-Plan
 // S.tests = [{ date, art: 'boden' | 'wand', liege, knie, stuetz, gehen }], S.soldat = { start, mode: 'statt' | 'dazu', base }
 const SO = [['liege', 'Liegestütze', 'So viele saubere wie möglich, höchstens zwei Minuten. Pause nur oben im Stütz.', 120, 'Wiederholungen'], ['knie', 'Kniebeugen', 'So viele wie möglich in einer Minute. Oberschenkel etwa waagrecht, Fersen am Boden.', 60, 'Wiederholungen'],
-  ['stuetz', 'Unterarmstütz', 'Halten, bis die Hüfte durchhängt.', 0, 'Sekunden'], ['gehen', '2 km flott gehen', 'Freiwillig, auch an einem anderen Tag. Flach, ohne zu laufen.', null, 'Minuten']];
+  ['stuetz', 'Unterarmstütz', 'Halten, bis die Hüfte durchhängt.', 0, 'Sekunden'], ['gehen', '2 km flott gehen', 'Freiwillig, geht auch an einem anderen Tag. Flach, ohne zu laufen. Auf der Laufbahn sind das fünf Runden.', 0, 'Minuten']];
+const SO_MAX = { liege: 300, knie: 200, stuetz: 1800, gehen: 90 }; const SO_PAUSE = 180;
+const soFig = (k, art) => ({ liege: art === 'wand' ? 'wandstuetz' : 'liegestuetz', knie: 'kniebeuge', stuetz: 'plank' })[k];
 // Woche: Runden und Anteil vom Testwert. Woche 4 ist leichter, die letzte auch, damit du frisch in den Test gehst.
 const SO_W = [[4, 0.5], [5, 0.5], [4, 0.6], [3, 0.5], [5, 0.65], [3, 0.55]];
-let soD = null; let soUhr = null; let soTick = null;
+let soArt = null; let soTick = null; let soBeep = null;
 const soLast = () => (S.tests || []).slice(-1)[0] || null;
 const soPer = () => (S.soldat && S.soldat.mode === 'statt' ? 3 : 2);
 const soDone = () => (S.soldat ? (S.extra || []).filter((x) => x.sid === 'soldat' && x.date >= S.soldat.start && x.done >= x.total / 2).length : 0);
 const soWeek = () => Math.min(6, Math.floor(soDone() / soPer()) + 1);
 const soEnd = () => !!S.soldat && soDone() >= soPer() * 6;
+function soMengen(b, w) {   // Runden und Übungen einer Woche aus den Testwerten
+  const [r, f] = SO_W[w - 1]; const n = (v, min, max) => Math.max(min, Math.min(max, Math.round(v * f)));
+  return [r, [[b.art === 'wand' ? 'wandstuetz' : 'liegestuetz', n(b.liege, 2, 40)], ['kniebeuge', n(b.knie, 4, 40)], ['bauchrudern', w < 4 ? 10 : 12], ['plank', Math.round(n(b.stuetz, 10, 90) / 5) * 5, 'Sekunden'], ['ausfalldreh', 3, 'je Seite']]];
+}
 function soSession() {
-  if (!S.soldat) return null; const b = S.soldat.base; const w = soWeek(); const [r, f] = SO_W[w - 1]; const n = (v, min, max) => Math.max(min, Math.min(max, Math.round(v * f)));
-  const t = [[b.art === 'wand' ? 'wandstuetz' : 'liegestuetz', n(b.liege, 2, 40)], ['kniebeuge', n(b.knie, 4, 40)], ['bauchrudern', w < 4 ? 10 : 12], ['plank', Math.round(n(b.stuetz, 10, 90) / 5) * 5, 'Sekunden'], ['ausfalldreh', 3, 'je Seite']];
+  if (!S.soldat) return null; const w = soWeek(); const [r, t] = soMengen(S.soldat.base, w);
   const p = zwOn(); const no = p ? ZW[p.id].kr.split(' ') : []; const l = t.filter((x) => !no.includes(x[0]));
   return { id: 'soldat', name: `Soldatenplan, Woche ${w}`, g: 'heer', level: 1, art: 'runden', runden: r, pause: 60, min: Math.round(r * 3.5), wozu: `Einheit ${Math.min(soDone() + 1, soPer() * 6)} von ${soPer() * 6}, Mengen aus deinem Test`, t: l.length ? l : [['bauchrudern', 10]] };
 }
-const soPaint = () => { const e = $('#so-uhr'); if (!e || !soUhr) return clearInterval(soTick); const s = Math.max(0, Math.floor((Date.now() - soUhr.t) / 1000)); const left = soUhr.sec ? soUhr.sec - s : s; e.textContent = mobClock(Math.max(0, left)); if (soUhr.sec && left <= 0) { soUhr = null; clearInterval(soTick); mobTone([660, 660, 880]); render(); toast('Zeit um. Wie viele waren es?'); } };
-function soSheet() {
-  const old = soLast();
-  return `<h2>Soldatentest</h2><p class="small">Aufwärmen, dann der Reihe nach mit ein paar Minuten Pause. Du misst dich nur mit dir selbst.</p>
-    <div class="chips">${[['boden', 'Liegestütze am Boden'], ['wand', 'An der Wand']].map(([v, l]) => `<button class="chip ${soD.art === v ? 'on' : ''}" data-action="so-art" data-v="${v}">${l}</button>`).join('')}</div>
-    ${SO.map(([k, n, text, sec, einh]) => { const run = soUhr && soUhr.k === k; return `<div class="so-t"><h3 class="mob-h">${n}</h3><p class="small muted">${text}</p>
-      <div class="so-r"><input data-bind="so" data-k="${k}" inputmode="decimal" value="${esc(soD[k] || '')}" placeholder="${einh}" aria-label="${n}, ${einh}">${sec === null ? '' : `<button data-action="so-uhr" data-k="${k}" data-sec="${sec}">${run ? `Stopp <span class="num" id="so-uhr"></span>` : 'Uhr starten'}</button>`}</div>
-      ${old && old[k] ? `<p class="small muted">Zuletzt ${fmt(old[k], old[k] % 1 ? 1 : 0)} am ${fmtDay(old.date)}</p>` : ''}</div>`; }).join('')}
-    <button class="primary main block" style="margin-top:18px" data-action="so-save">Auswerten</button>
-    <p class="small muted">Nicht bei Herzkrankheit, unbehandeltem Bluthochdruck, frischer Verletzung oder Infekt. Bei Brustschmerz oder Schwindel sofort aufhören.</p>`;
+const soWochen = () => { const d = soDone(); const p = soPer(); return `<div class="so-w" role="img" aria-label="Einheit ${Math.min(d + 1, p * 6)} von ${p * 6}">${SO_W.map((_, i) => `<span class="${i + 1 === soWeek() && !soEnd() ? 'h' : ''}">${i + 1}<i><b style="width:${Math.round(Math.max(0, Math.min(1, (d - i * p) / p)) * 100)}%"></b></i></span>`).join('')}</div><p class="small muted">Einheit ${Math.min(d + 1, p * 6)} von ${p * 6}, die Mengen kommen aus deinem Test.</p>`; };
+const soZahl = (k, v) => `${fmt(v, v % 1 ? 1 : 0)}${k === 'stuetz' ? ' s' : k === 'gehen' ? ' Min.' : ''}`;
+function soSheet() {   // Überblick vor dem Start
+  const old = soLast(); const nach = old && !old.gehen && daysBetween(old.date, dayKey()) <= 14;
+  return `<h2>Soldatentest</h2><p>Vier Übungen, eine nach der anderen, etwa 15 Minuten. Du misst dich nur mit dir selbst.</p>
+    <button class="primary main block" data-action="so-go">Test beginnen</button>
+    ${nach ? '<button class="block" data-action="so-go" data-nur="1">Nur die 2 km nachtragen</button>' : ''}
+    <ul class="rows ab-rows">${SO.map(([k, n, , sec]) => `<li class="ab-r"><div class="rowb">${soFig(k) ? krFig(soFig(k, soArt), 'paar') : '<span class="ab-km num">2 km</span>'}<span class="grow"><span class="rt">${n}</span><span class="rs">${old && old[k] ? `Zuletzt ${soZahl(k, old[k])}` : k === 'gehen' ? 'Freiwillig, zum Schluss' : sec ? `${sec === 120 ? 'Zwei Minuten' : 'Eine Minute'} Zeit` : 'So lange du kannst'}</span></span></div></li>`).join('')}</ul>
+    <h3 class="tr-h">Liegestütze</h3><div class="chips">${[['boden', 'Am Boden'], ['wand', 'An der Wand']].map(([v, l]) => `<button class="chip ${soArt === v ? 'on' : ''}" data-action="so-art" data-v="${v}">${l}</button>`).join('')}</div>
+    <p class="small muted">Vorher ein paar Minuten aufwärmen. Nicht bei Herzkrankheit, unbehandeltem Bluthochdruck, frischer Verletzung oder Infekt. Bei Brustschmerz oder Schwindel sofort aufhören.</p>`;
+}
+// ---- Ablauf. S.soAct = { date, art, i: Übung, ph: 'info' | 'bereit' | 'lauf' | 'wert' | 'pause', t: Beginn der Phase, v: Werte, nur: nur 2 km }
+const soOn = () => !!(S.soAct && S.soAct.ph !== 'info' && S.soAct.ph !== 'wert');
+const soSec = () => { const a = S.soAct; return a.ph === 'bereit' ? 5 : a.ph === 'pause' ? SO_PAUSE : SO[a.i][3]; };
+const soNow = () => { const s = Math.max(0, Math.floor((Date.now() - S.soAct.t) / 1000)); return soSec() ? Math.max(0, soSec() - s) : s; };
+function soPh(ph, i) {
+  const a = S.soAct; if (!a) return; a.ph = ph; if (i !== undefined) a.i = i; a.t = Date.now(); soBeep = null;
+  if (ph === 'bereit' || ph === 'lauf') mobTone(ph === 'lauf' ? [660] : [440]); save(); render(); window.scrollTo(0, 0); soLoop();
+}
+function soLoop() { clearInterval(soTick); if (soOn()) soTick = setInterval(soTickFn, 200); }
+function soTickFn() {
+  if (!soOn()) return clearInterval(soTick); const n = soNow(); const a = S.soAct;
+  if (soSec() && n <= 0) { if (a.ph === 'bereit') return soPh('lauf'); mobTone([660, 660, 880]); return soPh(a.ph === 'pause' ? 'info' : 'wert'); }
+  if (soSec() && n <= 3 && soBeep !== n) { soBeep = n; mobTone([330]); }
+  const e = $('#so-n'); if (e) { e.textContent = a.ph === 'bereit' ? n : mobClock(n); $('.mobi').classList.toggle('last', !!soSec() && n <= 3); } const b = $('.tr-bal i'); if (b) b.style.width = `${Math.round((n / SO_PAUSE) * 100)}%`;
+}
+function soStopp() {   // Uhr angehalten: gemessene Zeit übernehmen
+  const a = S.soAct; const [k, , , sec] = SO[a.i]; const s = Math.max(1, Math.floor((Date.now() - a.t) / 1000)); if (!sec) a.v[k] = k === 'gehen' ? r1(s / 60) : s; soPh('wert');
+}
+function soWeiter() {   // Wert prüfen und zur nächsten Übung
+  const a = S.soAct; const k = SO[a.i][0]; const x = num(a.v[k]) || 0; const v = k === 'gehen' ? r1(x) : Math.round(x);
+  if (!(v > 0)) return toast(k === 'gehen' ? 'Wie viele Minuten waren es?' : 'Trag eine Zahl ein, mindestens 1'); if (v > SO_MAX[k]) return toast('Schau die Zahl noch einmal an');
+  a.v[k] = v; return a.i + 1 < SO.length ? soPh('pause', a.i + 1) : soFertig();
+}
+function soFertig() {
+  const a = S.soAct; clearInterval(soTick); S.soAct = null;
+  if (a.nur) { const t = soLast(); if (t && num(a.v.gehen)) t.gehen = a.v.gehen; } else { const v = {}; for (const [k] of SO) v[k] = num(a.v[k]) || 0; S.tests = [...(S.tests || []).filter((x) => x.date !== a.date), { date: a.date, art: a.art, ...v }]; }
+  save(); render(); mobTone([660, 660, 880]); openLive(soResult);
+}
+function viewSo() {
+  const a = S.soAct; const [k, n, text, sec, einh] = SO[a.i]; const old = soLast(); const alt = old && old[k] && (k !== 'liege' || old.art === a.art) ? old[k] : 0; const fig = soFig(k, a.art); const f = (m) => (fig ? abFig(krFig(fig, m)) : '<span class="ab-luft"></span>');
+  const uhr = (v) => `<b class="num mobi-n" id="so-n">${v}</b>`; const zuletzt = alt ? `Zuletzt ${soZahl(k, alt)}` : ''; let mid; let main; let l = ''; let r = '';
+  if (a.ph === 'pause') {
+    mid = `<h2 class="ab-t">Pause</h2><p class="ab-x">Dann ${n}. ${k === 'gehen' ? 'Zieh dich dafür an, oder mach es an einem anderen Tag.' : 'Schüttel dich aus und trink einen Schluck.'}</p>${f('A')}${uhr(mobClock(soNow()))}<div class="tr-bal"><i style="width:${Math.round((soNow() / SO_PAUSE) * 100)}%"></i></div>`; main = ['so-ph', 'Gleich weiter', 'info'];
+  } else if (a.ph === 'wert') {
+    mid = `<h2 class="ab-t">${n}</h2><p class="ab-x">${sec ? 'Wie viele saubere waren es?' : k === 'gehen' ? 'Wie lange hast du gebraucht?' : 'Passt die Zeit?'}${zuletzt ? ` ${zuletzt}.` : ''}</p>${f('A')}
+      <div class="tr-num"><button data-action="so-step" data-d="-1" aria-label="weniger">−</button><label><input class="num" data-bind="so" data-k="${k}" inputmode="${k === 'gehen' ? 'decimal' : 'numeric'}" value="${esc(trKgTxt(a.v[k]))}" placeholder="–" style="width:${trCh(a.v[k])}" aria-label="${n}, ${einh}"><span>${sec ? 'Mal' : k === 'gehen' ? 'Min.' : 'Sek.'}</span></label><button data-action="so-step" data-d="1" aria-label="mehr">+</button></div>`;
+    main = ['so-weiter', a.i + 1 < SO.length ? 'Weiter' : 'Ergebnis ansehen']; l = '<button data-action="so-ph" data-v="info">Noch einmal</button>';
+  } else {
+    const lauf = a.ph === 'lauf'; const bereit = a.ph === 'bereit';
+    mid = `<h2 class="ab-t">${n}${k === 'liege' && a.art === 'wand' ? ' an der Wand' : ''}</h2><p class="ab-x">${text}</p>${f(lauf && sec ? 'AB' : 'A')}<p class="ab-l">${bereit ? 'Bereitmachen' : zuletzt || (lauf ? (sec ? 'Zähl laut mit' : 'Los') : 'Leg das Handy so hin, dass du es siehst')}</p>${uhr(bereit ? soNow() : lauf ? mobClock(soNow()) : mobClock(sec))}`;
+    main = lauf ? ['so-stopp', 'Fertig'] : bereit ? ['so-ph', 'Doch noch nicht', 'info'] : ['so-ph', 'Uhr starten', k === 'gehen' ? 'lauf' : 'bereit'];
+    if (a.ph === 'info') { l = '<button data-action="so-ph" data-v="wert">Zahl eintragen</button>'; r = k === 'gehen' && !a.nur ? '<button data-action="so-fertig">Heute nicht</button>' : ''; }
+  }
+  return `<div class="mobi" data-t="${a.ph === 'lauf' ? 'work' : 'rest'}">${abHead('Soldatentest', a.nur ? '2 km nachtragen' : `Übung ${a.i + 1} von ${SO.length}`, a.nur ? [] : SO.map((_, i) => (i < a.i ? 1 : i === a.i && a.ph === 'wert' ? 0.8 : i === a.i && a.ph === 'lauf' ? 0.4 : 0)), 'so-stop')}<div class="ab-mid">${mid}</div>
+    <div class="mobi-btns"><button class="${a.ph === 'bereit' ? '' : 'primary '}main block" data-action="${main[0]}" data-v="${main[2] || ''}">${main[1]}</button>${abNav(l, r)}</div></div>`;
 }
 function soResult() {
-  const l = S.tests || []; const t = l[l.length - 1]; const o = l.length > 1 ? l[l.length - 2] : null; const plans = S.plans.some((p) => p.exercises.length); const running = S.soldat && !soEnd();
-  return `<h2>Dein Ergebnis</h2><ul class="kv">${SO.filter(([k]) => t[k]).map(([k, n, , , e]) => { const same = o && o[k] && (k !== 'liege' || o.art === t.art); const d = same ? t[k] - o[k] : 0; return `<li><span>${n}${k === 'liege' && t.art === 'wand' ? ' an der Wand' : ''}${same ? `<span class="muted small so-v">${d === 0 ? 'gleich' : `${d > 0 ? '+' : '−'}${fmt(Math.abs(d), d % 1 ? 1 : 0)} seit ${fmtDay(o.date)}`}</span>` : ''}</span><b class="num">${fmt(t[k], t[k] % 1 ? 1 : 0)} ${e === 'Wiederholungen' ? '' : e === 'Sekunden' ? 's' : 'Min.'}</b></li>`; }).join('')}</ul>
-    <h3 class="mob-h">6 Wochen, dann noch einmal</h3><p class="small">Runden aus Liegestütz, Kniebeuge, Rudern am Boden, Unterarmstütz und Beweglichkeit. Die Mengen kommen aus deinem Test und werden mehr, Woche 4 ist leichter.${running ? ' Ein neuer Start ersetzt den laufenden Plan.' : ''}</p>
-    <button class="primary main block" data-action="so-start" data-v="${plans ? 'dazu' : 'statt'}">${plans ? 'Zum Krafttraining dazu, 2 Mal pro Woche' : 'Plan starten, 3 Mal pro Woche'}</button>
-    ${plans ? '<button class="block" data-action="so-start" data-v="statt">Statt Krafttraining, 3 Mal pro Woche</button>' : ''}<button class="ghost block" data-action="close-sheet">Nur der Test</button>`;
+  const l = S.tests || []; const t = l[l.length - 1]; if (!t) return '<h2>Soldatentest</h2>'; const o = l.length > 1 ? l[l.length - 2] : null; const plans = S.plans.some((p) => p.exercises.length); const running = S.soldat && !soEnd(); const [r, m] = soMengen(t, 1);
+  return `<h2>Dein Ergebnis</h2><ul class="so-e">${SO.filter(([k]) => t[k]).map(([k, n]) => { const same = o && o[k] && (k !== 'liege' || o.art === t.art); const d = same ? r1(t[k] - o[k]) : 0; return `<li><span>${n}${k === 'liege' && t.art === 'wand' ? ' an der Wand' : ''}${same ? `<span class="muted small so-v">${d === 0 ? `gleich wie ${fmtDay(o.date)}` : `${d > 0 ? '+' : '−'}${fmt(Math.abs(d), d % 1 ? 1 : 0)} seit ${fmtDay(o.date)}`}</span>` : ''}</span><b class="num">${soZahl(k, t[k])}</b></li>`; }).join('')}</ul>
+    ${running ? `<h3 class="tr-h">Dein Plan läuft</h3>${soWochen()}<p class="small">Mit einem neuen Start rechnet der Plan ab Woche 1 mit den Werten von heute.</p>` : `<h3 class="tr-h">6 Wochen, dann noch einmal</h3><p>Zum Start ${r} Runden: ${m.map((x) => esc(krAmount(x))).join(', ')}. Dann wird es mehr, Woche 4 ist leichter.</p>`}
+    <button class="${running ? '' : 'primary '}main block" data-action="so-start" data-v="${plans ? 'dazu' : 'statt'}">${plans ? 'Zum Krafttraining dazu, 2 Mal pro Woche' : 'Plan starten, 3 Mal pro Woche'}</button>
+    ${plans ? '<button class="block" data-action="so-start" data-v="statt">Statt Krafttraining, 3 Mal pro Woche</button>' : ''}<button class="ghost block" data-action="close-sheet">${running ? 'Plan so lassen' : 'Nur der Test'}</button>`;
 }
 function soRow() {
   const t = soLast(); return rowBtn({ act: 'so-open', label: 'Soldatentest', sub: S.soldat && !soEnd() ? `Plan läuft: Woche ${soWeek()} von 6` : t ? `Zuletzt am ${fmtDay(t.date)}` : 'Vier Übungen, danach ein Plan für 6 Wochen' }) + (S.soldat ? rowBtn({ act: 'so-del', label: 'Soldatenplan beenden' }) : '');
@@ -138,7 +189,7 @@ const tvRe = () => { const v = tvVid(); const t = v ? v.currentTime : 0; const y
 
 function zwChange(el) {   // Eingaben aus dieser Datei, true = erledigt
   const b = el.dataset.bind;
-  if (b === 'so') { if (soD) soD[el.dataset.k] = el.value; return true; }
+  if (b === 'so') { if (S.soAct) { S.soAct.v[el.dataset.k] = el.value; el.style.width = trCh(el.value); save(); } return true; }
   if (b === 'tv-name') { tvName = el.value; tvOpen(); return true; }
   if (b === 'tv-file') { const f = el.files && el.files[0]; if (!f) return true; tvFree(); tvUrl = URL.createObjectURL(f); tvOpen(); return true; }
   return false;
@@ -155,13 +206,12 @@ const ZW_ACTIONS = {
     else if (v === 'schlecht') { p.worse = (p.worse || 0) + 1; if (p.phase > 1) p.at = t; p.phase = 1; msg = 'Einen Schritt zurück, wir weichen wieder aus'; }
     save(); render(); toast(msg, () => { S.pain = old; }); if (S.pain && v !== 'gut' && zwLong(S.pain)) openLive(zwShow);
   },
-  'so-open': () => { if (isPreg()) return; const t = soLast(); soUhr = null; soD = { art: t ? t.art : 'boden' }; openLive(soSheet); }, 'so-art': (el) => { soD.art = el.dataset.v; render(); },
-  'so-uhr': (el) => { const { k } = el.dataset; const sec = Number(el.dataset.sec); clearInterval(soTick); unlockAudio();
-    if (soUhr && soUhr.k === k) { if (!sec) soD[k] = String(Math.max(1, Math.floor((Date.now() - soUhr.t) / 1000))); soUhr = null; render(); return; }
-    soUhr = { k, sec, t: Date.now() }; render(); soPaint(); soTick = setInterval(soPaint, 250); },
-  'so-save': () => { const v = {}; for (const [k] of SO) v[k] = k === 'gehen' ? r1(Math.max(0, num(soD[k]) || 0)) : Math.round(Math.max(0, num(soD[k]) || 0));
-    if (!v.liege || !v.knie || !v.stuetz) return toast('Trag Liegestütze, Kniebeugen und Unterarmstütz ein'); if (v.liege > 300 || v.knie > 200 || v.stuetz > 1800 || v.gehen > 90) return toast('Schau die Werte noch einmal an');
-    clearInterval(soTick); soUhr = null; S.tests = [...(S.tests || []).filter((x) => x.date !== dayKey()), { date: dayKey(), art: soD.art, ...v }]; save(); render(); openLive(soResult); },
+  'so-open': () => { if (isPreg()) return; const t = soLast(); soArt = t ? t.art : 'boden'; openLive(soSheet); }, 'so-art': (el) => { soArt = el.dataset.v; render(); },
+  'so-go': (el) => { if (isPreg()) return; if (S.active || S.mobAct || S.krAct) return toast('Zuerst das laufende Training beenden'); unlockAudio(); const nur = !!el.dataset.nur; S.soAct = { date: dayKey(), art: soArt || 'boden', v: {}, ...(nur ? { nur } : {}) }; closeSheet(); view = 'training'; soPh('info', nur ? 3 : 0); },
+  'so-ph': (el) => { unlockAudio(); soPh(el.dataset.v); }, 'so-stopp': () => soStopp(), 'so-weiter': () => { unlockAudio(); soWeiter(); }, 'so-fertig': () => soFertig(),
+  'so-step': (el) => { const a = S.soAct; const k = SO[a.i][0]; const d = Number(el.dataset.d); const old = soLast(); const v = num(a.v[k]) > 0 ? num(a.v[k]) + d * (k === 'gehen' ? 0.1 : 1) : (old && old[k]) || { liege: 10, knie: 20, stuetz: 30, gehen: 20 }[k];
+    a.v[k] = k === 'gehen' ? r1(Math.max(0.1, v)) : Math.max(1, Math.round(v)); save(); const i = $('.tr-num input'); i.value = trKgTxt(a.v[k]); i.style.width = trCh(a.v[k]); },
+  'so-stop': () => { if (!confirm(S.soAct.nur ? 'Hier aufhören?' : 'Test abbrechen? Die Werte von heute werden nicht gespeichert.')) return; clearInterval(soTick); S.soAct = null; save(); render(); },
   'so-start': (el) => { const b = soLast(); if (!b) return; S.soldat = { start: dayKey(), mode: el.dataset.v, base: { art: b.art, liege: b.liege, knie: b.knie, stuetz: b.stuetz } }; save(); closeSheet(); go('training'); toast('Der Coach baut den Plan ab jetzt ein'); },
   'so-del': () => { const old = S.soldat; S.soldat = null; save(); render(); toast('Plan beendet, dein Test bleibt', () => { S.soldat = old; }); },
   'tv-open': (el) => { tvFree(); tvName = trainName(el.dataset.name || ''); if (!tvName || !trainCue(tvName)) tvName = el.dataset.name ? el.dataset.name : (coachPlans().flatMap((p) => p.exercises).map((e) => trainName(e.name)).find((n) => trainCue(n)) || 'Kniebeuge'); tvOpen(); },
