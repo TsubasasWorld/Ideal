@@ -40,9 +40,9 @@ function cardioSheet() {
 }
 
 // ---- Zeilen im Training
-function krRows() {
-  const preg = isPreg(); const m = cardioWeek(weekStart()); const any = (S.extra || []).some((x) => x.kind === 'cardio'); const g = cardioGoal();
-  return `<ul class="rows" style="margin:20px 0">${preg ? '' : rowBtn({ act: 'kr-list', label: 'Abwechslung', sub: 'Zehn Minuten, Kettlebell, Militär, Kartenspiel, Tiergang' })}${rowBtn({ act: 'ca-open', label: 'Ausdauer eintragen', sub: preg ? (m ? `Diese Woche ${m} Min.` : 'Gehen, Rad, Schwimmen') : any || m ? `Diese Woche ${m} von ${g} Min.${m >= g ? ', geschafft' : ''}` : 'Gehen, Rad, Laufen, Stiegen' })}</ul>`;
+function krCardioRow() {
+  const m = cardioWeek(weekStart()); const any = (S.extra || []).some((x) => x.kind === 'cardio'); const g = cardioGoal();
+  return rowBtn({ act: 'ca-open', label: 'Ausdauer eintragen', sub: isPreg() ? (m ? `Diese Woche ${m} Min.` : 'Gehen, Rad, Schwimmen') : any || m ? `Diese Woche ${m} von ${g} Min.${m >= g ? ', geschafft' : ''}` : 'Gehen, Rad, Laufen, Stiegen' });
 }
 
 // ---- Auswahl und Vorschau
@@ -50,8 +50,7 @@ let krTab = null; let krId = null; let krDeck = 13;
 const krHas = (g) => !g || ((((S.trainCfg || {}).home || {}).equip) || []).includes(g);
 function krListSheet() {
   const tab = krTab || (krHas('kb') ? 'kb' : 'ohne'); const l = KR.sessions.filter((s) => (s.tab || s.g || 'ohne') === tab);
-  return `<h2>Abwechslung</h2><p class="muted small">Kurze Einheiten für Tage, an denen der normale Plan nicht freut. Sie ersetzen das Krafttraining nicht ganz, zählen aber als Bewegung.</p>
-    <div class="chips">${[['zehn', 'Zehn Minuten'], ['kb', 'Kettlebell'], ['heer', 'Militär'], ['ohne', 'Ohne Geräte'], ['proben', 'Kleine Proben']].map(([v, t]) => `<button class="chip ${tab === v ? 'on' : ''}" data-action="kr-tab" data-v="${v}">${t}</button>`).join('')}</div>
+  return `<h2>${(TR_KURZ.find(([v]) => v === tab) || TR_KURZ[0])[1]}</h2><p class="muted small">Für Tage, an denen der normale Plan nicht freut. Ersetzt das Krafttraining nicht ganz, zählt aber als Bewegung.</p>
     <ul class="rows">${tab === 'proben' ? KR.proben.map((p) => { const b = krBest(p.id); return rowBtn({ act: 'kr-open', data: `data-id="probe-${p.id}"`, label: KR.moves[p.id].name, sub: b ? `Bisher ${mobClock(b)} Min.` : esc(p.wozu) }); }).join('')
       : l.map((s) => rowBtn({ act: 'kr-open', data: `data-id="${s.id}"`, label: esc(tab === 'zehn' ? { 'zehn-frei': 'Ohne Geräte', 'zehn-ab': 'Absteigend', 'zehn-swing': 'Mit Kugel', 'zehn-reissen': 'Reißen mit Kugel', 'zehn-scheibe': 'Mit Hantelscheibe' }[s.id] : s.name), sub: esc(s.wozu), val: tab === 'zehn' ? (krZehn(s.id, krSize(s.id)) ? `<span class="rv num">${krZahl(krZehn(s.id, krSize(s.id)).laps.length)}</span>` : '') : `<span class="muted rv">${s.min} Min.</span>` })).join('')}</ul>
     ${tab === 'zehn' ? '<p class="muted small">So viele Runden wie möglich, beim nächsten Mal schlägst du dich selbst. Das ist anstrengend: einmal, höchstens zweimal pro Woche reicht.</p>' : ''}${tab === 'heer' ? `<ul class="rows">${soRow()}${rowBtn({ act: 'ca-open', data: 'data-art="rucksack"', label: 'Rucksackmarsch eintragen', sub: 'Flott gehen mit leichtem Gewicht am Rücken' })}</ul><p class="muted small">Kraft, Ausdauer und Beweglichkeit in einem, ohne Geräte. Alles in deinem Tempo, hier schreit niemand.</p>` : ''}${tab === 'kb' ? '<p class="muted small">Zum Lernen lieber zu leicht als zu schwer: eine Kugel, die du achtmal sauber über den Kopf drücken kannst.</p>' : ''}`;
@@ -158,7 +157,7 @@ function krEnd() {
   openSheet(`<h2>${a.laps ? krZahl(a.laps.length) : s.art === 'probe' ? mobClock(sec) : `${min} ${min === 1 ? 'Minute' : 'Minuten'}`}</h2><p>${esc(s.name)}. ${line}</p><button class="primary main block" data-action="close-sheet">Fertig</button>`);
 }
 const KR_ACTIONS = {
-  'kr-list': () => { if (!isPreg()) openLive(krListSheet); }, 'kr-tab': (el) => { krTab = el.dataset.v; render(); }, 'kr-open': (el) => { krId = el.dataset.id; openLive(krPreview); },
+  'kr-list': (el) => { if (isPreg()) return; if (el && el.dataset.v) krTab = el.dataset.v; openLive(krListSheet); }, 'kr-open': (el) => { krId = el.dataset.id; openLive(krPreview); },
   'kr-deck': (el) => { krDeck = Number(el.dataset.v); render(); }, 'kr-go': () => krGo(), 'kr-pause': () => krPause(), 'kr-lap': () => { unlockAudio(); krLap(); }, 'kr-unlap': () => { if (S.krAct && S.krAct.laps) { S.krAct.laps.pop(); save(); render(); } }, 'kr-size': (el) => { S.krSize = { ...(S.krSize || {}), [krId]: el.dataset.v }; save(); render(); }, 'kr-resume': () => krResume(),
   'kr-next': () => { if (S.krAct) { unlockAudio(); krStep(); } }, 'kr-count': () => { if (S.krAct) { S.krAct.cnt++; save(); render(); } },
   'kr-stop': () => { const run = krOn(); krPause(); if (confirm('Hier aufhören? Was du geschafft hast, wird gespeichert.')) krEnd(); else if (run) krResume(); },

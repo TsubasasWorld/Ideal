@@ -81,7 +81,7 @@ function coachNow() {
           : gap === null ? 'Dein erstes Training. Fang leicht an, das richtige Gewicht findest du beim Tun.'
             : `${since >= 2 && since < 15 ? `${m.length > 4 ? 'Der ganze Körper hat' : `${coachList(m)} ${m.length > 1 ? 'haben' : 'hat'}`} sich ${since} Tage erholt. ` : since === 1 ? 'Diese Muskeln waren gestern dran, nimm es heute ruhiger. ' : ''}Das ist Training ${n + 1}${n < goal ? ` von ${goal}` : ''} diese Woche.`;
     const pain = zw.out.length ? ` ${ZW[S.pain.id].name}: ${S.pain.phase > 1 ? `${zw.out.length === 1 ? 'eine Übung' : `${zw.out.length} Übungen`} mit weniger Gewicht` : `${zw.out.length === 1 ? 'eine Übung ist' : `${zw.out.length} Übungen sind`} angepasst`}.` : '';
-    return { kind, plan, light, title: plan.name, sub: `${coachMin(ex)} Min. · ${ex.length} ${ex.length === 1 ? 'Übung' : 'Übungen'}${deloadActive() ? ' · Entlastungswoche' : ''}`, why: own + why + pain, go: ['coach-kraft', ''], btn: 'Training starten' };
+    return { kind, plan, light, ex, title: plan.name, sub: `${coachMin(ex)} Min. · ${ex.length} ${ex.length === 1 ? 'Übung' : 'Übungen'}${deloadActive() ? ' · Entlastungswoche' : ''}`, why: own + why + pain, go: ['coach-kraft', ''], btn: 'Training starten' };
   }
   if (kind === 'mob') { const rt = coachMob(st, tired, c.short); return { kind, title: 'Beweglichkeit', sub: `${rt.name} · ${mobMin(mobList(rt))} Min.`, why: own + (gap === 1 ? 'Gestern war Krafttraining. Die Muskeln bauen heute auf, die Gelenke dürfen sich bewegen.' : `Diese Woche ${st.mob} von 3 Einheiten für die Beweglichkeit.`), go: ['mob-open', `data-id="${rt.id}"`], btn: "Los geht's" }; }
   if (kind === 'spass') { const s = spass; return { kind, title: s.name, sub: `${s.g === 'kb' ? 'Kettlebell' : s.g === 'heer' ? 'Militär' : 'Ohne Geräte'} · ${s.min} Min.`, why: `${own}${s.wozu}.${s.id === 'soldat' ? '' : ' Einmal pro Woche darf es etwas anderes sein.'}`, go: ['kr-open', `data-id="${s.id}"`], btn: "Los geht's" }; }
@@ -114,22 +114,6 @@ function coachFood() {   // Beim Essen: was heute noch gut passt
   const type = nextMealType(); const m = mealRecs(kLeft, pLeft, type, null, 0).list[0]; if (!m) return '';
   return `<ul class="rows">${rowBtn({ act: 'coach-food', data: `data-t="${type}"`, label: `Zum Essen: ${esc(gdName(m.tpl))}`, sub: `${fmt(m.p)} g Eiweiß, heute fehlen noch ${fmt(pLeft)} g` })}</ul>`;
 }
-function coachCard() {
-  if (!coachShown()) return '';
-  const x = coachNow(); const c = coachCfg(); const still = S.profile.sex === 'f' && ((S.settings.supp || {}).phase === 'still');
-  const other = coachPlace() === 'gym' ? 'home' : 'gym'; const hasOther = progList().some(([id]) => id === other); const act = x.go && x.kind !== 'plan' && x.go[0] !== 'so-open' && !/soldat/.test(x.go[1]);
-  const chip = (k, l, on) => `<button class="chip ${on ? 'on' : ''}" data-action="coach-set" data-k="${k}" aria-pressed="${!!on}">${l}</button>`;
-  return `<div class="card" id="coach"><h2>Coach</h2><p class="coach-t">${esc(x.title)}</p>${x.sub ? `<p class="muted small coach-s">${esc(x.sub)}</p>` : ''}
-    <p class="small">${esc(x.why)}</p>${still && x.kind !== 'frei' && x.kind !== 'fertig' ? '<p class="small">Nach einer Geburt zuerst Hebamme oder Beckenboden-Physiotherapie fragen, was schon geht.</p>' : ''}
-    ${x.go ? `<button class="primary main block" data-action="${x.go[0]}" ${x.go[1]}>${x.btn}</button>` : ''}
-    ${x.cool ? '<button class="block" data-action="mob-open" data-id="abend-8">Noch ruhig dehnen, 8 Min.</button>' : ''}
-    ${x.fix ? '' : `<div class="chips">${act ? chip('short', 'Weniger Zeit', c.short) + chip('tired', 'Bin müde', c.tired) : ''}${act && x.kind === 'kraft' && hasOther ? chip('place', other === 'home' ? 'Bin zuhause' : 'Bin im Studio', false) : ''}<button class="chip" data-action="coach-other">Was anderes</button></div>`}
-    ${x.kind === 'plan' ? '' : zwCard()}
-    ${coachFood()}
-    <details ${keep('coach-week')}><summary>Deine Woche</summary><ul class="list coach-w">${coachWeek().map(([i, t, s]) => `<li class="${s}"><b>${COACH_WD[i]}</b><span class="grow">${esc(t) || '<span class="muted">–</span>'}</span>${s === 'heute' ? '<span class="muted small">heute</span>' : ''}</li>`).join('')}</ul>
-      ${coachTooMuch() ? `<p class="small">Deine Pläne belasten jedes Mal fast den ganzen Körper. Dafür sind 3 bis 4 Trainings pro Woche genug. Für ${trainGoal()} passt ein aufgeteilter Plan besser.</p>` : ''}
-      <p class="muted small">Der Plan rechnet jeden Tag neu. Verpasstes schiebt sich weiter, ohne dass sich etwas aufstaut. Wie oft du trainieren willst, stellst du im Profil ein.</p></details></div>`;
-}
 function coachTodayCard() {   // kurz auf „Heute“
   const x = coachNow();
   return `<div class="card"><div class="row between"><h2>Training</h2><span class="muted small">${workoutsThisWeek()} / ${trainGoal()} diese Woche</span></div>
@@ -144,8 +128,8 @@ function coachOtherSheet() {
 const COACH_ACTIONS = {
   'coach-set': (el) => { const c = { ...coachCfg() }; const k = el.dataset.k; if (k === 'place') c.place = coachPlace() === 'gym' ? 'home' : 'gym'; else c[k] = !c[k]; S.coach = c; save(); render(); },
   'coach-other': () => openLive(coachOtherSheet),
-  'coach-pick': (el) => { const c = { ...coachCfg() }; if (el.dataset.v) { c.kind = el.dataset.v; c.n = coachCount(); } else delete c.kind; S.coach = c; save(); closeSheet(); render(); },
-  'coach-kraft': () => { const x = coachNow(); if (x.kind === 'kraft') startWorkout(x.plan.id, { light: x.light, short: !!coachCfg().short }); },
+  'coach-pick': (el) => { trPage = null; const c = { ...coachCfg() }; if (el.dataset.v) { c.kind = el.dataset.v; c.n = coachCount(); } else delete c.kind; S.coach = c; save(); closeSheet(); render(); },
+  'coach-kraft': () => { const x = coachNow(); if (x.kind === 'kraft') { closeSheet(); startWorkout(x.plan.id, { light: x.light, short: !!coachCfg().short }); } },
   'coach-food': (el) => { foodDate = dayKey(); mrType = el.dataset.t; mrStyle = null; mrSeed = 0; openLive(suggestSheet); },
 };
 

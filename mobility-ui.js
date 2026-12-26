@@ -99,15 +99,13 @@ const mobAmount = (x) => { const u = MB.uebungen[x.id]; return `${x.sets > 1 ? `
 const mobSessions = (from, to = dayKey()) => (S.mobility || []).filter((m) => m.date >= from && m.date <= to);
 
 // ---- Zeilen im Training
-function mobCard() {
-  if (isPreg()) return `<ul class="rows mob-rows">${rowBtn({ act: 'mob-ex-list', label: 'Mobility', sub: 'In der Schwangerschaft schlägt Ideal keine Abläufe vor. Frag deine Hebamme oder Physiotherapie. Die Übungen kannst du nachlesen.' })}</ul>`;
+const mobPregRow = () => rowBtn({ act: 'mob-ex-list', label: 'Beweglichkeit', sub: 'In der Schwangerschaft schlägt Ideal keine Abläufe vor. Frag deine Hebamme oder Physiotherapie. Die Übungen kannst du nachlesen.' });
+function mobCard() {   // Abschnitt unter „Andere Einheit“
   const c = mobCfg(); const id = c.prog ? `prog:${c.prog.id}` : mobRoutine(c.last) ? c.last : 'taeglich-5'; const rt = mobRoutine(id) || mobRoutine('taeglich-5'); if (!rt) return '';
   const l = mobList(rt); const n = mobSessions(weekStart()).filter((m) => m.kind !== 'vor').length;
   const sub = rt.prog ? `Woche ${rt.week} von ${rt.prog.wochen.length} · ${c.prog.n || 0} von 3 Einheiten · ${mobMin(l)} Min.` : `${mobMin(l)} Min. · ${l.length} Übungen${n ? ` · diese Woche ${n} Mal` : ''}`;
   const after = S.workouts.some((w) => w.date === dayKey()) && !mobSessions(dayKey()).some((m) => m.kind === 'nach'); const cool = mobRoutine('abend-8');
-  return `<div class="card" id="mob-card"><h2>Mobility</h2><p style="margin:0 0 2px"><b>${esc(rt.name)}</b></p><p class="muted small" style="margin:0 0 12px">${sub}</p>
-    <button class="block" data-action="mob-open" data-id="${rt.id}">Starten</button>
-    <ul class="rows">${after && cool ? rowBtn({ act: 'mob-open', data: 'data-id="abend-8"', label: 'Ausklang nach dem Training', sub: `Ruhig dehnen · ${mobMin(mobList(cool))} Min.` }) : ''}${rowBtn({ act: 'mob-list', label: 'Alle Abläufe', sub: 'Sitzen, Rücken, Hüfte, vor dem Training, 4-Wochen-Programme' })}</ul></div>`;
+  return `<section id="mob-card"><h2 class="tr-h">Beweglichkeit</h2><ul class="rows">${rowBtn({ act: 'mob-open', data: `data-id="${rt.id}"`, label: esc(rt.name), sub })}${after && cool ? rowBtn({ act: 'mob-open', data: 'data-id="abend-8"', label: 'Ausklang nach dem Training', sub: `Ruhig dehnen · ${mobMin(mobList(cool))} Min.` }) : ''}${rowBtn({ act: 'mob-list', label: 'Alle Abläufe', sub: 'Sitzen, Rücken, Hüfte, vor dem Training, 4-Wochen-Programme' })}</ul></section>`;
 }
 function mobWarmId(a) {   // passend zur ersten großen Übung des heutigen Trainings
   const keys = Object.keys(MB.vor).sort((x, y) => y.length - x.length);
