@@ -44,7 +44,9 @@ Persönliche iPhone-App ohne App Store und ohne Entwickler-Lizenz:
 
 **„Heute“ anpassen** – ⚙️ unten auf „Heute“ oder im Profil: Vorlagen (🎯 Abnehmen, 🏋 Training, 💚 Gesund bleiben, 🧘 Minimal), Karten mit ↑↓ sortieren, An/Aus bzw. Auto/Immer/Aus, Zeilen der Tageskarte (Schritte, Naschen, Gewicht, Ziel, Details offen) ein- und ausblenden.
 
-**Heute schlank** – nur das Wichtige: Ring & Makros, Schritte, Naschen, Gewicht, Ziel. Verbrauch, Bilanz und Etappen sind eingeklappt; Morgen-Check und Trainingskarte erscheinen erst, wenn du trainierst; Supplemente hinzufügen über „Bearbeiten“; „Was soll ich essen?“ zeigt erst einen Vorschlag. Sonntag/Montag: kleine Karte „diese Woche vs. letzte“ (Ø kcal, Eiweiß-Tage, Gewichtstrend), der ganze Wochenbericht per Tipp.
+**Heute kurz** – unter dem Ring nur kurze Zeilen: Naschen, Schritte, Gewicht und ein Vorschlag für die nächste Mahlzeit; ein Tipp öffnet die Einzelheiten (Verlauf und Heißhunger, Prognose, Etappen, Verbrauch, Bilanz, „Was soll ich essen?“ mit allen Filtern). „Noch offen“ zeigt Supplemente als eine Zeile und nur, was du selbst abhakst; Erledigtes verschwindet und lässt sich über „x von y erledigt“ zurücknehmen. Hinweise: höchstens einer offen, der Rest auf Tipp. Morgen-Check und Trainingskarte erscheinen erst, wenn du trainierst.
+
+**Profil als Liste** – jeder Punkt öffnet seine Unterseite, darunter bleibt die Liste an derselben Stelle.
 
 **Meal-Prep für 2** – „👥 für 2 Personen“: Einkaufsliste und Kochanleitung doppelt, eingetragen wird nur deine Portion.
 
@@ -110,7 +112,7 @@ Persönliche iPhone-App ohne App Store und ohne Entwickler-Lizenz:
 
 **Verlauf** – geglätteter Gewichtstrend, Tempo-Check („zu schnell → mehr essen“), Kalorien der letzten 7 Tage, Kraftkurve pro Übung (Muskelerhalt im Blick).
 
-Alle Daten bleiben **lokal am iPhone**. Backup unter *Profil → Backup exportieren*.
+Alle Daten bleiben **lokal am iPhone**. Backup unter *Profil → Backup und Import*.
 
 ## Aufs iPhone bringen
 
@@ -137,7 +139,7 @@ Sprüche anpassen: `quotes.json` bearbeiten (gilt für App und Widget). Ohne `AP
 
 ## Tests
 
-64 automatische Tests prüfen die Hauptabläufe (Essen, Suche, Etiketten-Parser, Favoriten, Plan für morgen, Naschen, Supplemente, Schritte, Training, Check-in, Wochenplaner, Boxen, Module, Backup, Yazio-Import, Muster, Backup-Erinnerung, Meal-Prep, Portionen, Bewertung, neue Lebensmittellisten, Supplement-Check, Beste Wahl unterwegs, Diät-Pause, Wochenkonto, Meal-Prep für 2, schlankes Dashboard, „Heute“ anpassen, Supplement-Check für alle, Einnahmezeiten, Supplement-Rhythmus, Blutwerte/Vorrat/Eiweiß pro Mahlzeit/Tempo, Sattmacher, Tempo mit einem Jahr Daten) in einem simulierten iPhone:
+68 automatische Tests prüfen die Hauptabläufe (Essen, Suche, Etiketten-Parser, Favoriten, Plan für morgen, Naschen, Supplemente, Schritte, Training, Check-in, Wochenplaner, Boxen, Module, Backup, Yazio-Import, Muster, Backup-Erinnerung, Meal-Prep, Portionen, Bewertung, neue Lebensmittellisten, Supplement-Check, Beste Wahl unterwegs, Diät-Pause, Wochenkonto, Meal-Prep für 2, schlankes Dashboard, „Heute“ anpassen, Supplement-Check für alle, Einnahmezeiten, Supplement-Rhythmus, Blutwerte/Vorrat/Eiweiß pro Mahlzeit/Tempo, Sattmacher, Tempo mit einem Jahr Daten) in einem simulierten iPhone:
 
 ```bash
 npm install

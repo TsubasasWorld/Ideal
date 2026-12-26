@@ -26,8 +26,8 @@ test('Erststart: Profil anlegen, Ziele werden berechnet', async () => {
 
 test('App-Version wird im Profil angezeigt', async () => {
   const p = await openApp(srv.url, baseState());
-  await p.click('#nav [data-nav=settings]');
-  assert.match(await p.textContent('#main'), /App-Version \d{4}-\d{2}-\d{2}/);
+  await p.click('#nav [data-nav=settings]'); await p.click('[data-action=pf][data-id=info]');
+  assert.match(await p.textContent('#sheet'), /App-Version \d{4}-\d{2}-\d{2}/);
   noErrors(p);
 });
 
@@ -181,7 +181,7 @@ test('Supplement-Check: Aufräumen entfernt Unnötiges, Vorauswahl Basis/Optiona
 
 test("Beste Wahl unterwegs: McDonald's-Kombis und Gasthaus-Gerichte passend zu den restlichen kcal", async () => {
   const p = await openApp(srv.url, baseState());
-  await p.click('[data-action=suggest][data-place=mcd]');
+  await p.click('[data-action=suggest-open]'); await p.click('[data-action=suggest][data-place=mcd]');
   const rows = await p.$$eval('#suggest li .title', (e) => e.map((x) => x.textContent));
   assert.ok(rows.length >= 3, 'Vorschläge: ' + rows);
   assert.ok(!rows.some((r) => /McFlurry|Shake|Latte|Cappuccino/.test(r)), 'keine Desserts/Kaffees: ' + rows);
@@ -189,7 +189,7 @@ test("Beste Wahl unterwegs: McDonald's-Kombis und Gasthaus-Gerichte passend zu d
   const es = await evalS(p, () => dayEntries(dayKey()).filter((e) => e.brand === "McDonald's"));
   assert.ok(es.length >= 1 && es.every((e) => e.pp && e.grams % 100 === 0));
   // Gasthaus: echte Gerichte als ganze Portion, passend zum Rest
-  await p.click('[data-action=suggest][data-place=gasthaus]');
+  assert.ok(await p.$eval('#sheet-backdrop', (e) => e.hidden)); await p.click('[data-action=suggest-open]'); await p.click('[data-action=suggest][data-place=gasthaus]');
   const g = await p.$$eval('#suggest li', (e) => e.map((x) => x.textContent));
   assert.ok(g.length >= 3 && g.every((x) => /\d+ g ·/.test(x)), 'Gasthaus: ' + g.slice(0, 2));
   const left = await evalS(p, () => targets().kcal - dayTotals(dayKey()).kcal);
@@ -201,7 +201,7 @@ test("Beste Wahl unterwegs: McDonald's-Kombis und Gasthaus-Gerichte passend zu d
 test('Diät-Pause: Erhaltung statt Defizit, Eiweiß bleibt, Banner, vorzeitig beenden', async () => {
   const p = await openApp(srv.url, baseState());
   const before = await evalS(p, () => targets());
-  await p.click('#nav [data-nav=settings]');
+  await p.click('#nav [data-nav=settings]'); await p.click('[data-action=pf][data-id=diaet]');
   await p.click('#diet-break [data-action=break-len][data-d="14"]');
   assert.equal(await p.inputValue('#diet-break input[name=to]'), await evalS(p, () => addDays(dayKey(), 13)));
   await p.click('#diet-break button.block');
@@ -210,6 +210,7 @@ test('Diät-Pause: Erhaltung statt Defizit, Eiweiß bleibt, Banner, vorzeitig be
   assert.equal(during.kcal, Math.round(before.tdee / 10) * 10);
   assert.ok(during.kcal > before.kcal + 300);
   assert.equal(during.protein, before.protein);
+  assert.match(await p.textContent('#diet-break'), /läuft/); await p.click('#sheet .close'); assert.match(await p.textContent('[data-action=pf][data-id=diaet]'), /bis /);
   await p.click('#nav [data-nav=today]');
   assert.match(await p.textContent('#main'), /Diät-Pause/);
   await p.click('[data-action=break-end]');
@@ -261,7 +262,7 @@ test('Schlankes Dashboard + Sonntags-Karte „diese Woche vs. letzte“', async 
   // ohne Training: kein Morgen-Check, keine Trainingskarte; Details eingeklappt
   assert.equal(await p.$('.mc-row'), null);
   assert.doesNotMatch(await p.textContent('#main'), /Als Nächstes dran/);
-  assert.equal(await p.$eval('details.day-more', (d) => d.open), false);
+  assert.doesNotMatch((await p.$$eval('#main .rows', (e) => e.map((x) => x.textContent))).join(), /Verbrauch|Bilanz/); await p.click('[data-action=weight-open]'); assert.match(await p.textContent('#sheet'), /Pro Woche.*Nächste Etappe.*Verbrauch.*Bilanz/s); await p.click('#sheet .close');
   assert.equal(await p.$('.supp-add'), null);                     // Hinzufügen erst über „Bearbeiten“
   // Wochen-Karte
   const html = await evalS(p, () => weekMiniCard());
@@ -302,7 +303,7 @@ test('„Heute“ anpassen: Vorlagen, Reihenfolge, An/Aus/Auto und Zeilen der Ta
   // Vorlage Minimal: kein „Was soll ich essen?“, keine Gewohnheiten
   await p.click('[data-action=dash-preset][data-id=minimal]');
   let c = await cards();
-  assert.ok(!c.some((x) => /Was soll/.test(x)) && !c.some((x) => /Gewohnheit/.test(x)), 'Minimal: ' + c);
+  assert.ok(!c.some((x) => /Was soll/.test(x)) && !(await p.$('.suggest-row')) && !(await p.$('.habit-rows')), 'Minimal: ' + c);
   assert.equal(await p.$('.treat-row'), null);                              // Naschen-Zeile aus
   // Training immer zeigen, obwohl noch nie trainiert
   await p.click('.dash-list [data-action=dash-vis][data-id=training][data-v=on]');
@@ -311,12 +312,12 @@ test('„Heute“ anpassen: Vorlagen, Reihenfolge, An/Aus/Auto und Zeilen der Ta
   // Supplemente ganz nach oben
   for (let i = 0; i < 3; i++) { const b = await p.$('.dash-list li[data-id=supps] [data-d="-1"]:not([disabled])'); if (b) await b.click(); }
   assert.equal(await evalS(p, () => dashOrder()[0]), 'supps');
-  c = await cards(); assert.match(c[0], /Supplemente/);
+  c = await cards(); assert.match(c[0], /Noch offen/); assert.ok(await p.$eval('#main .supp-fold', (e) => !!(e.compareDocumentPosition(document.querySelector('.ring')) & 4)));
   // Ziel-Zeile ausblenden, Details offen
   await p.click('#sheet label.switch:has(input[data-bind=dash-row][data-id=goal])');
   await p.click('#sheet label.switch:has(input[data-bind=dash-row][data-id=details])');
-  assert.doesNotMatch(await p.textContent('#main .card .kv'), /Ziel 80/);
-  assert.equal(await p.$eval('details.day-more', (d) => d.open), true);
+  assert.doesNotMatch(await p.textContent('#main'), /bis zum Ziel/);
+  assert.match(await p.textContent('#main'), /Verbrauch.*Bilanz bisher/s);
   // zurücksetzen
   await p.click('[data-action=dash-reset]');
   assert.equal(await evalS(p, () => dashOrder()[0]), 'quote');
@@ -329,7 +330,7 @@ test('Supplemente nach Einnahmezeit, Hinweise und Warnung bei Zink + Magnesium /
   await evalS(p, () => { for (const id of ['magnesium', 'iron', 'calcium']) S.habits.find((h) => h.id === id).active = true;
     S.habits.push({ id: 'h-zn', name: 'Zink', dose: '10 mg', type: 'check', cat: 'Supplemente', active: true, custom: true, time: 'bed' });
     S.habits.find((h) => h.id === 'calcium').time = 'morning'; save(); render(); });
-  const txt = await p.textContent('#main');
+  await p.click('.supp-fold > summary'); const txt = await p.textContent('#main');
   assert.match(txt, /Früh/); assert.match(txt, /Vor dem Schlafen/);
   assert.match(txt, /mit etwas Fett/);                                     // Vitamin D: Einnahmehinweis
   const warn = await p.$$eval('.supp-conflict', (e) => e.map((x) => x.textContent));
@@ -358,6 +359,7 @@ test('Supplement-Rhythmus: jeden 2. Tag, Wochentage, bei Bedarf; Dosis-Warnung',
   assert.equal(await evalS(p, () => parseDose('5.000 IE', 'vitd')), 125);
   assert.equal(await evalS(p, () => parseDose('1,5 mg', 'zinc')), 1.5);
   // im Sheet auf „Jeden 2. Tag“ ab morgen stellen
+  await p.click('.supp-fold > summary'); 
   await p.click('[data-action=supp-edit]');
   await p.click('[data-action=supp-cfg][data-id=h-zn]');
   await p.selectOption('#sheet select[name=rhythm]', '2');
@@ -390,7 +392,7 @@ test('Blutwerte, Vorrat, Eiweiß pro Mahlzeit, Tempo-Check, Supplemente in der W
   await evalS(p, () => { S.habits.push({ id: 'h-zn', name: 'Zink', dose: '25 mg', type: 'check', cat: 'Supplemente', active: true, custom: true }); save(); render(); });
   // 1. Blutwerte: Kupfer fällig wegen Zink → eintragen in µmol/l, Hinweis verschwindet
   assert.ok(await evalS(p, () => labDue().some((d) => d.k === 'copper')));
-  await p.click('.lab-due');
+  await p.click('.supp-fold > summary'); await p.click('.lab-due');
   await p.fill('#sheet input[name=copper]', '15'); await p.selectOption('#sheet select[name=copper_u]', '1');
   await p.fill('#sheet input[name=vitd]', '120'); await p.selectOption('#sheet select[name=vitd_u]', '1');   // nmol/l → 48 ng/ml
   await p.click('#sheet button.primary');
@@ -549,7 +551,7 @@ test('Nasch-Budget: Süßes wird erkannt und gezählt, Heißhunger-Knopf läuft'
   await p.click('[data-action=add-done]');      // Nasch-Frage kommt erst nach „Fertig“
   await p.click('[data-action=trigger][data-id=tv]');
   assert.ok(await evalS(p, () => treatKcal(dayKey())) > 100);
-  await p.click('[data-action=sos]');
+  await p.click('[data-action=treat-open]'); await p.click('#sheet [data-action=sos]');
   await p.waitForFunction(() => /\d:\d\d/.test(document.querySelector('#sos-left')?.textContent || ''));
   await p.click('[data-action=sos-done][data-outcome=resisted]');
   assert.equal(await evalS(p, () => S.cravings.filter((c) => c.outcome === 'resisted').length), 1);
@@ -559,7 +561,7 @@ test('Nasch-Budget: Süßes wird erkannt und gezählt, Heißhunger-Knopf läuft'
 // ---------------------------------------------------------------- Gewohnheiten & Supplemente
 test('Supplemente abhaken, hinzufügen, entfernen; Serien zählen', async () => {
   const p = await openApp(srv.url, baseState({ habitLog: { [ago(1)]: { selen: true }, [ago(2)]: { selen: true } } }));
-  await p.click('.supps li:has-text("Selen")');
+  assert.equal(await p.isVisible('.supps'), false); await p.click('.supp-fold > summary'); await p.click('.supps li:has-text("Selen") .title');
   assert.equal(await evalS(p, () => habitStreak(S.habits.find((h) => h.id === 'selen'))), 3);
   await p.click('[data-action=supp-edit]');
   await p.fill('.supp-add input[name=name]', 'Zink'); await p.click('.supp-add button');
@@ -663,9 +665,9 @@ test('Kinderwunsch-Bereich ist weg, alte Daten bleiben gespeichert', async () =>
 test('Module ausblenden', async () => {
   const p = await openApp(srv.url, baseState());
   assert.equal(await p.$('.card.quote'), null);                // Spruch ist standardmäßig aus, lässt sich einschalten
-  await p.click('#nav [data-nav=settings]'); await p.click('[data-keep=mods] summary'); await p.click('label.switch:has(input[data-id=quote])');
+  await p.click('#nav [data-nav=settings]'); await p.click('[data-action=pf][data-id=mods]'); await p.click('label.switch:has(input[data-id=quote])'); await p.click('#sheet .close');
   await p.click('#nav [data-nav=today]'); assert.ok(await p.$('.card.quote'));
-  await p.click('#nav [data-nav=settings]'); await p.click('label.switch:has(input[data-id=quote])');
+  await p.click('#nav [data-nav=settings]'); await p.click('[data-action=pf][data-id=mods]'); await p.click('label.switch:has(input[data-id=quote])'); await p.click('#sheet .close');
   await p.click('#nav [data-nav=today]');
   assert.equal(await p.$('.card.quote'), null);
   noErrors(p);
@@ -770,9 +772,9 @@ test('Design: Ring steht vor den Hinweisen, Dosis-Grund aufklappen hakt nicht ab
   assert.ok(await p.$('.backup-hint')); assert.ok(await p.$eval('.ring', (e) => e.getBoundingClientRect().bottom < 700));
   assert.ok(await p.$eval('#main [data-action=add-food]', (e) => e.getBoundingClientRect().bottom < 700));
   await evalS(p, () => { const h = S.habits.find((x) => x.id === 'selen'); h.active = true; h.dose = '200 µg'; save(); render(); });
-  await p.click('.supp-warn summary'); assert.match(await p.textContent('.supp-warn[open]'), /Typ-2-Diabetes/);
+  await p.click('.supp-fold > summary'); await p.click('.supp-warn summary'); assert.match(await p.textContent('.supp-warn[open]'), /Typ-2-Diabetes/);
   assert.equal(await evalS(p, () => habitDone(S.habits.find((x) => x.id === 'selen'), dayKey())), false);
-  await p.waitForFunction(() => openDetails.size > 0); await evalS(p, () => render()); assert.ok(await p.$('.supp-warn[open]'));   // bleibt nach dem Neuzeichnen offen
+  await p.waitForFunction(() => openDetails.has('dose-selen')); await evalS(p, () => render()); assert.ok(await p.$('.supp-warn[open]'));   // bleibt nach dem Neuzeichnen offen
   assert.equal(await evalS(p, () => fmt(1234567.5, 1)), '1.234.567,5');
   noErrors(p);
 });
@@ -813,7 +815,7 @@ test('Eigene Mahlzeiten: wiederkehrende Kombination wird vorgeschlagen und einge
   const e = (f, g, i) => ({ id: f.id + i, foodId: f.id, name: f.name, brand: f.brand, n: f.n, grams: g, meal: 'breakfast', kcal: f.n.kcal * g / 100, p: f.n.p * g / 100, c: 0, f: 0 });
   const diary = {}; for (let i = 1; i <= 4; i++) diary[ago(i)] = [e(sem, 60, i), e(sch, 50, i)];
   const p = await openApp(srv.url, baseState({ diary, foods: { 'u:sem': sem, 'u:sch': sch } }));
-  await p.waitForSelector('.mr-card');
+  await p.click('[data-action=suggest-open]'); await p.waitForSelector('.mr-card');
   await p.click('[data-action=mr-type][data-v=breakfast]');
   assert.equal(await p.$eval('[data-action=mr-style].on', (x) => x.dataset.v), 'mine');
   assert.equal(await p.$eval('.mr-card > .row > b', (x) => x.textContent), '★ Kaisersemmel + Schinken');
@@ -951,7 +953,7 @@ test('Yazio-Portionen in Gramm: Vorschlag übernehmen rechnet Lebensmittel und T
   const yz = { id: 'yz:bauernschinken', name: 'Bauernschinken', brand: 'aus Yazio', n: { kcal: 288, p: 43, c: 1, f: 12 }, unit: 'portion', portion: 100, portionName: '1 Portion' };
   const e = { id: 'e1', foodId: yz.id, name: yz.name, brand: yz.brand, n: yz.n, portion: 100, portionName: '1 Portion', grams: 150, meal: 'breakfast', kcal: 432, p: 64.5, c: 1.5, f: 18 };
   const p = await openApp(srv.url, baseState({ foods: { [yz.id]: yz }, diary: { [ago(1)]: [e] } }));
-  await p.click('#nav [data-nav=settings]');
+  await p.click('#nav [data-nav=settings]'); await p.click('[data-action=pf][data-id=daten]');
   await p.click('[data-action=portions-open]');
   await p.waitForSelector('.list.portions input.pg');
   await p.fill('.list.portions input.pg', '120');
@@ -969,7 +971,7 @@ test('Yazio-Portionen in Gramm: Vorschlag übernehmen rechnet Lebensmittel und T
 test('Gerichte bewerten: Karte nach dem Essen, extrem gut zuerst, nicht meins nie wieder', async () => {
   const p = await openApp(srv.url, baseState());
   // Mahlzeit aus der Empfehlung eintragen → Bewertungskarte erscheint
-  await p.waitForSelector('.mr-card');
+  await p.click('[data-action=suggest-open]'); await p.waitForSelector('.mr-card');
   const name = await p.$eval('.mr-card > .row > b', (x) => x.textContent.replace(/^(★|extrem gut|gut|\s)+/, ''));
   await p.click('.mr-card [data-action=mr-add]');
   await p.waitForSelector('.rate-card');
@@ -1005,7 +1007,7 @@ test('Backup-Erinnerung: erscheint, „Später“ blendet aus, Export setzt Datu
 // ---------------------------------------------------------------- Mahlzeiten-Empfehlung
 test('Mahlzeiten-Empfehlung: Typ & Stil, skaliert, eintragen und für morgen planen', async () => {
   const p = await openApp(srv.url, baseState());
-  await p.waitForSelector('.mr-card');
+  await p.click('[data-action=suggest-open]'); await p.waitForSelector('.mr-card');
   await p.click('[data-action=mr-type][data-v=lunch]');
   await p.click('[data-action=mr-style][data-v=at]');
   assert.equal(await p.$$eval('.mr-card', (e) => e.length), 1);   // Dashboard: erst ein Vorschlag
@@ -1019,8 +1021,9 @@ test('Mahlzeiten-Empfehlung: Typ & Stil, skaliert, eintragen und für morgen pla
   assert.ok(Math.abs(kcal - target) / target < 0.25, `auf Ziel skaliert: ${Math.round(kcal)} vs ${Math.round(target)}`);
   await p.click('[data-action=mr-add][data-i="0"]');
   assert.ok(await p.evaluate(() => dayEntries(dayKey()).filter((e) => e.meal === 'lunch').length) >= 3);
-  await p.click('[data-action=mr-plan][data-i="1"]');
+  await p.click('[data-action=suggest-open]'); await p.click('[data-action=mr-plan][data-i="1"]');
   assert.ok(await p.evaluate(() => dayEntries(addDays(dayKey(), 1)).every((e) => e.planned)));
+  await p.click('[data-action=suggest-open]'); 
   const before = await p.evaluate(() => mrList.map((m) => m.tpl.name).join());
   await p.click('[data-action=mr-style][data-v=all]'); await p.click('[data-action=mr-more]');
   assert.ok(await p.$$eval('.mr-card', (e) => e.length) === 3);
@@ -1116,7 +1119,7 @@ test('Tellerfoto: Menge vom Foto, eigene Menge und Schüsseln gehen vor', async 
     out.platte = [KM_DEEP.test('Käseplatte'), KM_DEEP.test('Reis'), KM_DEEP.test('Gulaschsuppe')]; closeSheet(); return out;
   });
   assert.deepEqual(r, { mehr: true, ok: true, foto: [true, true], text: true, eigen: [[true, false], [true, false]], ohne: [false, true], kaputt: true, platte: [false, false, true] });
-  await p.click('#nav [data-nav=settings]'); await p.selectOption('[data-bind=plate]', '30'); assert.equal(await evalS(p, () => plateCm()), 30);
+  await p.click('#nav [data-nav=settings]'); await p.click('[data-action=pf][data-id=essen]'); await p.selectOption('[data-bind=plate]', '30'); assert.equal(await evalS(p, () => plateCm()), 30);
   noErrors(p);
 });
 
@@ -1198,7 +1201,7 @@ test('Benachrichtigungen: einschalten, nur Offenes erinnern, Pause ist ruhig, au
   await p.addInitScript((s) => { if (!localStorage.getItem('ideal-v1')) localStorage.setItem('ideal-v1', JSON.stringify(s)); }, { ...baseState(), pauses: [{ type: 'vacation', from: '2026-12-30', to: '2027-01-03' }] });
   await p.goto(srv.url); await p.waitForSelector('#main h1'); await p.evaluate(() => { S.habits.forEach((h) => { if (h.cat === 'Supplemente') h.active = h.id === 'zinc'; }); save(); });
   const warten = async (n) => { for (let i = 0; i < 60 && plaene.length < n; i++) { await p.clock.runFor(500); await new Promise((ok) => setTimeout(ok, 50)); } assert.equal(plaene.length, n); return plaene[n - 1].liste.map((x) => new Date(x.t).toLocaleString('sv-SE', { timeZone: 'Europe/Vienna' }).slice(0, 16)); };
-  await p.click('#nav [data-nav=settings]'); await p.click('[data-action=remind-start]'); let l = await warten(1);
+  await p.click('#nav [data-nav=settings]'); await p.click('[data-action=pf][data-id=remind]'); await p.click('[data-action=remind-start]'); let l = await warten(1);
   assert.deepEqual(l.slice(0, 7), ['2026-12-28 08:00', '2026-12-28 17:00', '2026-12-28 20:00', '2026-12-29 08:00', '2026-12-29 20:00', '2027-01-04 08:00', '2027-01-04 17:00']);
   assert.doesNotMatch(JSON.stringify(plaene[0]), /Supplemente|Essen|Training/);
   await p.waitForSelector('[data-action=remind-off]'); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'kein seitliches Wackeln');
@@ -1207,4 +1210,58 @@ test('Benachrichtigungen: einschalten, nur Offenes erinnern, Pause ist ruhig, au
   await p.fill('[data-bind=remind-at][data-id=weigh]', '06:30'); await p.dispatchEvent('[data-bind=remind-at][data-id=weigh]', 'change'); l = await warten(4); assert.equal(l[0], '2026-12-28 06:30');
   await p.click('[data-action=remind-off]'); assert.deepEqual(await warten(5), []); await p.waitForSelector('[data-action=remind-start]');
   noErrors(p); await ctx.close();
+});
+
+// ---------------------------------------------------------------- Kurze Seiten
+test('Heute kurz: ein Hinweis, Vorschlag eintragen, Noch offen abhaken und zurücknehmen, alles erledigt', async () => {
+  const diary = {}; for (let i = 1; i < 10; i++) diary[ago(i)] = [{ id: 'a' + i, name: 'X', meal: 'lunch', kcal: 2000, p: 90, c: 1, f: 1 }];
+  diary[today()] = [{ id: 'pl', name: 'Skyr', meal: 'breakfast', kcal: 158, p: 27, c: 10, f: 1, planned: true }];
+  const p = await openApp(srv.url, baseState({ diary, pauses: [{ from: ago(1), to: today(), type: 'sick' }] }));
+  // höchstens ein Hinweis offen, der Rest auf Tipp
+  const notes = () => p.$$eval('.notes > :not(.notes-more)', (e) => e.length);
+  assert.equal(await notes(), 1); assert.ok(await p.$('.plan-hint')); assert.match(await p.textContent('.notes-more'), /noch 2 Hinweise/);
+  await p.click('.notes-more'); assert.equal(await notes(), 3); assert.ok(await p.$('.backup-hint')); await p.click('.notes-more'); assert.equal(await notes(), 1);
+  // Vorschlag landet bei einer Mahlzeit, die noch leer ist
+  const top = await evalS(p, () => ({ type: topRec.type, kcal: Math.round(topRec.m.kcal), leer: !dayEntries(dayKey()).some((e) => e.meal === topRec.type) }));
+  assert.ok(top.leer); await p.click('[data-action=suggest-top]');
+  assert.ok(Math.abs(await evalS(p, (m) => dayEntries(dayKey()).filter((e) => e.meal === m).reduce((x, e) => x + e.kcal, 0), top.type) - top.kcal) < 3);
+  // was die App selbst zählt, steht nicht unter „Noch offen“
+  const open = () => p.$$eval('.habit-rows [data-action=habit]', (e) => e.map((x) => x.dataset.id));
+  let o = await open(); assert.ok(o.includes('noalcohol') && o.includes('water'), String(o)); assert.ok(!o.some((x) => ['steps', 'nosweets'].includes(x)), String(o));
+  await p.click('.habit-rows [data-id=noalcohol]'); assert.ok(!(await open()).includes('noalcohol')); assert.match(await p.textContent('#toast'), /erledigt/);
+  await p.click('.habit-rows [data-id=water]'); assert.match(await p.textContent('.habit-rows [data-id=water]'), /1 \/ 8/);
+  // zurücknehmen über „x von y erledigt“, der Dialog zeichnet sich neu
+  await p.click('[data-action=habits-all]'); await p.click('#sheet .habit.done[data-id=noalcohol]'); assert.equal(await p.$('#sheet .habit.done[data-id=noalcohol]'), null);
+  await p.click('#sheet .close'); assert.ok((await open()).includes('noalcohol'));
+  // alles erledigt
+  await evalS(p, () => { S.habitLog[dayKey()] = Object.fromEntries(S.habits.filter((h) => h.type !== 'auto').map((h) => [h.id, h.type === 'check' ? true : h.goal])); save(); render(); });
+  assert.deepEqual(await open(), []); assert.match(await p.textContent('.open-sec h2'), /Für heute alles erledigt/);
+  // gestern: nachtragen geht weiter
+  await p.click('[data-action=day][data-d="-1"]'); await p.click('.habit-rows [data-id=noalcohol]'); assert.equal(await evalS(p, (k) => S.habitLog[k].noalcohol, ago(1)), true);
+  noErrors(p);
+});
+
+test('Profil als Liste: jede Unterseite öffnet, zurück an dieselbe Stelle, Werte ziehen nach', async () => {
+  const p = await openApp(srv.url, baseState()); await p.click('#nav [data-nav=settings]');
+  for (const id of await p.$$eval('[data-action=pf]', (e) => e.map((x) => x.dataset.id))) { await p.click(`[data-action=pf][data-id=${id}]`); assert.ok((await p.textContent('#sheet')).trim().length > 60, id); await p.click('#sheet .close'); }
+  assert.match(await p.textContent('#main'), /Blutwerte.*Gewohnheiten.*Widget.*Alle Daten löschen/s);
+  await p.evaluate(() => window.scrollTo(0, 300)); const y = await p.evaluate(() => scrollY); assert.ok(y > 100);
+  await p.click('[data-action=pf][data-id=essen]'); await p.selectOption('[data-bind=snack-budget]', '200'); await p.click('#sheet .close');
+  assert.match(await p.textContent('[data-action=pf][data-id=essen]'), /200 kcal/); assert.equal(await p.evaluate(() => scrollY), y);
+  await p.click('[data-action=pf][data-id=person]'); await p.fill('#sheet input[name=goalWeight]', '78'); await p.click('#sheet button.main');
+  assert.ok(await p.$eval('#sheet-backdrop', (e) => e.hidden)); assert.match(await p.textContent('[data-action=pf][data-id=person]'), /Ziel 78 kg/);
+  noErrors(p);
+});
+
+test('Verlauf: leere Bereiche nur als Zeile, erstes Foto öffnet den Bereich; Tippflächen mindestens 44', async () => {
+  const p = await openApp(srv.url, baseState()); await p.click('#nav [data-nav=progress]');
+  assert.match(await p.textContent('#empty-areas'), /Körpermaße.*Fortschrittsfotos.*Kraft.*Naschen-Muster/s); assert.equal(await p.$('#photo-grid'), null);
+  await p.click('[data-action=photo-add]'); assert.ok(await p.$('input[name=pose]')); assert.doesNotMatch(await p.textContent('#empty-areas'), /Fortschrittsfotos/);
+  await p.setInputFiles('#photo-input', { name: 'f.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') });
+  await p.waitForSelector('#photo-grid .ph'); await p.click('#nav [data-nav=today]'); await p.click('#nav [data-nav=progress]'); await p.waitForSelector('#photo-grid .ph');
+  await evalS(p, () => { S.measures.push({ date: dayKey(), waist: 98 }); save(); render(); }); assert.doesNotMatch(await p.textContent('#empty-areas'), /Körpermaße/);
+  for (const v of ['today', 'food', 'dishes', 'training', 'progress', 'settings']) { await p.click(`#nav [data-nav=${v}]`);
+    const klein = await p.$$eval('#main button, #main summary, #main select, #main a.rowb', (e) => e.filter((x) => x.offsetParent && x.getBoundingClientRect().height < 43.5).map((x) => x.dataset.action || x.className));
+    assert.deepEqual(klein, [], v); }
+  noErrors(p);
 });
