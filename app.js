@@ -37,7 +37,7 @@ function weekStart(k = dayKey()) { const d = keyToDate(k); const wd = (d.getDay(
 
 // ---------------------------------------------------------------- Daten
 const STORE_KEY = 'ideal-v1';
-const APP_VERSION = '2026-12-26.14';
+const APP_VERSION = '2026-12-26.15';
 const MEALS = [['breakfast', 'Frühstück'], ['lunch', 'Mittagessen'], ['dinner', 'Abendessen'], ['snack', 'Snacks']];
 const ACTIVITY = [
   [1.3, 'Wenig (unter 5.000 Schritte)'],
@@ -119,6 +119,7 @@ const defaultState = () => ({
 
 let S = load();
 let melder = null;   // Benachrichtigungen (melder.js), wird am Ende gestartet
+let abgleich = null;   // Abgleich mit dem Dashboard (abgleich.js), wird am Ende gestartet
 // Neue Gewohnheits-Vorlagen bei bestehenden Daten ergänzen (inaktiv)
 HABIT_PRESETS.forEach((p) => { if (!S.habits.some((h) => h.id === p.id)) S.habits.push({ ...p, active: false }); });
 // Einmalig: persönliche Supplement-Liste übernehmen (Verlauf der alten bleibt erhalten)
@@ -155,6 +156,7 @@ function save() {
   catch (e) { saveFail = true; }
   saveBar();
   if (melder) melder.geaendert();
+  try { if (abgleich) abgleich.geaendert(); } catch (e) { /* darf das Speichern nie stören */ }
 }
 
 // Speicher voll: bleibt stehen, bis wieder gespeichert werden kann. Sonst gehen Einträge unbemerkt verloren
@@ -2552,12 +2554,25 @@ const PF = {
         <label>Pausenzeit zwischen Sätzen</label>
         <select data-bind="rest">${[60, 90, 120, 150, 180].map((s) => `<option value="${s}" ${S.settings.restSec === s ? 'selected' : ''}>${s / 60 >= 1 ? fmt(s / 60, s % 60 ? 1 : 0) + ' min' : s + ' s'}</option>`).join('')}</select>`,
   daten: () => `<h2>Backup und Import</h2>
-        <p class="small muted">Deine Daten liegen nur auf diesem iPhone. Mach ab und zu ein Backup (z. B. in die Dateien-App oder iCloud Drive).</p>
+        <p class="small muted">Deine Daten liegen ${abgleich && abgleich.aktiv() ? '' : 'nur '}auf diesem iPhone. Mach ab und zu ein Backup (z. B. in die Dateien-App oder iCloud Drive).</p>
         <div class="btns"><button data-action="export">Backup exportieren</button><button data-action="import">Backup / Import laden</button></div>
         ${portionHint() ? `<div class="btns" style="margin-top:8px">${portionHint()}</div>` : ''}
-        <p class="small muted">Import aus Yazio: Apple-Health-Export → umgewandelte Datei hier laden. Wird <b>dazugefügt</b>, nichts wird überschrieben.</p>`,
+        <p class="small muted">Import aus Yazio: Apple-Health-Export → umgewandelte Datei hier laden. Wird <b>dazugefügt</b>, nichts wird überschrieben.</p>
+        ${abgleich ? `<h3 class="pf-h">Abgleich mit dem Dashboard</h3><div id="abgleich-box">${abgleichBox()}</div>` : ''}`,
   info: () => `<h2>Quellen und Version</h2><p class="small">App-Version ${APP_VERSION}</p><p class="muted small">Lebensmitteldaten: Open Food Facts (ODbL) · Bundeslebensmittelschlüssel BLS 4.0, Max Rubner-Institut (2025), CC BY 4.0, Auszug gerundet. Fotomengen: gelernt mit Nutrition5k (Google, CC BY 4.0). Körper-Grafik: MuscleMap von Melih Colpan (MIT). Richtwerte ohne Gewähr.</p>`,
 };
+
+// Abgleich mit dem Dashboard (Profil → Backup und Import)
+function abgleichBox() {
+  const info = '<p class="small muted">Nur Gewicht und erledigte Trainings werden verschlüsselt hochgeladen, damit das Dashboard sie lesen kann.</p>';
+  if (!abgleich.aktiv()) return `${info}<div class="btns"><button data-action="abgleich-an">Einschalten</button></div>`;
+  const st = abgleich.status(); const z = abgleich.zuletzt();
+  const wann = z ? `Zuletzt hochgeladen ${dayKey(new Date(z)) === dayKey() ? 'heute' : 'am ' + fmtDay(dayKey(new Date(z)))} um ${new Date(z).toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' })}` : 'Noch nichts hochgeladen';
+  return `${info}<p>Dein Code: <b style="user-select:all">${abgleich.code()}</b></p>
+    <p class="small muted" role="status">${st.art === 'fehler' ? `<b>Fehler: ${esc(st.text)}.</b> ${wann}.` : st.art === 'laeuft' ? 'Lädt hoch …' : wann + '.'}</p>
+    <div class="btns"><button data-action="abgleich-kopieren">Code kopieren</button><button data-action="abgleich-aus">Ausschalten</button></div>`;
+}
+function abgleichZeigen() { const el = document.getElementById('abgleich-box'); if (el) el.innerHTML = abgleichBox(); }
 
 function viewSetup() {
   return `<header class="top"><h1>Willkommen</h1></header>
@@ -4231,6 +4246,15 @@ const actions = {
   'ov-tab': (el) => { ovTab = el.dataset.v; const c = $('#overview'); if (c) c.outerHTML = overviewCard(); },
   'remind-start': async (el) => { el.disabled = true; try { await melder.einschalten(); toast('Eingeschaltet'); } catch (e) { toast('Nicht geklappt: ' + e.message); } render(); },
   'remind-off': async (el) => { el.disabled = true; await melder.ausschalten(); render(); toast('Ausgeschaltet'); },
+  'abgleich-an': () => { try { abgleich.einschalten(); } catch (e) { toast(e.message); } render(); },
+  'abgleich-kopieren': async () => { try { await navigator.clipboard.writeText(abgleich.code()); toast('Code kopiert'); } catch (e) { toast('Kopieren nicht möglich, bitte abschreiben'); } },
+  'abgleich-aus': async (el) => {
+    if (!confirm('Abgleich ausschalten? Der hochgeladene Stand wird dabei geleert.')) return;
+    el.disabled = true;
+    try { await abgleich.ausschalten(); toast('Ausgeschaltet, Stand am Server geleert'); }
+    catch (e) { if (confirm(`Der Stand am Server konnte nicht geleert werden (${e.message}). Trotzdem ausschalten? Die verschlüsselten Daten bleiben dann dort liegen.`)) abgleich.vergessen(); }
+    render();
+  },
   'backup-later': () => { S.settings.backupSnooze = addDays(dayKey(), 2); save(); render(); },
   'export': async () => {
     // Erst wenn die Datei wirklich geteilt oder geladen ist, gilt das Backup als gemacht
@@ -4248,6 +4272,7 @@ const actions = {
   'reset': () => {
     if (!confirm('Wirklich ALLE Daten löschen? Auch Fortschrittsfotos. Das kann nicht rückgängig gemacht werden.')) return;
     if (melder) melder.ausschalten();
+    if (abgleich && abgleich.aktiv()) abgleich.ausschalten().catch(() => abgleich.vergessen()).finally(abgleichZeigen);
     [PhotoDB, TellerDB].forEach((d) => d.run('readwrite', (s) => s.clear()).catch(() => {})); photoCount = 0; kiWait = [];
     closeSheet(); S = freshState(); save(); foodDate = dayKey(); go('today');
   },
@@ -5475,6 +5500,7 @@ document.addEventListener('visibilitychange', () => {
 
 // ---------------------------------------------------------------- Start
 melder = Melder.create({ merker: 'ideal-melder-v1', termine: remindList });
+try { abgleich = Abgleich.create({ daten: () => S, melde: abgleichZeigen }); abgleich.runde(); } catch (e) { /* ohne Abgleich läuft die App wie gewohnt */ }
 Object.assign(actions, MOB_ACTIONS, KR_ACTIONS, STIL_ACTIONS, KU_ACTIONS, ZW_ACTIONS, COACH_ACTIONS); Object.assign(forms, STIL_FORMS);
 if (S.mobAct && S.mobAct.end) mobPause();
 if (S.krAct && S.krAct.since) { S.krAct.since = Math.max(S.krAct.since, Date.now() - 1000); krPause(); }

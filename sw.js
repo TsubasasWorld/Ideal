@@ -1,6 +1,6 @@
 // Service Worker: App offline verfügbar machen.
 // Bei Änderungen an der App VERSION erhöhen, damit das iPhone die neue Version lädt.
-const VERSION = 'ideal-v84';
+const VERSION = 'ideal-v85';
 const KI = 'ideal-ki-3';   // Fotoerkennung (~115 MB): eigener Speicher, bleibt bei App-Updates; nur bei neuem Modell erhöhen
 const SHELL = [
   './',
@@ -13,6 +13,7 @@ const SHELL = [
   'fonts/barlow-condensed-latin-700.woff2',
   'app.js',
   'melder.js',
+  'abgleich.js',
   'foods.js',
   'meals.js',
   'training.js',
