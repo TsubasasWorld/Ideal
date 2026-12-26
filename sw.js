@@ -13,6 +13,7 @@ const SHELL = [
   'fonts/barlow-condensed-latin-700.woff2',
   'app.js',
   'melder.js',
+  'abgleich.js',
   'foods.js',
   'meals.js',
   'training.js',

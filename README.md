@@ -108,6 +108,8 @@ Persönliche iPhone-App ohne App Store und ohne Entwickler-Lizenz:
 
 **Benachrichtigungen** – Supplemente, Essen eintragen, Training, Wiegen mit eigener Uhrzeit (Profil), auch bei geschlossener App und nur, wenn noch etwas offen ist. `melder.js` verschlüsselt am Handy, ein kleiner Bote bei Cloudflare schickt zur Uhrzeit (Quelltext im Repo Babybauch, `bote/worker.js`).
 
+**Abgleich mit dem Dashboard** (optional, *Profil → Backup und Import*, standardmäßig aus) – nur Gewicht (400 Tage) und erledigte Trainings (60 Tage, Datum und Art) werden Ende-zu-Ende verschlüsselt nach Firebase hochgeladen, in eine Richtung. Der Code ist nicht im Backup (`abgleich.js`).
+
 **Urlaubs-/Krankheitsmodus** – Serien laufen nicht ab.
 
 **Training-Extras** – Empfehlung passt sich pro Satz an, 🏆 Rekorde im Training, Übung tauschen (auch dauerhaft im Plan), Scheibenrechner, Aufwärmsätze, Muskelkarte (Sätze pro Muskel/Woche), Wochenbericht.
@@ -138,7 +140,7 @@ Persönliche iPhone-App ohne App Store und ohne Entwickler-Lizenz:
 
 **Verlauf** – geglätteter Gewichtstrend, Tempo-Check („zu schnell → mehr essen“), Kalorien der letzten 7 Tage, Kraftkurve pro Übung (Muskelerhalt im Blick).
 
-Alle Daten bleiben **lokal am iPhone**. Backup unter *Profil → Backup und Import*.
+Alle Daten bleiben **lokal am iPhone** (Ausnahme nur, wenn eingeschaltet: Abgleich mit dem Dashboard). Backup unter *Profil → Backup und Import*.
 
 ## Aufs iPhone bringen
 
