@@ -341,6 +341,12 @@ ul.kv li.treat-row { border-bottom: 0; }
 .treat-check input { width: auto; }
 .stil-q { gap: 12px; align-items: flex-start; padding: 12px 0; margin: 0; min-height: 44px; border-bottom: 1px solid var(--line); color: var(--text); font-size: 16px; }
 .stil-q input { width: 22px; height: 22px; flex: none; margin: 1px 0 0; }
+.coach-t { font: 600 28px/1.15 'Barlow Condensed', sans-serif; margin: 4px 0 2px; }
+.coach-s { margin: 0 0 8px; }
+#coach .primary { margin-top: 12px; }
+#coach .rows { margin-top: 14px; }
+.coach-w b { width: 32px; flex: none; }
+.coach-w .war { color: var(--muted); }
 .half { padding: 10px 0; border-top: 1px solid var(--line); }
 .half p { margin: 0 0 8px; }
 .sos-timer { text-align: center; padding: 14px 0; border-top: 1px solid var(--line); margin: 6px 0 10px; }

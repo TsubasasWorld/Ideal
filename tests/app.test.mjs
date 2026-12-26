@@ -671,7 +671,7 @@ test('Trainingsplan: Fragen, Vorschau, Zuhause mit vorhandenen Gewichten, drei T
   await p.click('[data-action=tp-eq][data-v=kh]'); await p.fill('[data-bind=tp-kg]', '4 / 6 / 10,5'); await p.click('[data-action=tp-apply]');
   const r = await evalS(p, () => ({ prog: S.prog, cfg: S.trainCfg.home.khKg, gym: S.plans.filter((x) => x.prog === 'gym').length, own: S.plans.filter((x) => !x.prog).length, ohne: S.plans.filter((x) => x.prog === 'home').flatMap((x) => x.exercises).filter((e) => !trainCue(e.name)).length }));
   assert.deepEqual(r, { prog: 'home', cfg: [4, 6, 10.5], gym: 3, own: 2, ohne: 0 });
-  await p.click('#main [data-action=start-workout].primary'); assert.equal(await evalS(p, () => S.active.exercises[0].sets.length), 2, 'Einstieg: ein Satz weniger');
+  await p.click('#main [data-action=coach-kraft].primary'); assert.equal(await evalS(p, () => S.active.exercises[0].sets.length), 2, 'Einstieg: ein Satz weniger');
   await p.click('button.chk'); assert.equal(await evalS(p, () => S.active.exercises[0].sets[0].done), false, 'leerer Satz zählt nicht');
   await p.fill('[data-ex="0"][data-set="0"][data-field=kg]', '6'); await p.fill('[data-ex="0"][data-set="0"][data-field=reps]', '12'); await p.click('button.chk');
   assert.deepEqual(await evalS(p, () => { const s = S.active.exercises[0].sets[1]; return [s.kg, s.reps, kgUp('Goblet Squat (KH)', 6)]; }), ['6', '12', 10.5]);
@@ -949,7 +949,7 @@ test('Boxen-Vorrat: eintragen, essen, zurücknehmen, auftauen, Ablauf', async ()
   await p.click('form[data-form=box-new] button.primary');
   assert.match(await p.textContent('#box-card'), /2 im Kühlschrank.*3 in der Truhe/s);
   const n = () => evalS(p, () => { const b = S.boxes[0]; return [b.fridge, b.thawed, b.frozen, dayEntries(dayKey()).length > 0]; });
-  await p.click('#box-card [data-action=box-eat]'); assert.deepEqual(await n(), [1, 0, 3, true]);
+  await p.click('#box-card [data-action=box-eat]'); if (await p.$('[data-action=sauce-no]')) await p.click('[data-action=sauce-no]'); assert.deepEqual(await n(), [1, 0, 3, true]);
   await p.click('#box-card [data-action=box-open]'); await p.click('[data-action=box-undo]'); assert.deepEqual(await n(), [2, 0, 3, false]);
   await p.click('#sheet [data-action=box-thaw]'); assert.deepEqual(await n(), [2, 1, 2, false]);
   await p.click('#sheet [data-action=box-per][data-v="2"]'); await p.click('[data-action=close-sheet]');
@@ -1554,4 +1554,47 @@ test('Eine Mahlzeit von gestern übernehmen, Eintrag auf einen anderen Tag schie
   assert.deepEqual(await evalS(p, () => dayEntries(dayKey()).map((x) => x.name)), ['Reis a']); await p.click('[data-action=edit-entry]'); await p.fill('#sheet input[name=day]', heute(3)); await p.click('#sheet button.primary');
   assert.deepEqual(await evalS(p, () => [dayEntries(dayKey()).length, dayEntries(addDays(dayKey(), -3)).length]), [0, 1]); await p.click('#toast button'); assert.deepEqual(await evalS(p, () => [dayEntries(dayKey()).length, dayEntries(addDays(dayKey(), -3)).length]), [1, 0]);
   await p.click('[data-action=edit-entry]'); await p.fill('#sheet input[name=day]', heute(-1)); await p.click('#sheet button.primary'); assert.equal(await evalS(p, () => dayEntries(addDays(dayKey(), 1))[0].planned), true); noErrors(p);
+});
+
+test('Coach: ein Vorschlag, ganze Woche ohne Unsinn, müde, krank, schwanger, Auswahl', async () => {
+  const p = await openApp(srv.url, baseState()); await p.click('#nav [data-nav=training]');
+  assert.equal(await p.$$eval('#main .primary', (l) => l.length), 1, 'ein gelber Knopf'); assert.equal(await p.$$eval('.coach-w li', (l) => l.length), 7);
+  const r = await evalS(p, () => {
+    const o = { bad: [] }; const D0 = Date; const mon = addDays(weekStart(), 7); let cur = mon;
+    window.Date = class extends D0 { constructor(...a) { if (a.length) super(...a); else super(`${cur}T12:00:00`); } }; S.workouts = []; S.extra = []; S.mobility = []; S.pauses = []; S.morning = {}; delete S.coach; S.plans.forEach((x) => { delete x.prog; });
+    for (const goal of [2, 3, 4, 5, 6]) {   // vier Wochen lang tun, was der Coach sagt
+      S.workouts = []; S.extra = []; S.mobility = []; S.profile.trainDays = goal; let row = 0;
+      for (let i = 0; i < 28; i++) { cur = addDays(mon, i); const x = coachNow(); const wk = coachWeek(); if (wk.length !== 7 || /undefined|NaN/.test(JSON.stringify([x.title, x.sub, x.why, wk]))) o.bad.push(['text', goal, i]);
+        if (x.kind === 'kraft') { S.workouts.push({ id: `${goal}-${i}`, planId: x.plan.id, name: x.title, date: cur, exercises: x.plan.exercises.map((e) => ({ name: e.name, sets: [{ kg: 20, reps: 8, done: true }] })) }); row++; if (coachNow().kind !== 'fertig') o.bad.push(['fertig', goal, i]); } else row = 0;
+        if (row > (goal >= 5 ? 4 : 2)) o.bad.push(['reihe', goal, i]);
+        if (x.kind === 'mob') S.mobility.push({ id: `m${i}`, date: cur, kind: 'tag' }); if (x.kind === 'spass') S.extra.push({ id: `e${i}`, date: cur, kind: 'kreativ', sid: x.go[1].match(/"(.*)"/)[1], name: x.title, sec: 720 });
+        if (x.kind === 'ausdauer') S.extra.push({ id: `c${i}`, date: cur, kind: 'cardio', art: 'gehen', name: 'Gehen', min: 30, talk: 'saetze' }); }
+      for (let w = 0; w < 4; w++) { const a = addDays(mon, w * 7); const n = S.workouts.filter((x) => x.date >= a && x.date < addDays(a, 7)).length; if (goal < 4 ? n !== goal : n < 3) o.bad.push(['ziel', goal, w, n]); }
+    }
+    cur = addDays(mon, 1); S.workouts = []; S.extra = []; S.profile.trainDays = 3; const full = coachNow(); actions['coach-set']({ dataset: { k: 'tired' } }); const x = coachNow(); o.light = [full.light, x.light, x.kind];
+    S.pauses = [{ type: 'sick', from: cur, to: cur }]; o.sick = [coachNow().title, coachNow().go || null]; S.pauses = [];
+    S.workouts = [{ id: 'alt', planId: S.plans[0].id, name: 'A', date: addDays(cur, -20), exercises: [] }]; delete S.coach; o.back = coachNow().why.includes('20 Tage Pause') && coachNow().light;
+    S.plans = []; o.none = coachNow().kind; window.Date = D0; return o;
+  });
+  assert.deepEqual(r, { bad: [], light: [false, true, 'kraft'], sick: ['Heute Pause', null], back: true, none: 'plan' });
+  const q = await openApp(srv.url, baseState()); await q.click('#nav [data-nav=training]'); await q.click('#coach [data-action=coach-other]'); await q.click('#sheet [data-action=coach-pick][data-v=spass]');
+  assert.match(await q.textContent('#coach'), /Deine Wahl/); await evalS(q, () => { S.extra = [{ id: 'z', date: dayKey(), kind: 'kreativ', sid: 'tiere', name: 'Tiergang', sec: 700 }]; render(); }); assert.match(await q.textContent('#coach'), /Für heute fertig/, 'Auswahl gilt nur, bis sie erledigt ist');
+  await evalS(q, () => { S.extra = []; render(); }); await q.click('#coach [data-action=kr-open]'); assert.ok(await q.$('#sheet button.primary')); await evalS(q, () => closeSheet());
+  await q.click('#coach [data-action=coach-other]'); await q.click('#sheet [data-action=coach-pick][data-v=kraft]'); await q.click('#coach [data-k=short]'); await q.click('#coach [data-action=coach-kraft]');
+  assert.equal(await evalS(q, () => S.active.exercises.length <= 4 && S.active.exercises.every((e) => e.sets.length <= 2)), true);
+  assert.equal(await evalS(q, () => { S.active = null; S.profile.sex = 'f'; S.settings.supp = { phase: 'preg' }; render(); return !!document.querySelector('#coach'); }), false, 'schwanger: kein Coach');
+  noErrors(p); noErrors(q);
+});
+
+test('Eine Box, drei Geschmäcker: Sauce dazu, wechselt durch, zurücknehmen, vegan', async () => {
+  const p = await openApp(srv.url, baseState());
+  const r = await evalS(p, () => {
+    const o = {}; const rows = [['Hühnerbrust (roh)', 170], ['Erdäpfel (roh oder gekocht)', 250]].map(([n, g]) => boxRow(foodByName(n), g));
+    o.miss = SAUCEN.flatMap((s) => s[2]).filter(([n]) => !foodByName(n)); boxAdd('x', 'Hendl mit Erdäpfeln', rows, { made: dayKey(), fridge: 3, frozen: 0 }); const b = S.boxes[0]; const first = saucenFor(b).map((s) => s[0]);
+    const n0 = dayEntries(dayKey()).length; actions['box-eat']({ dataset: { id: b.id, meal: 'lunch' } }); o.sheet = document.querySelectorAll('#sheet [data-action=sauce]').length;
+    document.querySelector('#sheet [data-action=sauce]').click(); const s = SAUCEN.find((x) => x[0] === first[0]); o.add = dayEntries(dayKey()).length - n0 - rows.length === s[2].length && dayEntries(dayKey()).every((e) => e.kcal >= 0); o.next = saucenFor(b)[0][0] !== first[0]; o.once = sauceOpen(b);
+    actions['box-undo']({ dataset: { id: b.id } }); o.undo = [dayEntries(dayKey()).length - n0, boxTotal(b)];
+    S.settings.supp = { ...(S.settings.supp || {}), diet: 'vegan' }; o.vegan = saucenFor(b).map((x) => x[0]).filter((x) => ['steirisch', 'balkan', 'griechisch', 'honigsenf', 'italienisch', 'orient', 'erdnuss', 'asia'].includes(x)); o.gulasch = saucenFor({ name: 'Rindsgulasch' }).length; return o;
+  });
+  assert.deepEqual(r, { miss: [], sheet: 3, add: true, next: true, once: false, undo: [0, 3], vegan: [], gulasch: 0 }); noErrors(p);
 });

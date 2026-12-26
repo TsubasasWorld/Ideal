@@ -140,7 +140,7 @@ const KR_ACTIONS = {
   'kr-deck': (el) => { krDeck = Number(el.dataset.v); render(); }, 'kr-go': () => krGo(), 'kr-pause': () => krPause(), 'kr-resume': () => krResume(),
   'kr-next': () => { if (S.krAct) { unlockAudio(); krStep(); } }, 'kr-count': () => { if (S.krAct) { S.krAct.cnt++; save(); render(); } },
   'kr-stop': () => { const run = krOn(); krPause(); if (confirm('Hier aufhören? Was du geschafft hast, wird gespeichert.')) krEnd(); else if (run) krResume(); },
-  'ca-open': (el) => { caD = { art: 'gehen', min: 30, talk: 'saetze', day: 0, ...(S.extra || []).filter((x) => x.kind === 'cardio').slice(-1).map((x) => ({ art: x.art, min: x.min, talk: x.talk }))[0], ...(el && el.dataset.art ? { art: el.dataset.art } : {}) }; openLive(cardioSheet); },
+  'ca-open': (el) => { caD = { art: 'gehen', min: 30, talk: 'saetze', day: 0, ...(S.extra || []).filter((x) => x.kind === 'cardio').slice(-1).map((x) => ({ art: x.art, min: x.min, talk: x.talk }))[0], ...(el && el.dataset.art ? { art: el.dataset.art } : {}), ...(el && el.dataset.min ? { min: Number(el.dataset.min) } : {}) }; openLive(cardioSheet); },
   'ca-set': (el) => { const { k, v } = el.dataset; caD[k] = k === 'min' || k === 'day' ? Number(v) : v; render(); },
   'ca-save': () => { const m = Math.round(num(caD.min)); if (!(m > 0 && m <= 600)) return toast('Wie viele Minuten waren es?');
     const e = { id: uid(), date: addDays(dayKey(), -caD.day), kind: 'cardio', art: caD.art, name: CARDIO.find(([v]) => v === caD.art)[1], min: m, sec: m * 60, talk: caD.talk }; S.extra = [...(S.extra || []), e]; save(); closeSheet(); render(); toast('Eingetragen', () => { S.extra = S.extra.filter((x) => x.id !== e.id); }); },

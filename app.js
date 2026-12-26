@@ -37,7 +37,7 @@ function weekStart(k = dayKey()) { const d = keyToDate(k); const wd = (d.getDay(
 
 // ---------------------------------------------------------------- Daten
 const STORE_KEY = 'ideal-v1';
-const APP_VERSION = '2026-12-26.12';
+const APP_VERSION = '2026-12-26.13';
 const MEALS = [['breakfast', 'Frühstück'], ['lunch', 'Mittagessen'], ['dinner', 'Abendessen'], ['snack', 'Snacks']];
 const ACTIVITY = [
   [1.3, 'Wenig (unter 5.000 Schritte)'],
@@ -949,17 +949,17 @@ function nextPlan() {
 }
 const isPreg = () => !!S.profile && S.profile.sex === 'f' && ((S.settings.supp || {}).phase === 'preg');
 function workoutsThisWeek() { const ws = weekStart(); return S.workouts.filter((w) => w.date >= ws).length; }
-function startWorkout(planId) {
+function startWorkout(planId, how) {   // how: { light, short } vom Coach
   const plan = S.plans.find((p) => p.id === planId);
   if (plan && plan.prog && isPreg()) return toast('Diese Pläne sind nicht für die Schwangerschaft gemacht');
   const r = readiness();
-  const light = r && r.level === 'low' && lowDays() >= 3 && confirm('Dein Morgen-Check zeigt seit Tagen wenig Erholung. Heute 1 Satz weniger pro Übung?');
+  const light = how ? how.light : r && r.level === 'low' && lowDays() >= 3 && confirm('Dein Morgen-Check zeigt seit Tagen wenig Erholung. Heute 1 Satz weniger pro Übung?');
   const cfg = plan && plan.prog && (S.trainCfg || {})[plan.prog];
   const ease = !!(cfg && cfg.level === 1 && !deloadActive() && daysBetween(cfg.since, dayKey()) < 14);   // Einstieg: zwei Wochen lang ein Satz weniger
   S.active = { id: uid(), planId: plan ? plan.id : null, prog: plan ? progOf(plan) : null, name: plan ? plan.name : 'Freies Training', start: Date.now(), exercises: [] };
-  S.active.exercises = (plan ? plan.exercises : []).map((e) => ({ ...newExercise(e.name, light || ease ? Math.max(1, e.sets - 1) : e.sets, e.reps, e.rest), ...(e.ss ? { ss: true } : {}) }));
+  S.active.exercises = (plan ? how ? coachCut(plan.exercises, false, how.short) : plan.exercises : []).map((e) => ({ ...newExercise(e.name, light || ease ? Math.max(1, e.sets - 1) : e.sets, e.reps, e.rest), ...(e.ss ? { ss: true } : {}) }));
   save(); view = 'training'; render(); window.scrollTo(0, 0);
-  if (ease && !light) toast('Zum Einstieg: ein Satz weniger pro Übung');
+  if (S.active.exercises.length && how && how.short) toast('Kurzfassung: die wichtigsten Übungen, höchstens zwei Sätze'); else if (ease && !light) toast('Zum Einstieg: ein Satz weniger pro Übung');
 }
 // Wiederholungsbereich aus dem Plan lesen: "6–8" → [6, 8], "10" → [10, 10]
 function repRange(t) {
@@ -1590,7 +1590,7 @@ function openDash() {
 
 const MODULES = [['quote', 'Spruch des Tages'], ['checkin', 'Wochen-Check-in'], ['morning', 'Morgen-Check'],
   ['snack', 'Naschen & Heißhunger'], ['suggest', 'Was soll ich essen?'], ['supps', 'Supplemente'], ['habits', 'Gewohnheiten'],
-  ['trainingCard', 'Training auf „Heute“'], ['report', 'Woche vs. Woche (Heute)'], ['overview', 'Übersicht im Verlauf'], ['micro', 'Mikronährstoffe'], ['muscles', 'Muskelkarte'], ['craving', 'Nasch-Muster'], ['measures', 'Körpermaße'], ['photos', 'Fortschrittsfotos']];
+  ['coach', 'Coach im Training'], ['trainingCard', 'Training auf „Heute“'], ['report', 'Woche vs. Woche (Heute)'], ['overview', 'Übersicht im Verlauf'], ['micro', 'Mikronährstoffe'], ['muscles', 'Muskelkarte'], ['craving', 'Nasch-Muster'], ['measures', 'Körpermaße'], ['photos', 'Fortschrittsfotos']];
 function mod(id) { return !((S.settings && S.settings.mods) || {})[id]; }
 function snackBudget() { return S.settings && S.settings.snackBudget !== undefined ? S.settings.snackBudget : 150; }
 function treatKcal(k) { return dayEntries(k).filter((e) => e.treat).reduce((x, e) => x + e.kcal, 0); }
@@ -2320,13 +2320,13 @@ const views = {
         suggest: () => suggestRow(),
         supps: () => openSection(k, 'supps', openIds, ids),
         habits: () => openSection(k, 'habits', openIds, ids),
-        training: () => `<div class="card">
+        training: () => (coachShown() && isToday && !S.active ? coachTodayCard() : `<div class="card">
         <div class="row between"><h2>Training</h2><span class="muted small">${workoutsThisWeek()} / ${trainGoal()} diese Woche</span></div>
         ${S.active ? `<p>Training läuft: <b>${esc(S.active.name)}</b></p><button class="primary block" data-nav="training">Weitermachen</button>`
           : trainedToday ? '<p class="good">✓ Heute schon trainiert – stark!</p>'
           : np ? `<p class="muted small">Als Nächstes dran:</p><p><b>${esc(np.name)}</b></p>
                  <button class="primary block" data-action="start-workout" data-id="${np.id}">Training starten</button>` : ''}
-      </div>`,
+      </div>`),
         morning: () => morningCard(),
         week: () => weekMiniCard(),
       })[id]()).join('')}
@@ -2378,13 +2378,14 @@ const views = {
     const hist = [...S.workouts, ...(S.mobility || []).filter((m) => m.kind !== 'vor'), ...(S.extra || [])].map((w, i) => [w, i]).sort((a, b) => b[0].date.localeCompare(a[0].date) || b[1] - a[1]).slice(0, 15).map(([w]) => w);
     const groups = progList(); const cur = curProg(); const np = nextPlan(); const own = cur === 'own'; const preg = isPreg();
     return `<header class="top"><h1>Training</h1></header>
+      ${coachCard()}
       ${preg ? pregTrainCard() : deloadCard()}
       ${groups.length > 1 ? `<div class="chips" style="margin-top:20px">${groups.map(([id, l]) => `<button class="chip ${id === cur ? 'on' : ''}" data-action="prog" data-id="${id}">${l}</button>`).join('')}</div>` : ''}
       ${preg && !own ? '' : curPlans().map((p) => `<div class="card">
           <div class="row between"><h2 style="margin:0">${esc(p.name)}</h2>
           <button class="ghost sm" data-action="edit-plan" data-id="${p.id}">Bearbeiten</button></div>
           <p class="muted small" style="margin:6px 0 12px">${p.exercises.map((e) => esc(e.name)).join(' · ') || 'Keine Übungen'}</p>
-          <button class="${np.id === p.id ? 'primary ' : ''}block" data-action="start-workout" data-id="${p.id}">Starten</button></div>`).join('')}
+          <button class="${np.id === p.id && !coachShown() ? 'primary ' : ''}block" data-action="start-workout" data-id="${p.id}">Starten</button></div>`).join('')}
       ${preg ? '' : `<ul class="rows" style="margin:20px 0">${rowBtn({ act: 'tp-open', label: own ? 'Fertigen Trainingsplan holen' : 'Trainingsplan ändern', sub: own ? 'Fürs Studio oder für zuhause, passend zu deinen Geräten' : 'Ort, Geräte, Tage und Dauer' })}${holdPlan().length >= 3 ? rowBtn({ act: 'hold-week', label: 'Wenig Zeit diese Woche?', sub: holdWeek() ? `Kurze Einheit, diese Woche ${trainGoal() === 1 ? 'reicht eine' : 'reichen zwei'}` : 'Eine kurze Einheit hält Kraft und Muskeln' }) : ''}</ul>`}
       ${mobCard()}
       ${krRows()}
@@ -2729,7 +2730,7 @@ function deloadCard() {
   if (names.length < 2) return '';
   return `<div class="card checkin"><h2>Entlastungswoche empfohlen</h2>
     <p class="small">Bei <b>${names.slice(0, 4).map(esc).join(', ')}</b> geht seit 3 Einheiten nichts weiter. Eine leichtere Woche bringt oft wieder Schwung.</p>
-    <button class="primary block" data-action="deload-start">1 Woche entlasten</button></div>`;
+    <button class="block" data-action="deload-start">1 Woche entlasten</button></div>`;
 }
 
 function kcalBars(days, goal) {
@@ -5072,7 +5073,8 @@ function openBox(id) {
     <label>Boxen pro Mahlzeit</label><div class="chips">${[1, 2, 3, 4].map((n) => `<button class="chip ${(b.per || 1) === n ? 'on' : ''}" data-action="box-per" data-id="${id}" data-v="${n}">${n}</button>`).join('')}</div>
     <p class="small muted" style="margin:4px 0 0">Esst ihr gemeinsam, werden so viele Boxen abgezogen. Eingetragen wird immer nur deine.</p>
     ${boxTotal(b) ? `<label>Heute gegessen als</label><div class="chips">${PLAN_SLOTS.map((m) => `<button class="chip" data-action="box-eat" data-id="${id}" data-meal="${m}">${SLOT_LABEL[m]}</button>`).join('')}</div>` : ''}
-    <div class="btns" style="margin-top:14px">${b.last ? `<button class="sm" data-action="box-undo" data-id="${id}">↩️ Letztes Essen zurücknehmen</button>` : ''}<button class="sm ghost" data-action="box-del" data-id="${id}">Löschen</button></div>`);
+    ${sauceOpen(b) ? `<button class="block" style="margin-top:12px" data-action="sauce-open" data-id="${id}">Sauce dazu</button>` : ''}
+    <div class="btns" style="margin-top:14px">${b.last ? `<button class="sm" data-action="box-undo" data-id="${id}">Letztes Essen zurücknehmen</button>` : ''}<button class="sm ghost" data-action="box-del" data-id="${id}">Löschen</button></div>`);
 }
 function openBoxNew(key) {
   const opt = (t) => `<option value="${esc(tplKey(t))}" ${tplKey(t) === key ? 'selected' : ''}>${esc(t.name)}</option>`;
@@ -5089,7 +5091,7 @@ const boxById = (el) => (S.boxes || []).find((b) => b.id === el.dataset.id);
 Object.assign(actions, {
   'box-new': (el) => openBoxNew(el.dataset.k),
   'box-open': (el) => openBox(el.dataset.id),
-  'box-eat': (el) => { const b = boxById(el); if (!b || !boxTotal(b)) return; const m = boxEat(b, dayKey(), el.dataset.meal || mealNow(), !!el.dataset.meal); save(); closeSheet(); render(); toast(`${fmt(m.kcal)} kcal eingetragen · ${boxLeft(b)}`); },
+  'box-eat': (el) => { const b = boxById(el); if (!b || !boxTotal(b)) return; const m = boxEat(b, dayKey(), el.dataset.meal || mealNow(), !!el.dataset.meal); save(); closeSheet(); render(); if ((S.saucenNo || 0) < 3) openSaucen(b); toast(`${fmt(m.kcal)} kcal eingetragen · ${boxLeft(b)}`); },
   'box-eat-sheet': (el) => { const b = boxById(el); if (!b || !boxTotal(b)) return; const m = boxEat(b, foodDate, addMeal, true); entryAdded({ name: b.name, grams: 0, kcal: m.kcal, p: m.p }, foodDate); },
   'box-thaw': (el) => {
     const b = boxById(el); if (!b) return; const n = Math.min(Number(el.dataset.n) || 1, b.frozen || 0); if (!n) return;
@@ -5100,6 +5102,7 @@ Object.assign(actions, {
   'box-per': (el) => { const b = boxById(el); if (!b) return; b.per = Number(el.dataset.v); save(); render(); openBox(b.id); },
   'box-undo': (el) => {
     const b = boxById(el); const l = b && b.last; if (!l) return;
+    if (l.sauce && S.diary[l.k]) S.diary[l.k] = dayEntries(l.k).filter((e) => !l.sauce.includes(e.id));
     if (l.planned) dayEntries(l.k).forEach((e) => { if (l.ids.includes(e.id)) { e.planned = true; delete e.box; } });
     else if (S.diary[l.k]) S.diary[l.k] = dayEntries(l.k).filter((e) => !l.ids.includes(e.id));
     for (const k of Object.keys(l.got)) b[k] = (b[k] || 0) + l.got[k];
@@ -5463,7 +5466,7 @@ document.addEventListener('visibilitychange', () => {
 
 // ---------------------------------------------------------------- Start
 melder = Melder.create({ merker: 'ideal-melder-v1', termine: remindList });
-Object.assign(actions, MOB_ACTIONS, KR_ACTIONS, STIL_ACTIONS); Object.assign(forms, STIL_FORMS);
+Object.assign(actions, MOB_ACTIONS, KR_ACTIONS, STIL_ACTIONS, COACH_ACTIONS); Object.assign(forms, STIL_FORMS);
 if (S.mobAct && S.mobAct.end) mobPause();
 if (S.krAct && S.krAct.since) { S.krAct.since = Math.max(S.krAct.since, Date.now() - 1000); krPause(); }
 checkGoal(); render(); kiWaitLoad(); saveBar();
