@@ -296,3 +296,15 @@ window.FOOD_ALIAS = {
   'Bier': 'krügerl seidl seiterl pfiff', 'Spritzer': "g'spritzter gspritzter weißer sommerspritzer", 'Haselnuss-Waffelschnitten (z. B. Manner)': 'mannerschnitten neapolitaner',
   'Käsespätzle': 'kasnocken kasnockn käsnocken', 'Erdäpfelpüree': 'erdapfelpüree kartoffelpüree',
 };
+
+window.BASIC_FOODS.push(["Halloumi / Grillkäse",317,23,2,24,null,null,225],
+["Bergkäse",396,27,0.2,32,20,"1 Scheibe"],
+["Schweinsschopf (roh)",198,18,0,14],
+["Kokosmilch (Dose)",225,1.7,2.8,23,null,null,400],
+["Sojagranulat (trocken)",351,50.2,13.5,6.7,null,null,150],
+["Käferbohnen (Dose)",97,7,13,0.7],
+["Weiße Bohnen (Dose)",97,6.5,14,0.5,null,null,240],
+["Oliven schwarz (Dose)",140,0.8,0,14.8],
+["Lauch",36,2.1,5,0.2],
+["Kohlrabi",28,1.9,3.9,0.2],
+["Kohlsprossen (TK)",42,3.1,4.8,0.5]);

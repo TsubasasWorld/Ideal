@@ -1397,8 +1397,8 @@ test('Essen: richtiger Tag, neuer Tag, Rückgängig, Vortag ohne Doppeltes, Stü
   // neuer Tag, während „Essen“ offen ist
   await evalS(p, () => { foodDate = dayKey(); go('food'); lastDay = addDays(dayKey(), -1); foodDate = lastDay; newDay(); }); assert.equal(await evalS(p, () => foodDate === dayKey()), true);
   // Vortag übernehmen: nur Gegessenes, nichts doppelt
-  const r = await evalS(p, () => { window.confirm = () => true; const y = addDays(dayKey(), -1); const e = (id, x) => ({ id, meal: 'lunch', name: id, foodId: id, grams: 100, kcal: 300, p: 9, c: 9, f: 9, ...x });
-    S.diary[y] = [e('a'), e('b'), e('c', { planned: true })]; S.diary[dayKey()] = []; actions['copy-day'](); const n1 = dayEntries(dayKey()).length; actions['copy-day'](); const n2 = dayEntries(dayKey()).length;
+  const r = await evalS(p, () => { const cp = () => { actions['copy-day'](); const b = document.querySelector('#sheet button.primary[data-action=cp-take]'); if (b) actions['cp-take'](b); }; const y = addDays(dayKey(), -1); const e = (id, x) => ({ id, meal: 'lunch', name: id, foodId: id, grams: 100, kcal: 300, p: 9, c: 9, f: 9, ...x });
+    S.diary[y] = [e('a'), e('b'), e('c', { planned: true })]; S.diary[dayKey()] = []; cp(); const n1 = dayEntries(dayKey()).length; cp(); const n2 = dayEntries(dayKey()).length;
     const o = { n1, n2, gestern: dayTotals(y).kcal }; const id = dayEntries(dayKey())[0].id; const el = document.createElement('i'); el.dataset.id = id; actions['delete-entry'](el); o.weg = dayEntries(dayKey()).length; actions.undo(); o.da = dayEntries(dayKey())[0].id === id; return o; });
   assert.deepEqual(r, { n1: 2, n2: 2, gestern: 600, weg: 1, da: true });
   assert.match(await p.textContent('#main'), /Gestern: 1 Eintrag offen/);
@@ -1511,4 +1511,47 @@ test('Abwechslung: alle Einheiten laufen bis zum Ende, Karten kommen je einmal, 
     for (const s of [...KR.sessions, ...KR.proben.map((x) => krFind('probe-' + x.id))]) { krId = s.id; krDeck = 52; if (s.t.some((t) => !KR.moves[t[0]])) bad.push('Übung ' + s.id); openLive(krPreview); krGo(); const deck = S.krAct.deck; if (deck && new Set(deck).size !== 52) bad.push('Stapel'); let g = 0; while (S.krAct && g++ < 200) { if (/undefined|NaN/.test(document.querySelector('.mobi').textContent)) bad.push('Text ' + s.id); if (S.krAct.end) S.krAct.end = 0; S.krAct.since -= 20000; if (S.krAct.end === 0) krStep(); else krStep(); } if (g > 190 || S.extra.at(-1).sid !== s.id) bad.push('Ende ' + s.id); }
     const n = S.extra.length; S.profile.sex = 'f'; S.settings.supp = { phase: 'preg' }; closeSheet(); render(); krId = 'tiere'; krGo(); return { bad, n, preg: !S.krAct && !document.querySelector('[data-action=kr-list]'), best: krBest('plank') > 0, w: S.workouts.length }; });
   assert.deepEqual(r, { bad: [], n: 23, preg: true, best: true, w: 0 }); noErrors(p);
+});
+
+// ---------------------------------------------------------------- Essstile, War das alles, Einträge verschieben
+test('Essstile: Kalorien bleiben gleich, Verteilung stimmt, Vorschläge und Planer passen dazu', async () => {
+  const p = await openApp(srv.url, baseState());
+  const r = await evalS(p, () => { const bad = []; const base = targets().kcal; const out = {};
+    for (const id of ['bal', 'med', 'lc', 'keto']) for (const k of ['mixed', 'veg', 'vegan']) { S.settings.stil = { id }; S.settings.supp = { diet: k }; const T = targets(); out[id] = [T.protein, T.carbs, T.fat];
+      if (T.kcal !== base) bad.push('kcal ' + id); if (Math.abs(T.protein * 4 + T.carbs * 4 + T.fat * 9 - T.kcal) > 12) bad.push('Summe ' + id);
+      for (const type of ['breakfast', 'lunch', 'dinner', 'snack']) for (const st of [null, ...MR_STYLES.map((x) => x[0])]) for (const m of mealRecs(2000, 100, type, st, 1).list) { const c = m.rows.reduce((a, x) => a + x.m.c, 0);
+        if (id === 'keto' && c > 12) bad.push('Keto ' + m.tpl.name + c); if (id === 'lc' && c > 45) bad.push('LC ' + m.tpl.name); if (k !== 'mixed' && m.rows.some((x) => FLEISCH_RE.test(x.food.name))) bad.push('Fleisch ' + m.tpl.name); if (id !== 'keto' && (m.tpl.diet || []).includes('keto')) bad.push('Keto falsch'); }
+      if (k !== 'vegan') for (const type of ['breakfast', 'lunch', 'dinner', 'snack']) if (mealRecs(2000, 100, type, 'all', 1).list.length < (k === 'veg' && (id === 'lc' || id === 'keto') ? 1 : 3)) bad.push(`wenig ${id} ${k} ${type}`);
+      S.planPrefs = { people: 1, preg: false, breakfast: true, snack: true }; const plan = makePlan(3); if (!plan) { if (k !== 'vegan') bad.push('Plan ' + id + k); } else if (id === 'keto' && !plan.dishes.every((d) => findTpl(d.key).diet.includes('keto'))) bad.push('Plan nicht keto');
+      suggestHome(900, 60).forEach((x) => { if (k !== 'mixed' && x.food && FLEISCH_RE.test(x.name)) bad.push('Idee ' + x.name); }); gdListHtml(); render(); }
+    S.settings.supp = {}; S.settings.stil = { id: 'keto' }; S.planPrefs = { people: 2, preg: true }; out.zwei = makePlan(3).dishes.every((d) => !(findTpl(d.key).diet || []).includes('keto')); openPlanner(); out.info = document.querySelector('#sheet').textContent.includes('bleibt deshalb ausgewogen');
+    const lost = [...MEAL_TEMPLATES, ...KETO_TEMPLATES].filter((t) => findTpl(tplKey(t)) !== t || t.items.some((i) => !foodByName(i[0]))).map((t) => t.name); return { bad, out, lost, n: MEAL_TEMPLATES.length }; });
+  assert.deepEqual(r.bad, []); assert.deepEqual(r.lost, []); assert.equal(r.out.keto[1], 30); assert.ok(r.out.lc[1] <= 130 && r.out.lc[1] < r.out.bal[1]); assert.ok(r.out.med[2] > r.out.bal[2]); assert.ok(r.out.zwei && r.out.info); noErrors(p);
+});
+
+test('Keto: Sicherheitsfragen sperren, Arztfrage braucht Haken, Schätzung pausiert, Schwangerschaft schaltet ab', async () => {
+  const p = await openApp(srv.url, baseState()); await p.click('#nav [data-nav=settings]'); await p.click('[data-action=pf][data-id=stil]');
+  await p.click('#sheet [data-action=stil][data-v=keto]'); await p.check('#sheet input[value=typ1]'); await p.click('#sheet button.primary'); assert.match(await p.textContent('#sheet'), /nicht geeignet/); assert.equal(await evalS(p, () => dietStyle()), 'bal');
+  await p.click('#sheet [data-action=stil-med]'); assert.equal(await evalS(p, () => dietStyle()), 'med'); assert.equal(await evalS(p, () => S.estFrom || ''), '');
+  await p.click('#sheet [data-action=stil][data-v=keto]'); await p.check('#sheet input[value=druck]'); await p.click('#sheet button.primary'); assert.match(await p.textContent('#sheet'), /ärztlich besprechen/); await p.click('#sheet button.primary'); assert.equal(await evalS(p, () => dietStyle()), 'med');
+  await p.check('#sheet input[name=doc]'); await p.click('#sheet button.primary'); assert.equal(await evalS(p, () => dietStyle()), 'keto'); assert.match(await p.textContent('#sheet'), /Sofort aufhören.*144/s);
+  assert.ok(!/druck|typ1/.test(await evalS(p, () => JSON.stringify(S.settings.stil)))); assert.equal(await evalS(p, () => daysBetween(dayKey(), S.estFrom)), 21);
+  assert.deepEqual(await evalS(p, () => { const o = []; S.profile.age = 17; o.push(dietStyle()); S.profile.age = 30; S.profile.sex = 'f'; for (const ph of ['kw', 'preg', 'still', 'none']) { S.settings.supp = { phase: ph }; o.push(dietStyle()); } S.settings.supp = { phase: 'preg' }; actions.pf({ dataset: { id: 'stil' } }); o.push(document.querySelectorAll('#sheet [data-action=stil]').length); return o; }), ['bal', 'bal', 'bal', 'bal', 'keto', 2]);
+  noErrors(p);
+});
+
+test('War das alles: auffälliger Tag wird vor dem Check-in gefragt und zählt nur mit, wenn er stimmt', async () => {
+  const st = baseState(); st.weights = []; st.diary = {}; st.checkins = [];
+  for (let d = 21; d >= 0; d--) { st.weights.push({ date: heute(d), kg: 90 - (21 - d) * 0.05 }); if (d) st.diary[heute(d)] = (d === 4 ? ['breakfast', 'lunch'] : ['breakfast', 'lunch', 'dinner']).map((meal, i) => ({ id: d + meal, name: 'x', meal, kcal: d === 4 ? 450 : 700, p: 40, c: 60, f: 20 })); }
+  const p = await openApp(srv.url, st); assert.match(await p.textContent('.checkin'), /War das alles\?.*900 kcal, ohne Abendessen/s); const a = await evalS(p, () => energyEstimate().avgIn);
+  await p.click('.checkin [data-action=day-ok][data-v="0"]'); assert.match(await p.textContent('.checkin'), /Wochen-Check-in/); const b = await evalS(p, () => energyEstimate().avgIn); assert.ok(b > a + 40);
+  await p.click('#toast button'); await p.click('.checkin [data-action=day-ok][data-v="1"]'); assert.equal(await evalS(p, () => energyEstimate().avgIn), a); assert.match(await p.textContent('.checkin'), /Wochen-Check-in/); noErrors(p);
+});
+
+test('Eine Mahlzeit von gestern übernehmen, Eintrag auf einen anderen Tag schieben, beides rückgängig', async () => {
+  const st = baseState(); const e = (id, meal) => ({ id, name: 'Reis ' + id, foodId: 'q' + id, meal, n: { kcal: 100, p: 5, c: 20, f: 1 }, grams: 200, kcal: 200, p: 10, c: 40, f: 2 }); st.diary = { [heute(1)]: [e('a', 'lunch'), e('b', 'dinner')], [heute(0)]: [] };
+  const p = await openApp(srv.url, st); await p.click('#nav [data-nav=food]'); await p.click('[data-action=copy-day]'); await p.click('#sheet [data-action=cp-take][data-meal=lunch]');
+  assert.deepEqual(await evalS(p, () => dayEntries(dayKey()).map((x) => x.name)), ['Reis a']); await p.click('[data-action=edit-entry]'); await p.fill('#sheet input[name=day]', heute(3)); await p.click('#sheet button.primary');
+  assert.deepEqual(await evalS(p, () => [dayEntries(dayKey()).length, dayEntries(addDays(dayKey(), -3)).length]), [0, 1]); await p.click('#toast button'); assert.deepEqual(await evalS(p, () => [dayEntries(dayKey()).length, dayEntries(addDays(dayKey(), -3)).length]), [1, 0]);
+  await p.click('[data-action=edit-entry]'); await p.fill('#sheet input[name=day]', heute(-1)); await p.click('#sheet button.primary'); assert.equal(await evalS(p, () => dayEntries(addDays(dayKey(), 1))[0].planned), true); noErrors(p);
 });
