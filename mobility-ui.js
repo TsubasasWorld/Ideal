@@ -50,7 +50,7 @@ const figSvg = (() => {
   const dots = (a) => (a || []).map((q) => `<circle class="scheibe" cx="${q[0]}" cy="${q[1]}" r="${q[2]}"/>`).join('');
   return (fig, t) => {
     const p = fig[t]; const b = fig.blick || [0, 0, 180];
-    return `<svg class="fig fig-${t}" viewBox="${b[0]} ${b[1]} ${b[2]} ${r(b[2] * 170 / 180)}" aria-hidden="true">${fig.ding ? g('ding', fig.ding) : ''}${dots(fig.kreis)}<path class="boden" d="M12 153H168"/>${p.front ? front(p) : side(p)}${p.pfeil ? g('pf', p.pfeil) : ''}${p.band ? g('band', p.band) : ''}${dots(p.kreis)}${p.kb ? bell(p.kb) : ''}${p.faust ? `<circle class="kb" cx="${p.faust[0]}" cy="${p.faust[1]}" r="6"/>` : ''}</svg>`;
+    return `<svg class="fig fig-${t}" viewBox="${b[0]} ${b[1]} ${b[2]} ${r(b[2] * 170 / 180)}" aria-hidden="true">${fig.ding ? g('ding', fig.ding) : ''}${dots(fig.kreis)}<path class="boden" d="M12 153H168"/>${p.front ? front(p) : side(p)}${p.pfeil ? g('pf', p.pfeil) : ''}${p.band ? g('band', p.band) : ''}${dots(p.kreis)}${p.kb ? bell(p.kb) : ''}${p.scheibe ? `<circle class="kb" cx="${p.scheibe[0]}" cy="${p.scheibe[1]}" r="15"/><circle class="loch" cx="${p.scheibe[0]}" cy="${p.scheibe[1]}" r="4"/>` : ''}${p.faust ? `<circle class="kb" cx="${p.faust[0]}" cy="${p.faust[1]}" r="6"/>` : ''}</svg>`;
   };
 })();
 function mobFig(id, mode, flip) {   // mode: 'A' Start, 'B' Ende, 'AB' im Wechsel, 'paar' nebeneinander

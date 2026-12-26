@@ -53,7 +53,7 @@ Persönliche iPhone-App ohne App Store und ohne Entwickler-Lizenz:
 
 **Eine Box, drei Geschmäcker** (`coach.js`) – nach dem Eintragen einer Box drei kalt gerührte Saucen zur Wahl, zuerst die, die am längsten nicht dran waren.
 
-**Abwechslung und Ausdauer** (`kreativ.js`, `kreativ-ui.js`) – Kettlebell-Flows, Militär-Workouts, Kartenspiel, Tiergang und kleine Proben mit Bestwert. Ausdauer mit Minuten und Redetest, das Wochenziel wächst von 60 bis 150 Minuten. Bringt keine kcal-Gutschrift.
+**Abwechslung und Ausdauer** (`kreativ.js`, `kreativ-ui.js`) – Kettlebell-Flows, Militär-Workouts, „Zehn Minuten“ mit Rundenrekord, Kartenspiel, Tiergang und kleine Proben mit Bestwert. Ausdauer mit Minuten und Redetest, das Wochenziel wächst von 60 bis 150 Minuten. Bringt keine kcal-Gutschrift.
 
 **Training+** – Steigerungsvorschlag pro Übung (doppelte Progression), „Wie war's?“ (Leicht/Gut/Am Limit), Erkennung von Stillstand und Entlastungswoche.
 
@@ -165,7 +165,7 @@ Sprüche anpassen: `quotes.json` bearbeiten (gilt für App und Widget). Ohne `AP
 
 ## Tests
 
-97 automatische Tests prüfen die Hauptabläufe (Essen, Suche, Etiketten-Parser, Favoriten, Plan für morgen, Naschen, Supplemente, Schritte, Training, Check-in, Wochenplaner, Boxen, Module, Backup, Yazio-Import, Muster, Backup-Erinnerung, Meal-Prep, Portionen, Bewertung, neue Lebensmittellisten, Supplement-Check, Beste Wahl unterwegs, Diät-Pause, Wochenkonto, Meal-Prep für 2, schlankes Dashboard, „Heute“ anpassen, Supplement-Check für alle, Einnahmezeiten, Supplement-Rhythmus, Blutwerte/Vorrat/Eiweiß pro Mahlzeit/Tempo, Sattmacher, Tempo mit einem Jahr Daten) in einem simulierten iPhone:
+98 automatische Tests prüfen die Hauptabläufe (Essen, Suche, Etiketten-Parser, Favoriten, Plan für morgen, Naschen, Supplemente, Schritte, Training, Check-in, Wochenplaner, Boxen, Module, Backup, Yazio-Import, Muster, Backup-Erinnerung, Meal-Prep, Portionen, Bewertung, neue Lebensmittellisten, Supplement-Check, Beste Wahl unterwegs, Diät-Pause, Wochenkonto, Meal-Prep für 2, schlankes Dashboard, „Heute“ anpassen, Supplement-Check für alle, Einnahmezeiten, Supplement-Rhythmus, Blutwerte/Vorrat/Eiweiß pro Mahlzeit/Tempo, Sattmacher, Tempo mit einem Jahr Daten) in einem simulierten iPhone:
 
 ```bash
 npm install

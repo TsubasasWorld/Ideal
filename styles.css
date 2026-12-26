@@ -820,7 +820,7 @@ body.mobi-on #main { padding-top: 0; padding-bottom: 0; }
 @media (max-height: 700px) {
   .mobi-mid .figur { width: min(60%, 27dvh); } .mobi-mid h1 { font-size: 23px; } .mobi-n { font-size: 58px; } .mobi-text, .mobi-text.big { font-size: 15px; line-height: 1.35; } .mobi-line { font-size: 15px; } .mobi-btns button { min-height: 54px; }
 }
-.fig .kb { fill: #F2C230; } .fig .kbg { fill: none; stroke: #F2C230; stroke-width: 4; stroke-linejoin: round; }
+.fig .kb { fill: #F2C230; } .fig .loch { fill: #14503A; } .fig .kbg { fill: none; stroke: #F2C230; stroke-width: 4; stroke-linejoin: round; }
 /* ---- Abwechslung ---- */
 .suit { width: 1em; height: 1em; fill: currentColor; vertical-align: -0.12em; }
 .kr-move { padding: 16px 0 4px; border-top: 1px solid var(--line); margin-top: 14px; } .kr-move .figur { max-width: 340px; margin: 4px auto; }

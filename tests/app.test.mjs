@@ -1510,7 +1510,7 @@ test('Abwechslung: alle Einheiten laufen bis zum Ende, Karten kommen je einmal, 
     for (const [id, m] of Object.entries(KR.moves)) { if (!m.text || /NaN|undefined/.test(krFig(id, 'paar')) || (m.mob && !krFig(id, 'A'))) bad.push(id); }
     for (const s of [...KR.sessions, ...KR.proben.map((x) => krFind('probe-' + x.id))]) { krId = s.id; krDeck = 52; if (s.t.some((t) => !KR.moves[t[0]])) bad.push('Übung ' + s.id); openLive(krPreview); krGo(); const deck = S.krAct.deck; if (deck && new Set(deck).size !== 52) bad.push('Stapel'); let g = 0; while (S.krAct && g++ < 200) { if (/undefined|NaN/.test(document.querySelector('.mobi').textContent)) bad.push('Text ' + s.id); if (S.krAct.end) S.krAct.end = 0; S.krAct.since -= 20000; if (S.krAct.end === 0) krStep(); else krStep(); } if (g > 190 || S.extra.at(-1).sid !== s.id) bad.push('Ende ' + s.id); }
     const n = S.extra.length; S.profile.sex = 'f'; S.settings.supp = { phase: 'preg' }; closeSheet(); render(); krId = 'tiere'; krGo(); return { bad, n, preg: !S.krAct && !document.querySelector('[data-action=kr-list]'), best: krBest('plank') > 0, w: S.workouts.length }; });
-  assert.deepEqual(r, { bad: [], n: 23, preg: true, best: true, w: 0 }); noErrors(p);
+  assert.deepEqual(r, { bad: [], n: 28, preg: true, best: true, w: 0 }); noErrors(p);
 });
 
 // ---------------------------------------------------------------- Essstile, War das alles, Einträge verschieben
@@ -1666,4 +1666,20 @@ test('Kochplan: Ablauf, Uhren, zwei Gerichte zugleich, Boxen', async () => {
   await p.click('#nav [data-nav=dishes]'); await p.click('[data-action=kp-open]'); await p.click('#sheet [data-action=kp-add]'); await p.click('#sheet [data-action=kp-add]'); await p.click('#sheet [data-action=kp-port][data-v="1"]'); await p.click('#sheet [data-action=kp-go]'); assert.equal(await evalS(p, () => S.cook.list.length), 2);
   for (let i = 0; i < 80 && await evalS(p, () => !!S.cook); i++) { await evalS(p, () => { S.cook.list.forEach((d) => { if (d.wait) d.wait = Date.now() - 1; if (d.nb) d.nb = Date.now() - 1; }); kpTickFn(); }); await p.click('.kp button.primary'); }
   assert.match(await p.textContent('#sheet'), /Alles gekocht/); await p.click('#sheet [data-action=kp-box]'); assert.deepEqual(await evalS(p, () => [boxTotal(S.boxes[0]), S.boxes[0].frozen, S.cook]), [4, 1, null]); noErrors(p);
+});
+
+test('Zehn Minuten: Runden zählen, Rekord je Größe, zurücknehmen, Neuladen, absteigend bis null', async () => {
+  const p = await openApp(srv.url, baseState()); await p.click('#nav [data-nav=training]'); await p.click('[data-action=kr-list]'); await p.click('#sheet [data-v=zehn]'); await p.click('#sheet [data-id=zehn-frei]');
+  assert.match(await p.textContent('#sheet'), /5× Liegestütz/); await p.click('#sheet [data-action=kr-size][data-v=voll]'); assert.match(await p.textContent('#sheet'), /10× Liegestütz/); await p.click('#sheet [data-action=kr-go]'); await p.click('[data-action=kr-next]');
+  const vor = (s) => evalS(p, (n) => { S.krAct.end -= n * 1000; S.krAct.since -= n * 1000; }, s);
+  await vor(60); await p.click('[data-action=kr-lap]'); await p.click('[data-action=kr-lap]'); assert.equal(await evalS(p, () => S.krAct.laps.length), 1);   // Doppeltipper
+  await vor(60); await p.click('[data-action=kr-lap]'); await p.click('[data-action=kr-pause]'); await p.reload(); await p.click('#nav [data-nav=training]'); await p.click('[data-action=kr-resume]'); assert.match(await p.textContent('.mobi'), /Runde 3/);
+  await vor(60); await p.click('[data-action=kr-lap]'); await p.click('[data-action=kr-unlap]'); assert.equal(await evalS(p, () => S.krAct.laps.length), 2); await vor(500); await p.waitForSelector('#sheet h2'); assert.match(await p.textContent('#sheet'), /2 Runden.*Dein erster Wert/s);
+  const r = await evalS(p, () => {
+    const o = {}; closeSheet(); const lauf = (id, size, n, step) => { S.krSize = { [id]: size }; krId = id; krGo(); krStep(); const t = []; for (let i = 0; i < n && S.krAct; i++) { S.krAct.end -= step * 1000; S.krAct.since -= step * 1000; render(); t.push(document.querySelector('.mobi').textContent); krLap(); } if (S.krAct) { S.krAct.end = 0; krStep(); } const s = document.querySelector('#sheet').textContent; closeSheet(); return [s, t]; };
+    const a = lauf('zehn-frei', 'voll', 3, 50); o.neu = /Neuer Rekord, bisher waren es 2/.test(a[0]); o.live = /Du bist voraus/.test(lauf('zehn-frei', 'voll', 2, 20)[1][1]); o.bleibt = krZehn('zehn-frei', 'voll').laps.length;
+    o.hinten = /Damals warst du schon bei 2/.test(lauf('zehn-frei', 'voll', 2, 140)[1][0]); o.halb = krZehn('zehn-frei', 'halb');
+    const b = lauf('zehn-ab', 'voll', 99, 50); const e = S.extra.at(-1); o.ab = [e.laps.length, e.all, /20× Liegestütz/.test(b[1][0]), /2× Liegestütz.*2× Kniebeuge/.test(b[1][9])]; const c = lauf('zehn-ab', 'voll', 99, 40); o.zeit = /Neuer Rekord/.test(c[0]) && krZehn('zehn-ab', 'voll') === S.extra.at(-1);
+    const x = S.extra.length; krId = 'zehn-frei'; krGo(); krStep(); krEnd(); o.kurz = S.extra.length === x; o.coach = [coachFun(true).art !== 'zehn', (S.trainCfg = { home: { level: 2, equip: [] } }, true)]; render(); return o; });
+  assert.deepEqual(r, { neu: true, live: true, bleibt: 3, hinten: true, halb: null, ab: [10, true, true, true], zeit: true, kurz: true, coach: [true, true] }); noErrors(p);
 });

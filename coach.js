@@ -47,7 +47,7 @@ const coachDone = (k = dayKey()) => ({ kraft: S.workouts.filter((w) => w.date ==
 // Passende kurze Einheit: Geräte und Erfahrung zählen, zuletzt Gemachtes kommt später wieder
 function coachFun(short) {
   const c = S.trainCfg || {}; const lvl = Math.max(1, (c[coachPlace()] || {}).level || 1); const kb = krHas('kb');
-  let l = KR.sessions.filter((s) => s.level <= lvl && (s.g !== 'kb' || kb) && zwKr(s)); if (!l.length) return null; if (short) { const m = Math.min(...l.map((s) => s.min)); l = l.filter((s) => s.min <= Math.max(8, m)); }
+  let l = KR.sessions.filter((s) => s.level <= lvl && (s.g !== 'kb' || kb) && (s.g !== 'scheibe' || coachPlace() === 'gym') && !(short && s.art === 'zehn') && zwKr(s)); if (!l.length) return null; if (short) { const m = Math.min(...l.map((s) => s.min)); l = l.filter((s) => s.min <= Math.max(8, m)); }
   const last = (s) => (S.extra || []).map((x) => (x.sid === s.id ? x.date : '')).sort().pop() || ''; const rang = (s) => (s.g === 'kb' ? 0 : s.g === 'heer' ? 1 : 2);
   return l.sort((a, b) => last(a).localeCompare(last(b)) || rang(a) - rang(b))[0];
 }
