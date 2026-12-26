@@ -1317,3 +1317,104 @@ test('Verlauf: leere Bereiche nur als Zeile, erstes Foto öffnet den Bereich; Ti
     assert.deepEqual(klein, [], v); }
   noErrors(p);
 });
+
+// ---------------------------------------------------------------- Halten, Schwangerschaft, verlässliche Daten
+const week = (n, kg, step = 0) => Array.from({ length: n }, (_, i) => ({ date: ago(n - 1 - i), kg: +(kg + i * step).toFixed(2) }));
+test('Ziel erreicht: Angebot zum Halten, danach kein Defizit mehr und Korrektur nur außerhalb des Rahmens', async () => {
+  const b = baseState(); const p = await openApp(srv.url, baseState({ weights: week(20, 79.5), profile: { ...b.profile, goalWeight: 80, rate: 0.5, kcalOverride: null } }));
+  assert.match(await p.textContent('.notes'), /80 kg geschafft/);
+  const def = await evalS(p, () => targets().deficit); assert.ok(def > 300);
+  await p.click('[data-action=hold-start]');
+  const r = await evalS(p, () => ({ d: Math.abs(targets().deficit), rate: S.profile.rate, kg: S.profile.holdKg, hint: rateHint(weeklyChange(), targets()), ms: milestones(), fc: goalForecast() }));
+  assert.ok(r.d < 10); assert.equal(r.rate, 0); assert.equal(r.kg, 80); assert.match(r.hint, /stabil/); assert.equal(r.fc, null);
+  // eine Woche mit 2,5 kg mehr → Angebot, danach wieder zurück
+  await evalS(p, () => { S.profile.holdSince = addDays(dayKey(), -40); S.weights = Array.from({ length: 30 }, (_, i) => ({ date: addDays(dayKey(), -29 + i), kg: 82.5 })); save(); render(); });
+  const t0 = await evalS(p, () => targets().kcal);
+  await p.click('[data-action=hold-adj]'); assert.ok(Math.abs(await evalS(p, () => targets().kcal) - (t0 - 300)) <= 10);
+  await evalS(p, () => { S.weights = S.weights.map((w) => ({ ...w, kg: 79.8 })); dataVer++; checkGoal(); });
+  assert.equal(await evalS(p, () => S.profile.holdAdj), 0);
+  // keine Antwort: nach drei Wochen unter dem Ziel hält Ideal von selbst
+  await evalS(p, () => { S.profile.rate = 0.5; S.weights = Array.from({ length: 25 }, (_, i) => ({ date: addDays(dayKey(), -24 + i), kg: 79 })); dataVer++; checkGoal(); });
+  assert.equal(await evalS(p, () => S.profile.rate), 0);
+  await evalS(p, () => { for (const v of Object.keys(views)) { view = v; render(); } weightSheet(); PF.ziel(); PF.person(); });
+  noErrors(p);
+});
+
+test('Schwangerschaft und Stillzeit: nie ein Defizit, kein Rat zu weniger Essen; schlanke Personen nur sanft', async () => {
+  const b = baseState(); const prof = { ...b.profile, sex: 'f', age: 32, height: 168, weight: 70, goalWeight: 62, rate: 1, kcalOverride: null };
+  const p = await openApp(srv.url, baseState({ weights: week(20, 70, 0.05), profile: prof }));
+  const r = await evalS(p, () => {
+    const o = { vor: targets().deficit }; S.settings.supp = { phase: 'preg' }; o.preg = targets().deficit; S.profile.kcalOverride = 1300; o.fest = targets().deficit; S.profile.kcalOverride = null;
+    o.karten = goalCard() + tempoBanner() + checkinCard(); o.hint = rateHint(weeklyChange(), targets()); S.settings.supp.phase = 'still'; o.still = targets().deficit; S.settings.supp.phase = 'none';
+    S.profile.height = 190; const T = targets(); o.schlank = T.deficit; o.bmi = T.bmi; o.text = rateHint({ perWeek: 0, days: 14 }, T); return o;
+  });
+  assert.ok(r.vor > 200); for (const k of ['preg', 'fest', 'still']) assert.ok(Math.abs(r[k]) < 10, k + r[k]);
+  assert.equal(r.karten, ''); assert.doesNotMatch(r.hint, /weniger/); assert.ok(r.bmi > 18.5 || r.schlank < 10); assert.ok(r.schlank <= 310); assert.doesNotMatch(r.text, /kcal weniger/);
+  noErrors(p);
+});
+
+test('Profil speichern behält den gelernten Verbrauch und lehnt unsinnige Zielgewichte ab', async () => {
+  const b = baseState(); const p = await openApp(srv.url, baseState({ profile: { ...b.profile, tdeeFactor: 1.12, kcalOverride: null } }));
+  const vor = await evalS(p, () => targets().kcal);
+  const speichern = (g) => evalS(p, (v) => { openLive(PF.person); const f = document.querySelector('form[data-form=profile]'); f.goalWeight.value = v; forms.profile(new FormData(f), f); return { g: S.profile.goalWeight, f: S.profile.tdeeFactor, k: targets().kcal, t: document.querySelector('#toast').textContent }; }, g);
+  const a = await speichern('78'); assert.equal(a.f, 1.12); assert.equal(a.k, vor); assert.equal(a.g, 78);
+  const c = await speichern('8'); assert.equal(c.g, 78); assert.match(c.t, /zu niedrig/);
+  const d = await speichern('300'); assert.equal(d.g, 78); assert.match(d.t, /über deinem Gewicht/);
+  noErrors(p);
+});
+
+test('Check-in: in und kurz nach einer Pause keine Rechnung, sonst höchstens 150 kcal auf einmal', async () => {
+  const diary = {}; for (let i = 24; i >= 1; i--) diary[ago(i)] = [{ id: 'x' + i, name: 'Tag', meal: 'lunch', kcal: 3400, p: 170, c: 200, f: 70 }];
+  const b = baseState(); const p = await openApp(srv.url, baseState({ weights: week(25, 92), diary, profile: { ...b.profile, kcalOverride: null } }));
+  const r = await evalS(p, () => { const e = energyEstimate(); const cur = targets().tdee; const o = { roh: e.est, schritt: e.next - cur };
+    S.dietBreaks = [{ from: addDays(dayKey(), -16), to: addDays(dayKey(), -3) }]; o.nach = energyEstimate().ready; S.dietBreaks = [{ from: addDays(dayKey(), -5), to: addDays(dayKey(), 5) }]; o.in = energyEstimate().ready; S.dietBreaks = []; return o; });
+  assert.ok(r.roh > 3200); assert.ok(r.schritt > 50 && r.schritt <= 150.5, String(r.schritt)); assert.equal(r.nach, false); assert.equal(r.in, false);
+  noErrors(p);
+});
+
+test('Speicher voll: Warnung bleibt stehen; abgebrochenes Backup zählt nicht; Alles löschen löscht auch Fotos', async () => {
+  const p = await openApp(srv.url, baseState());
+  await evalS(p, () => { window._set = Storage.prototype.setItem; Storage.prototype.setItem = () => { throw new Error('QuotaExceeded'); }; save(); toast('Schnitzel eingetragen'); });
+  assert.match(await p.textContent('#save-bar'), /Speicher voll/);
+  await evalS(p, () => { Storage.prototype.setItem = window._set; save(); }); assert.equal(await p.$('#save-bar'), null);
+  const r = await evalS(p, async () => {
+    delete S.settings.lastBackup; navigator.canShare = () => true; navigator.share = async () => { throw new DOMException('x', 'AbortError'); };
+    await actions.export(); const ab = S.settings.lastBackup || null; navigator.share = async () => {}; await actions.export(); const ok = S.settings.lastBackup === dayKey();
+    await PhotoDB.put({ id: 'f1', date: dayKey(), pose: 'Vorne', blob: new Blob(['x']) }); window.confirm = () => true; actions.reset(); await new Promise((x) => setTimeout(x, 300));
+    return { ab, ok, fotos: (await PhotoDB.all()).length, supps: S.habits.filter((h) => h.active && h.cat === 'Supplemente').length, profil: S.profile };
+  });
+  assert.deepEqual(r, { ab: null, ok: true, fotos: 0, supps: 0, profil: null });
+  noErrors(p);
+});
+
+test('Essen: richtiger Tag, neuer Tag, Rückgängig, Vortag ohne Doppeltes, Stück bleibt Stück', async () => {
+  const p = await openApp(srv.url, baseState());
+  // „Alle Gerichte“ behält Tag und Mahlzeit
+  await evalS(p, () => { foodDate = addDays(dayKey(), -1); view = 'food'; render(); addMeal = 'dinner'; actions['gd-open-tab'](); });
+  await p.click('#gd-list [data-action=gd-add]');
+  assert.deepEqual(await evalS(p, () => [[...new Set(dayEntries(addDays(dayKey(), -1)).map((e) => e.meal))], dayEntries(dayKey()).length]), [['dinner'], 0]);
+  await p.click('#nav [data-nav=dishes]'); assert.equal(await evalS(p, () => gdDay), 0);
+  // neuer Tag, während „Essen“ offen ist
+  await evalS(p, () => { foodDate = dayKey(); go('food'); lastDay = addDays(dayKey(), -1); foodDate = lastDay; newDay(); }); assert.equal(await evalS(p, () => foodDate === dayKey()), true);
+  // Vortag übernehmen: nur Gegessenes, nichts doppelt
+  const r = await evalS(p, () => { window.confirm = () => true; const y = addDays(dayKey(), -1); const e = (id, x) => ({ id, meal: 'lunch', name: id, foodId: id, grams: 100, kcal: 300, p: 9, c: 9, f: 9, ...x });
+    S.diary[y] = [e('a'), e('b'), e('c', { planned: true })]; S.diary[dayKey()] = []; actions['copy-day'](); const n1 = dayEntries(dayKey()).length; actions['copy-day'](); const n2 = dayEntries(dayKey()).length;
+    const o = { n1, n2, gestern: dayTotals(y).kcal }; const id = dayEntries(dayKey())[0].id; const el = document.createElement('i'); el.dataset.id = id; actions['delete-entry'](el); o.weg = dayEntries(dayKey()).length; actions.undo(); o.da = dayEntries(dayKey())[0].id === id; return o; });
+  assert.deepEqual(r, { n1: 2, n2: 2, gestern: 600, weg: 1, da: true });
+  assert.match(await p.textContent('#main'), /Gestern: 1 Eintrag offen/);
+  // Stückware aus den Häufigsten bleibt in Stück
+  const pp = await evalS(p, () => { const f = allFoods().find((x) => x.pp); S.diary = {}; for (const i of [1, 2]) S.diary[addDays(dayKey(), -i)] = [{ id: 'q' + i, foodId: f.id, name: f.name, brand: f.brand, n: f.n, portion: 100, pp: true, grams: 200, meal: 'lunch', ...macrosFor(f.n, 200) }]; favoritesHtml(); addFavorite(0); return dayEntries(dayKey())[0].pp; });
+  assert.equal(pp, true);
+  // Pause löschbar und ohne Serienverlust
+  assert.equal(await evalS(p, () => { S.diary = {}; for (let i = 0; i < 12; i++) if (i < 3 || i > 5) S.diary[addDays(dayKey(), -i)] = [{ id: 'z' + i, meal: 'lunch', name: 'x', kcal: 900, p: 1, c: 1, f: 1 }]; S.pauses = [{ from: addDays(dayKey(), -5), to: addDays(dayKey(), -3), type: 'sick' }]; return loggingStreak(); }), 9);
+  noErrors(p);
+});
+
+test('Suche und Freitext: österreichische Wörter, einfache Lebensmittel, halbe Stücke', async () => {
+  const p = await openApp(srv.url, baseState());
+  const r = await evalS(p, async () => { await loadBls(); const t = parseFoodText('2 Scheiben Brot mit Käse und 1 Handvoll Mandeln und eine halbe Avocado').map((x) => [x.food && x.food.name, x.grams]);
+    const first = (q) => (localMatches(q)[0] || {}).name || ''; return { t, k: first('krügerl'), g: first("g'spritzter"), kn: first('kasnocken'), ei: first('eiernockerl'), pü: first('erdapfelpüree'), ma: first('marillenknödel'), sy: expandWord('marillenknödel') }; });
+  assert.deepEqual(r.t, [['Vollkornbrot', 100], ['Gouda', 20], ['Mandeln', 25], ['Avocado', 70]]);
+  assert.equal(r.k, 'Bier'); assert.match(r.g, /[Ss]pritz/); assert.equal(r.kn, 'Käsespätzle'); assert.equal(r.ei, 'Eiernockerl'); assert.match(r.pü, /püree/i); assert.doesNotMatch(r.ma, /Aprikose roh/); assert.ok(r.sy.includes('aprikosenknödel'));
+  noErrors(p);
+});

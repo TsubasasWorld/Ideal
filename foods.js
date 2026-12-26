@@ -279,6 +279,7 @@ window.BASIC_FOODS = [
   ["Frankfurter mit Senf & Semmel", 252, 10.4, 17.7, 15.4, 165, "1 Portion (165 g)"],
   ["Schinken-Käse-Toast mit Ketchup", 226, 13.0, 23.6, 8.5, 140, "1 Portion (140 g)"],
   ["Brettljause (für 1)", 203, 11.8, 12.6, 11.4, 370, "1 Portion (370 g)"],
+  ["Eiernockerl", 190, 8.5, 21.0, 8.0, 350, "1 Portion (350 g)"],
   ["Grießnockerlsuppe", 45, 1.4, 2.7, 3.2, 340, "1 Portion (340 g)"],
   ["Leberknödelsuppe", 69, 4.7, 4.0, 3.7, 400, "1 Portion (400 g)"],
   ["Gulaschsuppe mit Semmel", 73, 4.1, 7.9, 2.6, 450, "1 Portion (450 g)"],
@@ -289,3 +290,9 @@ window.BASIC_FOODS = [
   ["Buchteln (3 Stück)", 331, 7.3, 46.0, 12.5, 150, "1 Portion (150 g)"],
   ["Kaiserschmarrn mit Zwetschkenröster", 250, 7.0, 28.6, 11.3, 350, "1 Portion (350 g)"],
 ];
+// Andere Namen, unter denen man sie bei uns sucht
+window.FOOD_ALIAS = {
+  'Kaffee schwarz': 'verlängerter espresso kleiner schwarzer großer brauner', 'Melange / Cappuccino': 'häferlkaffee milchkaffee latte',
+  'Bier': 'krügerl seidl seiterl pfiff', 'Spritzer': "g'spritzter gspritzter weißer sommerspritzer", 'Haselnuss-Waffelschnitten (z. B. Manner)': 'mannerschnitten neapolitaner',
+  'Käsespätzle': 'kasnocken kasnockn käsnocken', 'Erdäpfelpüree': 'erdapfelpüree kartoffelpüree',
+};
