@@ -695,3 +695,6 @@ input::-webkit-search-cancel-button { filter: grayscale(1); }
 main > h1:first-child { padding-top: 18px; }   /* Anleitungsseiten ohne Kopfbereich */
 b.num.over { background: var(--sun); color: var(--on-sun); padding: 1px 8px; border-radius: 4px; }
 .dot[style*="--sun"] { box-shadow: 0 0 0 1px var(--accent); }
+
+/* Benachrichtigungen im Profil */
+.remind-at { width: auto; flex: none; margin: 0; }

@@ -78,6 +78,8 @@ Persönliche iPhone-App ohne App Store und ohne Entwickler-Lizenz:
 
 **Morgen-Check** – Schlaf, Energie, Muskelkater, Stress → Bereitschaft; bei wenig Erholung 1 Satz weniger.
 
+**Benachrichtigungen** – Supplemente, Essen eintragen, Training, Wiegen mit eigener Uhrzeit (Profil), auch bei geschlossener App und nur, wenn noch etwas offen ist. `melder.js` verschlüsselt am Handy, ein kleiner Bote bei Cloudflare schickt zur Uhrzeit (Quelltext im Repo Babybauch, `bote/worker.js`).
+
 **Urlaubs-/Krankheitsmodus** – Serien laufen nicht ab.
 
 **Training-Extras** – Empfehlung passt sich pro Satz an, 🏆 Rekorde im Training, Übung tauschen (auch dauerhaft im Plan), Scheibenrechner, Aufwärmsätze, Muskelkarte (Sätze pro Muskel/Woche), Wochenbericht.

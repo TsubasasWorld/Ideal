@@ -37,7 +37,7 @@ function weekStart(k = dayKey()) { const d = keyToDate(k); const wd = (d.getDay(
 
 // ---------------------------------------------------------------- Daten
 const STORE_KEY = 'ideal-v1';
-const APP_VERSION = '2026-12-26.5';
+const APP_VERSION = '2026-12-26.6';
 const MEALS = [['breakfast', 'Frühstück'], ['lunch', 'Mittagessen'], ['dinner', 'Abendessen'], ['snack', 'Snacks']];
 const ACTIVITY = [
   [1.3, 'Wenig (unter 5.000 Schritte)'],
@@ -117,6 +117,7 @@ const defaultState = () => ({
 });
 
 let S = load();
+let melder = null;   // Benachrichtigungen (melder.js), wird am Ende gestartet
 // Neue Gewohnheits-Vorlagen bei bestehenden Daten ergänzen (inaktiv)
 HABIT_PRESETS.forEach((p) => { if (!S.habits.some((h) => h.id === p.id)) S.habits.push({ ...p, active: false }); });
 // Einmalig: persönliche Supplement-Liste übernehmen (Verlauf der alten bleibt erhalten)
@@ -147,6 +148,7 @@ function save() {
   dataVer++;
   try { localStorage.setItem(STORE_KEY, JSON.stringify(S)); }
   catch (e) { toast('Speichern fehlgeschlagen'); }
+  if (melder) melder.geaendert();
 }
 
 let QUOTES = [{ t: 'Fortschritt, nicht Perfektion.' }];
@@ -1285,6 +1287,40 @@ function patternsHtml(st) {
     <h3 style="margin-top:14px">Größte Kalorienquellen</h3><ol class="pat-top">${top}</ol></details>`;
 }
 
+// ---------------------------------------------------------------- Benachrichtigungen
+// [id, Name, Uhrzeit, ab Werk an, Wochentage (0 = So) oder null = täglich]
+const REMIND = [['supps', 'Supplemente', '08:00', true, null], ['food', 'Essen eintragen', '20:00', true, null],
+  ['train', 'Training (Mo, Mi, Fr)', '17:00', true, [1, 3, 5]], ['weigh', 'Wiegen', '07:00', false, null]];
+function remindOf(id) { const r = REMIND.find((x) => x[0] === id); return { on: r[3], at: r[2], ...((S.settings.remind || {})[id] || {}) }; }
+// Text der Erinnerung oder '' = an diesem Tag nicht nötig (schon erledigt, Pause, Ruhetag)
+function remindText(id, k) {
+  if (id === 'supps') { const n = activeSupps().filter((h) => suppDue(h, k) && !habitDone(h, k)).length; return n ? (n === 1 ? 'Eines ist heute noch offen.' : `${n} sind heute noch offen.`) : ''; }
+  if (id === 'food') { const n = dayEntries(k).length; return n && dayEntries(k).some((e) => e.meal === 'dinner') ? '' : n ? 'Das Abendessen fehlt noch.' : 'Heute ist noch nichts eingetragen.'; }
+  if (id === 'train') { const ws = weekStart(k); const n = S.workouts.filter((w) => w.date >= ws && w.date <= k).length; return S.active || S.workouts.some((w) => w.date === k) || n >= ((S.profile || {}).trainDays || 3) ? '' : 'Heute ist Trainingstag.'; }
+  return S.weights.some((w) => w.date === k) ? '' : 'Kurz auf die Waage, am besten vor dem Frühstück.';
+}
+function remindList() {
+  const out = [];
+  for (let i = 0; i < 14; i++) {
+    const k = addDays(dayKey(), i); if (pauseOn(k)) continue;
+    for (const [id, name, , , days] of REMIND) {
+      const r = remindOf(id); if (!r.on || !/^\d\d:\d\d$/.test(r.at) || (days && !days.includes(keyToDate(k).getDay()))) continue;
+      const text = remindText(id, k); const [h, m] = r.at.split(':').map(Number); const d = keyToDate(k); d.setHours(h, m);
+      if (text) out.push({ t: d.getTime(), titel: name.replace(/ \(.*/, ''), text });
+    }
+  }
+  return out;
+}
+function remindCard() {
+  if (!melder || !melder.eingerichtet()) return '';
+  const on = melder.an();
+  return `<div class="card" id="remind-card"><h2>Benachrichtigungen</h2>
+    ${!melder.kann() ? '<p class="small muted">Am iPhone: Ideal über „Teilen“ zum Home-Bildschirm legen und von dort öffnen (ab iOS 16.4).</p>' : `
+    <p class="small muted">${on ? 'Kommen auch, wenn die App zu ist, und nur, wenn noch etwas offen ist. In der Urlaubs- oder Krankpause ist Ruhe. Öffnest du Ideal zwei Wochen nicht, hören sie auf.' : 'Ideal erinnert dich, auch wenn die App zu ist.'}</p>
+    ${on ? `<ul class="list">${REMIND.map(([id, name]) => { const r = remindOf(id); return `<li><label class="switch"><input type="checkbox" data-bind="remind-on" data-id="${id}" ${r.on ? 'checked' : ''} aria-label="${name}"><span></span></label><div class="grow">${name}</div><input type="time" class="remind-at" data-bind="remind-at" data-id="${id}" value="${r.at}" aria-label="Uhrzeit ${name}"></li>`; }).join('')}</ul>` : ''}
+    <button class="block${on ? ' ghost' : ' primary'}" style="margin-top:8px" data-action="${on ? 'remind-off' : 'remind-start'}">${on ? 'Ausschalten' : 'Einschalten'}</button>`}</div>`;
+}
+
 // ---------------------------------------------------------------- Backup-Erinnerung
 function backupDue() {
   const st = S.settings || {}; const today = dayKey();
@@ -2175,6 +2211,7 @@ const views = {
         <button class="block" style="margin:8px 0" data-action="dash-open">Startseite anpassen</button>
         <details class="fold" ${keep('mods')}><summary>Bereiche ein- und ausblenden</summary><ul class="list">${MODULES.map(([id, l]) => `<li><label class="switch"><input type="checkbox" data-bind="mod" data-id="${id}" ${mod(id) ? 'checked' : ''}><span></span></label><div class="grow">${l}</div></li>`).join('')}</ul></details>
       </div>
+      ${remindCard()}
       <div class="card">
         <h2>Naschen</h2>
         <label>Tägliches Nasch-Budget</label>
@@ -3726,6 +3763,8 @@ const actions = {
   'timer-stop': () => stopTimer(),
 
   'ov-tab': (el) => { ovTab = el.dataset.v; const c = $('#overview'); if (c) c.outerHTML = overviewCard(); },
+  'remind-start': async (el) => { el.disabled = true; try { await melder.einschalten(); toast('Eingeschaltet'); } catch (e) { toast('Nicht geklappt: ' + e.message); } render(); },
+  'remind-off': async (el) => { el.disabled = true; await melder.ausschalten(); render(); toast('Ausgeschaltet'); },
   'backup-later': () => { S.settings.backupSnooze = addDays(dayKey(), 2); save(); render(); },
   'export': async () => {
     S.settings.lastBackup = dayKey(); delete S.settings.backupSnooze; save();
@@ -3742,6 +3781,7 @@ const actions = {
   'import': () => $('#import-file').click(),
   'reset': () => {
     if (!confirm('Wirklich ALLE Daten löschen? Das kann nicht rückgängig gemacht werden.')) return;
+    if (melder) melder.ausschalten();
     S = defaultState(); save(); go('today');
   },
 };
@@ -3959,6 +3999,10 @@ document.addEventListener('change', (e) => {
     delete dashCfg().preset; save(); render();
   }
   if (t.dataset.bind === 'mod') { S.settings.mods = S.settings.mods || {}; if (t.checked) delete S.settings.mods[t.dataset.id]; else S.settings.mods[t.dataset.id] = true; save(); }
+  if (t.dataset.bind === 'remind-on' || t.dataset.bind === 'remind-at') {
+    const id = t.dataset.id; if (t.type === 'time' && !t.value) { t.value = remindOf(id).at; return; }
+    S.settings.remind = { ...(S.settings.remind || {}), [id]: { ...remindOf(id), ...(t.type === 'time' ? { at: t.value } : { on: t.checked }) } }; save(); toast('Gespeichert');
+  }
   if (t.dataset.bind === 'snack-budget') { S.settings.snackBudget = Number(t.value); const h = S.habits.find((x) => x.id === 'nosweets'); if (h && Number(t.value) > 0) { h.name = 'Im Nasch-Budget'; h.active = true; } else if (h) h.name = 'Kein Naschen'; save(); toast('Gespeichert'); }
   if (t.dataset.bind === 'ask-trigger') { S.settings.askTrigger = t.checked; save(); }
   if (t.dataset.bind === 'plate') { S.settings.plate = Number(t.value); save(); toast('Gespeichert'); }
@@ -4925,6 +4969,7 @@ document.addEventListener('visibilitychange', () => {
 })();
 
 // ---------------------------------------------------------------- Start
+melder = Melder.create({ merker: 'ideal-melder-v1', termine: remindList });
 render(); kiWaitLoad();
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});

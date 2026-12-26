@@ -1,6 +1,6 @@
 // Service Worker: App offline verfügbar machen.
 // Bei Änderungen an der App VERSION erhöhen, damit das iPhone die neue Version lädt.
-const VERSION = 'ideal-v75';
+const VERSION = 'ideal-v76';
 const KI = 'ideal-ki-3';   // Fotoerkennung (~115 MB): eigener Speicher, bleibt bei App-Updates; nur bei neuem Modell erhöhen
 const SHELL = [
   './',
@@ -12,6 +12,7 @@ const SHELL = [
   'fonts/barlow-condensed-latin-600.woff2',
   'fonts/barlow-condensed-latin-700.woff2',
   'app.js',
+  'melder.js',
   'foods.js',
   'meals.js',
   'chains.js',
@@ -96,4 +97,14 @@ self.addEventListener('fetch', (e) => {
       })
       .catch(() => caches.match(req).then((hit) => hit || caches.match('index.html')))
   );
+});
+
+// Erinnerung vom Boten (melder.js). Immer etwas anzeigen, sonst nimmt das iPhone die Anmeldung weg.
+self.addEventListener('push', (e) => {
+  let x = {}; try { x = e.data.json() || {}; } catch (f) { /* ohne Text */ }
+  e.waitUntil(self.registration.showNotification(String(x.titel || 'Ideal'), { body: String(x.text || 'Schau kurz in die App.'), icon: 'icons/icon-192.png', tag: 'erinnerung', renotify: true }));
+});
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((cs) => { const c = cs.find((w) => w.url.startsWith(self.registration.scope)); return c ? c.focus() : self.clients.openWindow('./'); }));
 });

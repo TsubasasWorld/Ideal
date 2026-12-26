@@ -1,8 +1,10 @@
 // Automatische Tests der wichtigsten Abläufe – Start: `npm test`
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, openApp, closeAll, baseState, ago, today } from './helpers.mjs';
+import { createRequire } from 'node:module';
+import { startServer, openApp, closeAll, launch, baseState, ago, today } from './helpers.mjs';
 
+const { devices } = createRequire(import.meta.url)('playwright');
 let srv;
 before(async () => { srv = await startServer(); });
 after(async () => { await closeAll(); srv.server.close(); });
@@ -1171,4 +1173,38 @@ test('Tellerfoto: Nährwerte der Speisenliste sind plausibel', async () => {
   const bad = await p.evaluate(async () => (await kiDishes()).filter((d) => { const c = 4 * d.n.p + 4 * d.n.c + 9 * d.n.f; const alk = /Bier|wein$/.test(d.name); return !(d.n.kcal > 0 && d.n.kcal <= 650) || !(d.portion >= 30 && d.portion <= 550) || !(d.len > 0) || (!alk && Math.abs(c - d.n.kcal) > Math.max(20, d.n.kcal * 0.15)); }).map((d) => d.name));
   assert.deepEqual(bad, []);
   noErrors(p);
+});
+
+// ---------------------------------------------------------------- Benachrichtigungen
+
+// Benachrichtigungen (melder.js): Push-Dienst und Bote nachgebaut, Verschlüsselung echt ----
+async function mitPush(ctx, plaene) {
+  await ctx.route(/melder\.js/, async (r) => { const a = await r.fetch(); await r.fulfill({ response: a, body: (await a.text()).replace(/const BOTE = '[^']*'/, "const BOTE = 'https://bote.test'") }); });
+  await ctx.route(/^https:\/\/bote\.test/, (r) => { if (r.request().method() === 'POST') plaene.push(r.request().postDataJSON()); return r.fulfill({ json: { ok: 1 }, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } }); });
+  await ctx.addInitScript(() => {
+    let sub = null; const pm = { getSubscription: async () => sub, subscribe: async () => {
+      const k = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']); const p256 = await crypto.subtle.exportKey('raw', k.publicKey); const auth = crypto.getRandomValues(new Uint8Array(16)).buffer;
+      sub = { endpoint: 'https://web.push.apple.com/x', getKey: (n) => (n === 'auth' ? auth : p256), unsubscribe: async () => { sub = null; return true; } }; return sub; } };
+    Object.defineProperty(navigator, 'serviceWorker', { value: { ready: Promise.resolve({ pushManager: pm }), register: async () => {}, getRegistration: async () => null } });
+    window.PushManager = function () {}; let perm = 'default';
+    window.Notification = { get permission() { return perm; }, requestPermission: async () => (perm = 'granted') };
+  });
+}
+
+test('Benachrichtigungen: einschalten, nur Offenes erinnern, Pause ist ruhig, ausschalten', async () => {
+  const plaene = []; const b = await launch(); const ctx = await b.newContext({ ...devices['iPhone 13'], timezoneId: 'Europe/Vienna' });
+  await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/, (r) => r.abort()); await mitPush(ctx, plaene);
+  const p = await ctx.newPage(); p.errors = []; p.on('pageerror', (e) => p.errors.push(e.message)); await p.clock.install({ time: new Date('2026-12-28T06:00:00+01:00') });   // Montag
+  await p.addInitScript((s) => { if (!localStorage.getItem('ideal-v1')) localStorage.setItem('ideal-v1', JSON.stringify(s)); }, { ...baseState(), pauses: [{ type: 'vacation', from: '2026-12-30', to: '2027-01-03' }] });
+  await p.goto(srv.url); await p.waitForSelector('#main h1'); await p.evaluate(() => { S.habits.forEach((h) => { if (h.cat === 'Supplemente') h.active = h.id === 'zinc'; }); save(); });
+  const warten = async (n) => { for (let i = 0; i < 60 && plaene.length < n; i++) { await p.clock.runFor(500); await new Promise((ok) => setTimeout(ok, 50)); } assert.equal(plaene.length, n); return plaene[n - 1].liste.map((x) => new Date(x.t).toLocaleString('sv-SE', { timeZone: 'Europe/Vienna' }).slice(0, 16)); };
+  await p.click('#nav [data-nav=settings]'); await p.click('[data-action=remind-start]'); let l = await warten(1);
+  assert.deepEqual(l.slice(0, 7), ['2026-12-28 08:00', '2026-12-28 17:00', '2026-12-28 20:00', '2026-12-29 08:00', '2026-12-29 20:00', '2027-01-04 08:00', '2027-01-04 17:00']);
+  assert.doesNotMatch(JSON.stringify(plaene[0]), /Supplemente|Essen|Training/);
+  await p.waitForSelector('[data-action=remind-off]'); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'kein seitliches Wackeln');
+  await p.evaluate(() => { S.habitLog[dayKey()] = { zinc: true }; save(); }); l = await warten(2); assert.equal(l[0], '2026-12-28 17:00');   // Supplement abgehakt
+  await p.click('#remind-card .switch:has([data-id=weigh])'); l = await warten(3); assert.equal(l[0], '2026-12-28 07:00');
+  await p.fill('[data-bind=remind-at][data-id=weigh]', '06:30'); await p.dispatchEvent('[data-bind=remind-at][data-id=weigh]', 'change'); l = await warten(4); assert.equal(l[0], '2026-12-28 06:30');
+  await p.click('[data-action=remind-off]'); assert.deepEqual(await warten(5), []); await p.waitForSelector('[data-action=remind-start]');
+  noErrors(p); await ctx.close();
 });
