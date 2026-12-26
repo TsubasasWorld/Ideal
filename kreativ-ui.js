@@ -3,7 +3,7 @@
 const KR = window.KREATIV || { moves: {}, sessions: [], proben: [] };
 const KR_SUITS = [['Karo', 'M12 2l8 10-8 10L4 12z'], ['Herz', 'M12 21C5 15 2 12 2 8a5 5 0 0 1 10-2 5 5 0 0 1 10 2c0 4-3 7-10 13z'], ['Pik', 'M12 2c7 6 10 9 10 13a5 5 0 0 1-9 3l2 4H9l2-4a5 5 0 0 1-9-3c0-4 3-7 10-13z'], ['Treff', 'M12 2a5 5 0 0 1 4 8 5 5 0 1 1-3 8l2 4H9l2-4a5 5 0 1 1-3-8 5 5 0 0 1 4-8z']];
 const krSuit = (i) => `<svg class="suit" viewBox="0 0 24 24" aria-hidden="true"><path d="${KR_SUITS[i][1]}"/></svg>`;
-const krFind = (id) => KR.sessions.find((x) => x.id === id) || (KR.proben.some((p) => `probe-${p.id}` === id) ? { id, art: 'probe', name: KR.moves[id.slice(6)].name, t: [[id.slice(6)]] } : null);
+const krFind = (id) => (id === 'soldat' ? soSession() : null) || KR.sessions.find((x) => x.id === id) || (KR.proben.some((p) => `probe-${p.id}` === id) ? { id, art: 'probe', name: KR.moves[id.slice(6)].name, t: [[id.slice(6)]] } : null);
 const krMove = (id) => { const m = KR.moves[id]; return m.mob ? { ...m, fig: (MB.uebungen[m.mob] || {}).fig } : m; };
 const krFig = (id, mode) => mobFig(krMove(id), mode);
 const krAmount = ([id, n, how, mal], k) => `${n || k ? `${n || k * (mal || 1)}${how && !/^(je|gesamt)/.test(how) ? ` ${how}` : '×'} ` : ''}${KR.moves[id].name}${how && /^(je|gesamt)/.test(how) ? ` ${how}` : ''}`;
@@ -49,7 +49,7 @@ function krListSheet() {
     <div class="chips">${[['kb', 'Kettlebell'], ['heer', 'Militär'], ['ohne', 'Ohne Geräte'], ['proben', 'Kleine Proben']].map(([v, t]) => `<button class="chip ${tab === v ? 'on' : ''}" data-action="kr-tab" data-v="${v}">${t}</button>`).join('')}</div>
     <ul class="rows">${tab === 'proben' ? KR.proben.map((p) => { const b = krBest(p.id); return rowBtn({ act: 'kr-open', data: `data-id="probe-${p.id}"`, label: KR.moves[p.id].name, sub: b ? `Bisher ${mobClock(b)} Min.` : esc(p.wozu) }); }).join('')
       : l.map((s) => rowBtn({ act: 'kr-open', data: `data-id="${s.id}"`, label: esc(s.name), sub: esc(s.wozu), val: `<span class="muted rv">${s.min} Min.</span>` })).join('')}</ul>
-    ${tab === 'heer' ? `<ul class="rows">${rowBtn({ act: 'ca-open', data: 'data-art="rucksack"', label: 'Rucksackmarsch eintragen', sub: 'Flott gehen mit leichtem Gewicht am Rücken' })}</ul><p class="muted small">Kraft, Ausdauer und Beweglichkeit in einem, ohne Geräte. Alles in deinem Tempo, hier schreit niemand.</p>` : ''}${tab === 'kb' ? '<p class="muted small">Zum Lernen lieber zu leicht als zu schwer: eine Kugel, die du achtmal sauber über den Kopf drücken kannst.</p>' : ''}`;
+    ${tab === 'heer' ? `<ul class="rows">${soRow()}${rowBtn({ act: 'ca-open', data: 'data-art="rucksack"', label: 'Rucksackmarsch eintragen', sub: 'Flott gehen mit leichtem Gewicht am Rücken' })}</ul><p class="muted small">Kraft, Ausdauer und Beweglichkeit in einem, ohne Geräte. Alles in deinem Tempo, hier schreit niemand.</p>` : ''}${tab === 'kb' ? '<p class="muted small">Zum Lernen lieber zu leicht als zu schwer: eine Kugel, die du achtmal sauber über den Kopf drücken kannst.</p>' : ''}`;
 }
 const krBest = (id) => Math.max(0, ...(S.extra || []).filter((x) => x.kind === 'probe' && x.sid === `probe-${id}`).map((x) => x.sec));
 const KR_HOW = {

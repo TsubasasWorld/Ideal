@@ -1598,3 +1598,72 @@ test('Eine Box, drei Geschmäcker: Sauce dazu, wechselt durch, zurücknehmen, ve
   });
   assert.deepEqual(r, { miss: [], sheet: 3, add: true, next: true, once: false, undo: [0, 3], vegan: [], gulasch: 0 }); noErrors(p);
 });
+
+test('Mir zwickt was: ausweichen, langsam zurück, Warnzeichen, Gewichte bleiben sauber', async () => {
+  const p = await openApp(srv.url, baseState()); await p.click('#nav [data-nav=training]'); await p.click('#coach [data-action=zw-open]'); await p.click('#sheet [data-v=schulter]');
+  assert.match(await p.textContent('#sheet'), /Trifft etwas davon zu/); await p.click('#sheet [data-action=zw-start]'); assert.match(await p.textContent('#sheet'), /Bankdrücken.*stattdessen/s); await evalS(p, () => closeSheet());
+  await p.click('#coach [data-action=coach-kraft]');
+  const r = await evalS(p, () => {
+    const o = { bad: [] }; o.clean = S.active.exercises.every((e) => !zwBad(ZW.schulter, e.name)); S.active = null;
+    for (const id in ZW) for (const set of Object.values(TRAIN.gym)) for (const pl of set) {   // jeder Studioplan bleibt für jede Stelle brauchbar
+      S.pain = { id, phase: 1, since: dayKey(), at: dayKey() }; const l = zwPlan((pl.ex || []).map(([name, sets, reps, rest]) => ({ name, sets, reps, rest })), false).list; if (l.some((e) => zwBad(ZW[id], e.name))) o.bad.push([id, pl.name, 'belastet']); if (new Set(l.map((e) => e.name)).size !== l.length) o.bad.push([id, pl.name, 'doppelt']); }
+    const k = dayKey(); const w = (d, kg) => ({ id: `w${d}`, date: addDays(k, -d), name: 'x', planId: S.plans[0].id, exercises: [{ name: 'Bankdrücken', target: '6–10', sets: [{ kg, reps: 8, done: true }, { kg, reps: 8, done: true }] }] });
+    S.workouts = [w(9, 80), w(6, 80)]; const D = S.plans[0].exercises.find((e) => e.name === 'Bankdrücken') || { name: 'Bankdrücken', sets: 3, reps: '6–10', rest: 120 };
+    S.pain = { id: 'schulter', since: addDays(k, -4), at: addDays(k, -4), phase: 1 }; o.ask = zwAsk(); actions['zw-say']({ dataset: { v: 'gut' } }); o.phase = S.pain.phase; o.asked = zwAsk();
+    const e = zwPlan([D], false).list[0]; const x = zwExercise(e, e.sets); o.half = x.ease === true && x.sets.every((s) => num(s.kg) >= 35 && num(s.kg) <= 45);
+    S.workouts.push({ ...w(0, 40), id: 'leicht', exercises: [{ ...x, sets: x.sets.map((s) => ({ ...s, reps: 8, done: true })) }] }); S.pain = null; o.back = num(newExercise('Bankdrücken', 3, '6–10', 120).sets[0].kg) >= 80;
+    S.pain = { id: 'knie', since: addDays(k, -4), at: addDays(k, -3), phase: 2 }; actions['zw-say']({ dataset: { v: 'schlecht' } }); o.worse = S.pain.phase;
+    S.pain = { id: 'knie', since: k, at: k, phase: 1, stop: true }; o.stop = [coachNow().title, !!coachNow().go]; o.fun = (() => { S.pain.stop = false; const s = coachFun(false); return !s || zwKr(s); })(); return o;
+  });
+  assert.deepEqual(r, { bad: [], clean: true, ask: true, phase: 2, asked: false, half: true, back: true, worse: 1, stop: ['Heute Pause', false], fun: true }); noErrors(p);
+});
+
+test('Soldatentest: Werte, Plan über 6 Wochen, Coach, Vergleich', async () => {
+  const p = await openApp(srv.url, baseState()); await p.click('#nav [data-nav=training]'); await p.click('[data-action=kr-list]'); await p.click('#sheet [data-v=heer]'); await p.click('#sheet [data-action=so-open]');
+  await p.click('#sheet [data-action=so-save]'); assert.equal(await evalS(p, () => (S.tests || []).length), 0);
+  await p.click('#sheet [data-action=so-uhr][data-k=stuetz]'); await p.waitForTimeout(1300); await p.click('#sheet [data-action=so-uhr][data-k=stuetz]'); assert.equal(await p.inputValue('[data-bind=so][data-k=stuetz]'), '1');
+  for (const [k, v] of [['liege', '20'], ['knie', '40'], ['stuetz', '60'], ['gehen', '18,5']]) await p.fill(`[data-bind=so][data-k=${k}]`, v);
+  await p.click('#sheet [data-action=so-save]'); await p.click('#sheet [data-action=so-start][data-v=statt]'); assert.match(await p.textContent('#coach'), /Soldatenplan, Woche 1/);
+  await p.click('#coach [data-action=kr-open]'); await p.click('#sheet [data-action=kr-go]'); assert.equal(await evalS(p, () => S.krAct.id), 'soldat'); await p.click('[data-action=kr-next]'); await evalS(p, () => { S.krAct = null; render(); });
+  const r = await evalS(p, () => {
+    const o = { w: [], bad: 0 }; const D0 = Date; const mon = addDays(weekStart(), 7); let cur = mon; window.Date = class extends D0 { constructor(...a) { if (a.length) super(...a); else super(`${cur}T12:00:00`); } };
+    S.extra = []; S.workouts = []; S.mobility = []; S.soldat.start = mon; let n = 0;
+    for (let i = 0; i < 42; i++) { cur = addDays(mon, i); const x = coachNow(); if (/undefined|NaN/.test(JSON.stringify([x.title, x.sub, x.why, coachWeek()]))) o.bad++; if (x.kind === 'test') { o.test = true; break; } if (x.kind === 'kraft') { const s = soSession(); if (n % 3 === 0) o.w.push(s.runden * s.t[0][1]); n++; S.extra.push({ id: `s${i}`, date: cur, kind: 'kreativ', sid: 'soldat', name: s.name, sec: 900, done: s.runden, total: s.runden }); } else if (x.kind === 'mob') S.mobility.push({ id: `m${i}`, date: cur, kind: 'tag' }); }
+    o.n = n; o.end = soEnd(); o.after = soStatt(); window.Date = D0; S.soldat = { ...S.soldat, mode: 'dazu', start: dayKey() }; S.extra = []; o.dazu = soPer(); S.tests.push({ ...S.tests[0], date: addDays(dayKey(), 1), liege: 26 }); openLive(soResult); o.cmp = /\+6 seit/.test(document.querySelector('#sheet').textContent); return o;
+  });
+  assert.deepEqual(r, { w: [40, 50, 48, 30, 65, 33], bad: 0, n: 18, test: true, end: true, after: false, dazu: 2, cmp: true }); noErrors(p);
+});
+
+test('Technik-Check: Video bleibt am Handy, Tempo, Bild für Bild, Hilfslinie', async () => {
+  const p = await openApp(srv.url, baseState()); await p.click('#nav [data-nav=training]'); await p.click('#main [data-action=tv-open]'); assert.match(await p.textContent('#sheet'), /Darauf schauen.*Nicht so/s);
+  const b64 = await p.evaluate(async () => { const c = document.createElement('canvas'); c.width = 64; c.height = 96; const x = c.getContext('2d'); const st = c.captureStream(25); const m = new MediaRecorder(st, { mimeType: 'video/webm' }); const l = []; m.ondataavailable = (e) => l.push(e.data); m.start(); for (let i = 0; i < 12; i++) { x.fillStyle = i % 2 ? '#fff' : '#14503A'; x.fillRect(0, 0, 64, 96); await new Promise((r) => setTimeout(r, 50)); } m.stop(); await new Promise((r) => { m.onstop = r; }); const u = new Uint8Array(await new Blob(l).arrayBuffer()); return btoa(String.fromCharCode(...u)); });
+  await p.setInputFiles('[data-bind=tv-file]', { name: 'a.webm', mimeType: 'video/webm', buffer: Buffer.from(b64, 'base64') }); await p.waitForFunction(() => { const v = document.querySelector('#tv-box video'); return v && v.readyState >= 1; });
+  await p.click('[data-action=tv-rate][data-v="0.25"]'); assert.equal(await p.evaluate(() => document.querySelector('#tv-box video').playbackRate), 0.25); await p.click('[data-action=tv-step][data-v="1"]'); await p.click('[data-action=tv-line]'); assert.equal(await p.evaluate(() => document.querySelector('#tv-box i').hidden), false);
+  assert.equal(await evalS(p, () => JSON.stringify(S).includes('blob:')), false); await p.click('[data-action=tv-new]'); assert.ok(await p.$('[data-bind=tv-file]')); noErrors(p);
+});
+
+test('Was hab ich daheim: Vorschläge, Fehlendes auf die Liste, eintragen', async () => {
+  const p = await openApp(srv.url, baseState()); await p.click('#nav [data-nav=dishes]'); await p.click('[data-action=dh-open]'); await p.click('#sheet [data-v=Eier]'); assert.match(await p.textContent('#sheet'), /Ab zwei Zutaten/);
+  const r = await evalS(p, () => { const o = {}; const alle = [...new Set(allTpls().flatMap(dhNeed))]; const inG = DH_GRUPPEN.flatMap(([, l]) => l); o.tot = inG.filter((k) => !alle.includes(k)); S.daheim = ['Eier', 'Paprika', 'Schinken', 'Käse', 'Hendl', 'Reis', 'Brokkoli']; const l = dhFind(S.daheim); o.voll = l.length > 0 && l[0].miss.length === 0; o.ordnung = l.every((x, i) => !i || x.miss.length >= l[i - 1].miss.length); o.max = l.every((x) => x.miss.length <= 2); render(); return o; });
+  assert.deepEqual(r, { tot: [], voll: true, ordnung: true, max: true });
+  await p.click('#sheet .dh-g summary'); await p.click('#sheet .dh-g[open] [data-action=dh-eat]'); assert.ok(await evalS(p, () => dayEntries(dayKey()).length > 0));
+  assert.ok(await evalS(p, () => { const x = dhFind(S.daheim).find((y) => y.miss.length); actions['dh-shop']({ dataset: { k: tplKey(x.t) } }); actions['dh-shop']({ dataset: { k: tplKey(x.t) } }); return S.shop.items.filter((i) => x.miss.includes(i.name)).length === x.miss.length; })); noErrors(p);
+});
+
+test('Kochplan: Ablauf, Uhren, zwei Gerichte zugleich, Boxen', async () => {
+  const p = await openApp(srv.url, baseState());
+  const r = await evalS(p, () => {
+    const o = { bad: [] }; const pool = allTpls().filter((t) => kpFits(t) && t.styles.includes('prep')); o.n = pool.length > 20;
+    for (let i = 0; i < pool.length; i++) for (let j = i + 1; j < pool.length; j++) {
+      const ds = [pool[i], pool[j]].map((t, n) => kpMake({ key: tplKey(t), port: 3 }, n)); const s = kpSim(ds); const one = ds.map((d) => kpSim([{ ...d, n: 0 }]).min);
+      if (s.list.length !== ds[0].steps.length + ds[1].steps.length) o.bad.push(['fehlt', ds[0].name, ds[1].name]); if (s.min > one[0] + one[1] || s.min < Math.max(...one)) o.bad.push(['zeit', ds[0].name, ds[1].name]);
+      for (const d of [0, 1]) { const l = s.list.filter((x) => x.d === d); if (l.some((x, k) => k && !l[k - 1].s.neben && x.at < l[k - 1].end) || l.some((x) => x.s.braucht && x.at < l[0].end)) o.bad.push(['reihe', ds[d].name]); }
+      const hands = s.list.map((x) => [x.at, x.at + x.s.act]); if (hands.some((h, k) => k && h[0] < hands[k - 1][1])) o.bad.push(['zwei Hände', ds[0].name]);
+      const ofen = s.list.filter((x) => x.s.ofen); for (const a of ofen) for (const b of ofen) if (a !== b && a.d !== b.d && Math.abs(a.s.ofen - b.s.ofen) > 10 && a.at + a.s.act < b.end && b.at + b.s.act < a.end) o.bad.push(['Rohr', ds[0].name, ds[1].name]);
+    } return o;
+  });
+  assert.deepEqual(r, { bad: [], n: true });
+  await p.click('#nav [data-nav=dishes]'); await p.click('[data-action=kp-open]'); await p.click('#sheet [data-action=kp-add]'); await p.click('#sheet [data-action=kp-add]'); await p.click('#sheet [data-action=kp-port][data-v="1"]'); await p.click('#sheet [data-action=kp-go]'); assert.equal(await evalS(p, () => S.cook.list.length), 2);
+  for (let i = 0; i < 80 && await evalS(p, () => !!S.cook); i++) { await evalS(p, () => { S.cook.list.forEach((d) => { if (d.wait) d.wait = Date.now() - 1; if (d.nb) d.nb = Date.now() - 1; }); kpTickFn(); }); await p.click('.kp button.primary'); }
+  assert.match(await p.textContent('#sheet'), /Alles gekocht/); await p.click('#sheet [data-action=kp-box]'); assert.deepEqual(await evalS(p, () => [boxTotal(S.boxes[0]), S.boxes[0].frozen, S.cook]), [4, 1, null]); noErrors(p);
+});

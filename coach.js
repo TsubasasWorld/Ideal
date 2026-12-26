@@ -4,7 +4,8 @@ const COACH_WD = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 const coachCount = () => { const d = coachDone(); return d.kraft.length + d.extra.length + d.mob.length; };
 const coachCfg = () => { const c = S.coach && S.coach.date === dayKey() ? S.coach : { date: dayKey() }; return c.kind && c.n !== coachCount() ? { date: c.date, place: c.place } : c; };   // gilt nur für heute, eine Auswahl nur bis sie erledigt ist
 const coachPlace = () => { const c = coachCfg(); return c.place && progList().some(([id]) => id === c.place) ? c.place : curProg(); };
-const coachPlans = () => S.plans.filter((p) => progOf(p) === coachPlace() && p.exercises.length);
+const soStatt = () => !!S.soldat && S.soldat.mode === 'statt' && !soEnd();   // Soldatenplan ersetzt das Krafttraining
+const coachPlans = () => (soStatt() ? [{ id: 'soldat', name: 'Soldatenplan', exercises: [] }] : S.plans.filter((p) => progOf(p) === coachPlace() && p.exercises.length));
 const coachMain = (p) => [...new Set(p.exercises.flatMap((e) => Object.entries(musclesOf(e.name)).filter(([, v]) => v === 1).map(([m]) => m)))];
 const coachMin = (ex) => Math.max(10, Math.round(ex.reduce((a, e) => a + e.sets * (45 + (e.rest || 90)), 0) / 300) * 5);
 // Pläne der Reihe nach, der nächste zuerst
@@ -18,7 +19,8 @@ function coachState() {
   const prev = dates.filter((d) => d < t).sort().pop(); const ld = {};   // letztes Training je Muskel, ohne heute
   for (const w of S.workouts) if (w.date < t) for (const e of w.exercises) if (e.sets.some((s) => s.done && !s.warm)) for (const [m, v] of Object.entries(musclesOf(e.name))) if (v === 1 && (!ld[m] || w.date > ld[m])) ld[m] = w.date;
   let row = 0; while (row < 7 && dates.includes(addDays(t, -1 - row))) row++;
-  return { date: t, remain: trainGoal() - workoutsThisWeek(), last: prev || null, ld, row, streak, mob: mobSessions(ws).filter((m) => m.kind !== 'vor').length, cardio: cardioWeek(ws), cgoal: cardioGoal(), fun: fun.length, order: coachOrder() };
+  if (soStatt()) { const so = (S.extra || []).filter((x) => x.sid === 'soldat').map((x) => x.date); let r = 0; while (r < 7 && so.includes(addDays(t, -1 - r))) r++; return { date: t, remain: 3 - so.filter((d) => d >= ws).length, last: so.filter((d) => d < t).sort().pop() || null, ld: {}, row: r, streak, mob: mobSessions(ws).filter((m) => m.kind !== 'vor').length, cardio: cardioWeek(ws), cgoal: cardioGoal(), fun: 1, funs: 1, order: coachPlans() }; }
+  return { date: t, funs: S.soldat && !soEnd() ? 2 : 1, remain: trainGoal() - workoutsThisWeek(), last: prev || null, ld, row, streak, mob: mobSessions(ws).filter((m) => m.kind !== 'vor').length, cardio: cardioWeek(ws), cgoal: cardioGoal(), fun: fun.length, order: coachOrder() };
 }
 // Eine Entscheidung für einen Tag; dieselbe Regel für heute und für die Vorschau der Woche
 function coachStep(st) {
@@ -28,7 +30,7 @@ function coachStep(st) {
   if (st.streak >= 6) return { kind: 'frei', why: 'streak' };
   if (st.remain > 0 && plan && (gap >= 2 || (st.remain >= left && st.row < 3) || (st.remain > left / 2 && st.row < 2))) return { kind: 'kraft', plan, gap };
   if (gap <= 1 && st.mob < 3) return { kind: 'mob', gap };
-  if (!st.fun) return { kind: 'spass', gap };
+  if (st.fun < st.funs) return { kind: 'spass', gap };
   if (st.cardio < st.cgoal) return { kind: 'ausdauer', gap };
   if (st.mob < 3) return { kind: 'mob', gap };
   return { kind: 'frei', why: 'fertig' };
@@ -37,6 +39,7 @@ function coachAfter(st, d) {   // Zustand am nächsten Tag
   const n = { ...st, date: addDays(st.date, 1), ld: { ...st.ld }, order: [...st.order] }; const on = d.kind === 'kraft' || d.kind === 'spass' || d.kind === 'ausdauer';
   n.streak = on ? st.streak + 1 : 0; n.row = d.kind === 'kraft' ? st.row + 1 : 0;
   if (d.kind === 'kraft') { n.remain--; n.last = st.date; coachMain(d.plan).forEach((m) => { n.ld[m] = st.date; }); const i = n.order.indexOf(d.plan); n.order = [...n.order.slice(i + 1), ...n.order.slice(0, i + 1)]; }
+  if (d.kind === 'kraft' && d.plan.id === 'soldat') n.order = st.order;
   if (d.kind === 'mob') n.mob++; if (d.kind === 'spass') { n.fun++; n.cardio += 12; } if (d.kind === 'ausdauer') n.cardio += 30;
   return n;
 }
@@ -44,40 +47,45 @@ const coachDone = (k = dayKey()) => ({ kraft: S.workouts.filter((w) => w.date ==
 // Passende kurze Einheit: Geräte und Erfahrung zählen, zuletzt Gemachtes kommt später wieder
 function coachFun(short) {
   const c = S.trainCfg || {}; const lvl = Math.max(1, (c[coachPlace()] || {}).level || 1); const kb = krHas('kb');
-  let l = KR.sessions.filter((s) => s.level <= lvl && (s.g !== 'kb' || kb)); if (short) { const m = Math.min(...l.map((s) => s.min)); l = l.filter((s) => s.min <= Math.max(8, m)); }
+  let l = KR.sessions.filter((s) => s.level <= lvl && (s.g !== 'kb' || kb) && zwKr(s)); if (!l.length) return null; if (short) { const m = Math.min(...l.map((s) => s.min)); l = l.filter((s) => s.min <= Math.max(8, m)); }
   const last = (s) => (S.extra || []).map((x) => (x.sid === s.id ? x.date : '')).sort().pop() || ''; const rang = (s) => (s.g === 'kb' ? 0 : s.g === 'heer' ? 1 : 2);
   return l.sort((a, b) => last(a).localeCompare(last(b)) || rang(a) - rang(b))[0];
 }
 function coachMob(st, soft, short) {
   const c = mobCfg(); if (short) return mobRoutine('taeglich-5'); if (c.prog && !soft) return mobRoutine(`prog:${c.prog.id}`); if (soft) return mobRoutine('abend-8');
   if ((S.profile || {}).age >= 65) return mobRoutine('ruhig-sessel');
-  const l = ['ganz-10', 'ziel-huefte', 'ziel-schultern-bws', 'ziel-ruecken']; return mobRoutine(l[(S.mobility || []).filter((m) => m.kind !== 'vor').length % l.length]);
+  const no = { schulter: 'ziel-schultern-bws', nacken: 'ziel-schultern-bws', huefte: 'ziel-huefte', knie: 'ziel-huefte', ruecken: 'ziel-ruecken' }[(zwOn() || {}).id]; const l = ['ganz-10', 'ziel-huefte', 'ziel-schultern-bws', 'ziel-ruecken'].filter((x) => x !== no); return mobRoutine(l[(S.mobility || []).filter((m) => m.kind !== 'vor').length % l.length]);
 }
 const coachList = (l) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} und ${l[l.length - 1]}` : l[0] || '');
 // Was heute auf der Karte steht: { kind, title, sub, why, go: [Aktion, data], btn }
 function coachNow() {
   const c = coachCfg(); const st = coachState(); const done = coachDone(); const p = pauseOn(dayKey()); const goal = trainGoal(); const n = workoutsThisWeek();
   if (p && p.type === 'sick') return { kind: 'frei', title: 'Heute Pause', why: 'Du bist krank eingetragen. Werd zuerst gesund, die Kraft kommt schnell zurück.', fix: true };
+  if (zwOn() && S.pain.stop) return { kind: 'frei', title: 'Heute Pause', why: 'Lass zuerst abklären, was los ist. Danach führe ich dich langsam zurück.', fix: true };
   if (p && !c.kind) return { kind: 'frei', title: 'Urlaub', why: 'Genieß die Zeit. Wenn du trotzdem Lust hast, findest du unter „Was anderes“ etwas ohne Geräte.' };
   if (done.kraft.length && !c.kind) return { kind: 'fertig', title: 'Für heute fertig', why: `${done.kraft[done.kraft.length - 1].name} ist erledigt. ${n >= goal ? 'Damit hast du alle Trainings dieser Woche geschafft.' : `Das war Training ${n} von ${goal} diese Woche.`}`, cool: !done.mob.length };
   if (done.extra.length && !c.kind) return { kind: 'fertig', title: 'Für heute fertig', why: `${done.extra[done.extra.length - 1].name} ist erledigt. Mehr braucht es heute nicht.`, cool: !done.mob.length };
+  if (S.soldat && soEnd() && !c.kind && soLast() && soLast().date <= S.soldat.start && S.soldat.start > addDays(dayKey(), -120)) return { kind: 'test', title: 'Soldatentest', sub: 'Sechs Wochen sind geschafft', why: 'Zeit für den zweiten Test. Dann siehst du, was sich getan hat.', go: ['so-open', ''], btn: 'Zum Test' };
   if (!coachPlans().length && (!c.kind || c.kind === 'kraft')) return { kind: 'plan', title: 'Zuerst dein Plan', why: 'Sag mir, wo du trainierst und welche Geräte du hast. Dann teile ich dir die Woche ein.', go: ['tp-open', ''], btn: 'Plan zusammenstellen' };
-  const step = coachStep(st); const kind = c.kind || step.kind; const gap = st.last ? daysBetween(st.last, dayKey()) : null; const slack = lowDays() >= 3; const tired = !!c.tired || slack;
+  const step = coachStep(st); let kind = c.kind || step.kind;
+  const spass = kind === 'spass' ? (S.soldat && !soEnd() ? soSession() : coachFun(c.short || !!c.tired || lowDays() >= 3)) : null; if (kind === 'spass' && !spass) kind = 'ausdauer'; const gap = st.last ? daysBetween(st.last, dayKey()) : null; const slack = lowDays() >= 3; const tired = !!c.tired || slack;
   if (kind !== 'kraft' && done.mob.length && !c.kind) return { kind: 'fertig', title: 'Für heute fertig', why: 'Beweglichkeit ist erledigt. Mehr braucht es heute nicht.' };
   const own = c.kind && c.kind !== step.kind ? 'Deine Wahl. ' : '';
+  if (kind === 'kraft' && soStatt()) { const s = soSession(); return { kind, plan: st.order[0], title: s.name, sub: `Militär · etwa ${s.min} Min. · ${s.runden} Runden`, why: `${own}${s.wozu}. ${st.remain < 3 ? `Diese Woche ${3 - st.remain} von 3 erledigt.` : 'Die erste Einheit dieser Woche.'}`, go: ['kr-open', 'data-id="soldat"'], btn: "Los geht's" }; }
   if (kind === 'kraft') {
     const plan = (step.kind === 'kraft' && step.plan) || st.order[0]; const back = gap !== null && gap >= 10; const light = tired || back;
-    const ex = coachCut(plan.exercises, light, c.short); const m = coachMain(plan).filter((x) => !['Waden', 'Bauch'].includes(x)); const rest = m.map((x) => (st.ld[x] ? daysBetween(st.ld[x], dayKey()) : null)).filter((x) => x !== null); const since = rest.length ? Math.min(...rest) : null;
+    const zw = zwPlan(plan.exercises, plan.prog === 'home'); const ex = coachCut(zw.list, light, c.short); if (!ex.length) return { kind: 'frei', title: 'Heute frei', why: 'In diesem Plan belastet gerade alles die Stelle, die zwickt. Unter „Was anderes“ findest du Schonenderes.' }; const m = coachMain(plan).filter((x) => !['Waden', 'Bauch'].includes(x)); const rest = m.map((x) => (st.ld[x] ? daysBetween(st.ld[x], dayKey()) : null)).filter((x) => x !== null); const since = rest.length ? Math.min(...rest) : null;
     const why = back ? `Du hattest ${gap} Tage Pause. Heute ein Satz weniger pro Übung, dann bist du schnell wieder drin.`
       : slack ? 'Dein Morgen-Check zeigt seit Tagen wenig Erholung. Heute ein Satz weniger pro Übung und nicht bis ans Limit.'
         : c.tired ? 'Du bist müde, also heute ein Satz weniger pro Übung. Merkst du beim Aufwärmen, dass nichts geht, hör ohne schlechtes Gewissen auf.'
           : gap === null ? 'Dein erstes Training. Fang leicht an, das richtige Gewicht findest du beim Tun.'
             : `${since >= 2 && since < 15 ? `${m.length > 4 ? 'Der ganze Körper hat' : `${coachList(m)} ${m.length > 1 ? 'haben' : 'hat'}`} sich ${since} Tage erholt. ` : since === 1 ? 'Diese Muskeln waren gestern dran, nimm es heute ruhiger. ' : ''}Das ist Training ${n + 1}${n < goal ? ` von ${goal}` : ''} diese Woche.`;
-    return { kind, plan, light, title: plan.name, sub: `${coachMin(ex)} Min. · ${ex.length} ${ex.length === 1 ? 'Übung' : 'Übungen'}${deloadActive() ? ' · Entlastungswoche' : ''}`, why: own + why, go: ['coach-kraft', ''], btn: 'Training starten' };
+    const pain = zw.out.length ? ` ${ZW[S.pain.id].name}: ${S.pain.phase > 1 ? `${zw.out.length === 1 ? 'eine Übung' : `${zw.out.length} Übungen`} mit weniger Gewicht` : `${zw.out.length === 1 ? 'eine Übung ist' : `${zw.out.length} Übungen sind`} angepasst`}.` : '';
+    return { kind, plan, light, title: plan.name, sub: `${coachMin(ex)} Min. · ${ex.length} ${ex.length === 1 ? 'Übung' : 'Übungen'}${deloadActive() ? ' · Entlastungswoche' : ''}`, why: own + why + pain, go: ['coach-kraft', ''], btn: 'Training starten' };
   }
   if (kind === 'mob') { const rt = coachMob(st, tired, c.short); return { kind, title: 'Beweglichkeit', sub: `${rt.name} · ${mobMin(mobList(rt))} Min.`, why: own + (gap === 1 ? 'Gestern war Krafttraining. Die Muskeln bauen heute auf, die Gelenke dürfen sich bewegen.' : `Diese Woche ${st.mob} von 3 Einheiten für die Beweglichkeit.`), go: ['mob-open', `data-id="${rt.id}"`], btn: "Los geht's" }; }
-  if (kind === 'spass') { const s = coachFun(c.short || tired); return { kind, title: s.name, sub: `${s.g === 'kb' ? 'Kettlebell' : s.g === 'heer' ? 'Militär' : 'Ohne Geräte'} · ${s.min} Min.`, why: `${own}${s.wozu}. Einmal pro Woche darf es etwas anderes sein.`, go: ['kr-open', `data-id="${s.id}"`], btn: "Los geht's" }; }
-  if (kind === 'ausdauer') { const last = (S.extra || []).filter((x) => x.kind === 'cardio').pop(); const art = last ? last.art : 'gehen'; const min = c.short || tired ? 10 : Math.max(10, Math.min(45, Math.ceil(Math.max(20, Math.min(30, st.cgoal - st.cardio)) / 5) * 5));
+  if (kind === 'spass') { const s = spass; return { kind, title: s.name, sub: `${s.g === 'kb' ? 'Kettlebell' : s.g === 'heer' ? 'Militär' : 'Ohne Geräte'} · ${s.min} Min.`, why: `${own}${s.wozu}.${s.id === 'soldat' ? '' : ' Einmal pro Woche darf es etwas anderes sein.'}`, go: ['kr-open', `data-id="${s.id}"`], btn: "Los geht's" }; }
+  if (kind === 'ausdauer') { const beine = zwOn() && ['knie', 'huefte', 'sprung'].includes(S.pain.id); const last = beine ? { art: 'rad', name: 'locker Radfahren' } : (S.extra || []).filter((x) => x.kind === 'cardio' && x.art !== 'rucksack').pop(); const art = last ? last.art : 'gehen'; const min = c.short || tired ? 10 : Math.max(10, Math.min(45, Math.ceil(Math.max(20, Math.min(30, st.cgoal - st.cardio)) / 5) * 5));
     return { kind, title: `${min} Minuten ${art === 'gehen' ? 'flott gehen' : esc(last.name)}`, sub: 'Du sollst dabei noch reden können', why: `${own}Diese Woche hast du ${st.cardio} von ${st.cgoal} Minuten Ausdauer.`, go: ['ca-open', `data-art="${esc(art)}" data-min="${min}"`], btn: 'Erledigt, eintragen' }; }
   return { kind: 'frei', title: 'Heute frei', why: c.kind === 'frei' ? 'Passt. Morgen teile ich die Woche neu ein.' : step.why === 'streak' ? 'Du warst sechs Tage am Stück aktiv. Ein freier Tag bringt dir jetzt mehr als noch eine Einheit.' : st.remain > 0 ? 'Deine Muskeln brauchen den Tag. Was diese Woche nicht mehr geht, holst du nicht nach.' : 'Diese Woche ist alles geschafft. Ein Spaziergang schadet nie.' };
 }
@@ -91,7 +99,7 @@ function coachWeek() {
   const names = { mob: 'Beweglichkeit', spass: 'Abwechslung', ausdauer: 'Ausdauer', frei: 'Frei' };
   for (let i = 0; i < 7; i++) { const k = addDays(ws, i);
     if (k < t) { const d = coachDone(k); out.push([i, [...d.kraft, ...d.extra].map((x) => x.name).join(', ') || (d.mob.length ? 'Beweglichkeit' : ''), 'war']); continue; }
-    if (k === t) { out.push([i, now.kind === 'fertig' ? 'Erledigt' : now.kind === 'frei' || now.kind === 'mob' || now.kind === 'ausdauer' ? names[now.kind] : now.title, 'heute']);
+    if (k === t) { out.push([i, now.kind === 'fertig' ? 'Erledigt' : now.kind === 'test' ? 'Soldatentest' : now.kind === 'frei' || now.kind === 'mob' || now.kind === 'ausdauer' ? names[now.kind] : now.title, 'heute']);
       st = coachState(); const d = coachDone(); const did = d.kraft.length ? { kind: 'heute' } : { kind: now.kind, plan: now.plan }; const row = st.row; const streak = st.streak; st = coachAfter(st, did); if (d.extra.length) st.streak = streak + 1;
       if (d.kraft.length) { st.last = t; st.row = row + 1; st.streak = streak + 1; for (const w of d.kraft) { const pl = S.plans.find((x) => x.id === w.planId); if (pl) coachMain(pl).forEach((m) => { st.ld[m] = t; }); } } continue; }
     if (pauseOn(k)) { out.push([i, 'Pause', '']); st = coachAfter(st, { kind: 'frei' }); continue; }
@@ -109,13 +117,14 @@ function coachFood() {   // Beim Essen: was heute noch gut passt
 function coachCard() {
   if (!coachShown()) return '';
   const x = coachNow(); const c = coachCfg(); const still = S.profile.sex === 'f' && ((S.settings.supp || {}).phase === 'still');
-  const other = coachPlace() === 'gym' ? 'home' : 'gym'; const hasOther = progList().some(([id]) => id === other); const act = x.go && x.kind !== 'plan';
+  const other = coachPlace() === 'gym' ? 'home' : 'gym'; const hasOther = progList().some(([id]) => id === other); const act = x.go && x.kind !== 'plan' && x.go[0] !== 'so-open' && !/soldat/.test(x.go[1]);
   const chip = (k, l, on) => `<button class="chip ${on ? 'on' : ''}" data-action="coach-set" data-k="${k}" aria-pressed="${!!on}">${l}</button>`;
   return `<div class="card" id="coach"><h2>Coach</h2><p class="coach-t">${esc(x.title)}</p>${x.sub ? `<p class="muted small coach-s">${esc(x.sub)}</p>` : ''}
     <p class="small">${esc(x.why)}</p>${still && x.kind !== 'frei' && x.kind !== 'fertig' ? '<p class="small">Nach einer Geburt zuerst Hebamme oder Beckenboden-Physiotherapie fragen, was schon geht.</p>' : ''}
     ${x.go ? `<button class="primary main block" data-action="${x.go[0]}" ${x.go[1]}>${x.btn}</button>` : ''}
     ${x.cool ? '<button class="block" data-action="mob-open" data-id="abend-8">Noch ruhig dehnen, 8 Min.</button>' : ''}
     ${x.fix ? '' : `<div class="chips">${act ? chip('short', 'Weniger Zeit', c.short) + chip('tired', 'Bin müde', c.tired) : ''}${act && x.kind === 'kraft' && hasOther ? chip('place', other === 'home' ? 'Bin zuhause' : 'Bin im Studio', false) : ''}<button class="chip" data-action="coach-other">Was anderes</button></div>`}
+    ${x.kind === 'plan' ? '' : zwCard()}
     ${coachFood()}
     <details ${keep('coach-week')}><summary>Deine Woche</summary><ul class="list coach-w">${coachWeek().map(([i, t, s]) => `<li class="${s}"><b>${COACH_WD[i]}</b><span class="grow">${esc(t) || '<span class="muted">–</span>'}</span>${s === 'heute' ? '<span class="muted small">heute</span>' : ''}</li>`).join('')}</ul>
       ${coachTooMuch() ? `<p class="small">Deine Pläne belasten jedes Mal fast den ganzen Körper. Dafür sind 3 bis 4 Trainings pro Woche genug. Für ${trainGoal()} passt ein aufgeteilter Plan besser.</p>` : ''}

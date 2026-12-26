@@ -37,7 +37,7 @@ function weekStart(k = dayKey()) { const d = keyToDate(k); const wd = (d.getDay(
 
 // ---------------------------------------------------------------- Daten
 const STORE_KEY = 'ideal-v1';
-const APP_VERSION = '2026-12-26.13';
+const APP_VERSION = '2026-12-26.14';
 const MEALS = [['breakfast', 'Frühstück'], ['lunch', 'Mittagessen'], ['dinner', 'Abendessen'], ['snack', 'Snacks']];
 const ACTIVITY = [
   [1.3, 'Wenig (unter 5.000 Schritte)'],
@@ -957,9 +957,11 @@ function startWorkout(planId, how) {   // how: { light, short } vom Coach
   const cfg = plan && plan.prog && (S.trainCfg || {})[plan.prog];
   const ease = !!(cfg && cfg.level === 1 && !deloadActive() && daysBetween(cfg.since, dayKey()) < 14);   // Einstieg: zwei Wochen lang ein Satz weniger
   S.active = { id: uid(), planId: plan ? plan.id : null, prog: plan ? progOf(plan) : null, name: plan ? plan.name : 'Freies Training', start: Date.now(), exercises: [] };
-  S.active.exercises = (plan ? how ? coachCut(plan.exercises, false, how.short) : plan.exercises : []).map((e) => ({ ...newExercise(e.name, light || ease ? Math.max(1, e.sets - 1) : e.sets, e.reps, e.rest), ...(e.ss ? { ss: true } : {}) }));
+  const zw = zwPlan(plan ? plan.exercises : [], !!plan && plan.prog === 'home'); const dropped = zw.out.filter(([, b]) => !b).map(([x]) => x);
+  S.active.exercises = (how ? coachCut(zw.list, false, how.short) : zw.list).map((e) => ({ ...zwExercise(e, light || ease ? Math.max(1, e.sets - 1) : e.sets), ...(e.ss ? { ss: true } : {}) }));
   save(); view = 'training'; render(); window.scrollTo(0, 0);
-  if (S.active.exercises.length && how && how.short) toast('Kurzfassung: die wichtigsten Übungen, höchstens zwei Sätze'); else if (ease && !light) toast('Zum Einstieg: ein Satz weniger pro Übung');
+  if (zw.out.length) toast(`${ZW[S.pain.id].name}: ${S.pain.phase > 1 ? 'betroffene Übungen mit weniger Gewicht' : dropped.length === zw.out.length ? 'belastende Übungen fallen weg' : 'belastende Übungen getauscht'}`);
+  else if (S.active.exercises.length && how && how.short) toast('Kurzfassung: die wichtigsten Übungen, höchstens zwei Sätze'); else if (ease && !light) toast('Zum Einstieg: ein Satz weniger pro Übung');
 }
 // Wiederholungsbereich aus dem Plan lesen: "6–8" → [6, 8], "10" → [10, 10]
 function repRange(t) {
@@ -968,7 +970,7 @@ function repRange(t) {
 }
 // Einheiten in der Entlastungswoche zählen nicht als Maßstab (sonst sinkt das Gewicht immer weiter)
 function sessionsOf(name) {
-  const all = S.workouts.map((w) => ({ date: w.date, deload: w.deload, hold: w.hold, ex: w.exercises.find((e) => e.name === name) }))
+  const all = S.workouts.map((w) => { const ex = w.exercises.find((e) => e.name === name); return { date: w.date, deload: w.deload || !!(ex && ex.ease), hold: w.hold, ex }; })
     .filter((h) => h.ex && h.ex.sets.some((s) => s.done && !s.warm && num(s.reps) > 0));
   const normal = all.filter((h) => !h.deload); return normal.length ? normal : all;
 }
@@ -1254,6 +1256,7 @@ function openTools(ei) {
   const bar = isBar(ex.name); const pl = bar && kg > 20 ? platesFor(kg) : null;
   const kind = exKind(ex.name, ex.target); const warm = kg >= 30 && !kind.help && !kind.timed ? [...(bar ? [`Stange × 10`] : []), ...WARMUP.map(([f, r]) => `${fmt(kgLess(ex.name, kg, f), 1)} kg × ${r}`)] : null;
   openSheet(`<h2>${esc(ex.name)}</h2>${cueHtml(ex.name)}
+    ${trainCue(ex.name) ? `<button class="block sm" style="margin-top:10px" data-action="tv-open" data-name="${esc(ex.name)}">Satz filmen und anschauen</button>` : ''}
     ${pl ? `<h3 style="margin:8px 0 4px">Scheiben für ${fmt(kg, 1)} kg</h3><p class="small">Pro Seite: <b>${pl.out.length ? pl.out.map((p) => fmt(p, p % 1 ? 2 : 0)).join(' + ') : 'keine'}</b> (Stange 20 kg)${pl.rest ? ` · Rest ${fmt(pl.rest, 2)} kg geht nicht auf` : ''}</p>` : ''}
     ${warm ? `<h3 style="margin:12px 0 4px">Aufwärmen</h3><p class="small">${warm.join(' · ')}</p><button class="sm" data-action="add-warmup" data-ex="${ei}">Aufwärmsätze einfügen</button>` : ''}
     <h3 style="margin:14px 0 4px">⇄ Übung tauschen</h3>
@@ -2389,6 +2392,7 @@ const views = {
       ${preg ? '' : `<ul class="rows" style="margin:20px 0">${rowBtn({ act: 'tp-open', label: own ? 'Fertigen Trainingsplan holen' : 'Trainingsplan ändern', sub: own ? 'Fürs Studio oder für zuhause, passend zu deinen Geräten' : 'Ort, Geräte, Tage und Dauer' })}${holdPlan().length >= 3 ? rowBtn({ act: 'hold-week', label: 'Wenig Zeit diese Woche?', sub: holdWeek() ? `Kurze Einheit, diese Woche ${trainGoal() === 1 ? 'reicht eine' : 'reichen zwei'}` : 'Eine kurze Einheit hält Kraft und Muskeln' }) : ''}</ul>`}
       ${mobCard()}
       ${krRows()}
+      ${preg ? '' : `<ul class="rows">${rowBtn({ act: 'tv-open', label: 'Technik-Check', sub: 'Satz filmen und in Zeitlupe anschauen' })}</ul>`}
       <div class="btns gap"><button data-action="edit-plan" data-id="">+ Neuer Plan</button><button data-action="start-workout" data-id="">Freies Training</button></div>
       <details><summary>Wie oft und wie schwer?</summary><p class="small muted">Für Muskelerhalt im Defizit: <b>2–4× pro Woche schwer trainieren</b>, 1–3 Wiederholungen vor dem Muskelversagen aufhören und versuchen, Gewicht oder Wiederholungen zu halten oder zu steigern. Die App schlägt dir dafür bei jeder Übung das nächste Gewicht vor.</p></details>
       ${mod('muscles') ? muscleCard() : ''}
@@ -2400,8 +2404,10 @@ const views = {
 
   dishes() {
     if (!S.profile) return viewSetup();
+    if (S.cook) return viewCook();
     const meal = gdMeal || mealNow();
     return `<header class="top"><h1>Gerichte</h1></header>
+      <ul class="rows" style="margin-top:20px">${rowBtn({ act: 'dh-open', label: 'Was hab ich daheim?', sub: 'Zutaten antippen, passende Gerichte sehen' })}${rowBtn({ act: 'kp-open', label: 'Kochplan', sub: 'Zwei oder drei Gerichte zugleich, Schritt für Schritt' })}</ul>
       <div class="card gd-filter">
         <input type="search" data-bind="gd-q" placeholder="Gericht suchen …" autocomplete="off" value="${esc(gdQ)}">
         <div class="chips scroll">${GD_TYPES.map(([id, l]) => `<button class="chip ${meal === id ? 'on' : ''}" data-action="gd-meal" data-v="${id}">${l}</button>`).join('')}</div>
@@ -2789,7 +2795,7 @@ function loggingStreak() {
 function render() {
   $('#main').innerHTML = views[view](); $('#main').dataset.view = view; a11y($('#main'));
   document.body.classList.toggle('mobi-on', view === 'training' && !!(S.mobAct || S.krAct));
-  keepAwake((!!S.active || mobRun() || krOn()) && view === 'training');
+  keepAwake(((!!S.active || mobRun() || krOn()) && view === 'training') || (!!S.cook && view === 'dishes'));
   if (view === 'progress') fillPhotos();
   if (sheetLive) { const s = $('#sheet'); const y = s.scrollTop; s.innerHTML = SHEET_TOP + sheetLive(); s.scrollTop = y; a11y(s); }
   document.querySelectorAll('#nav button').forEach((b) => b.classList.toggle('active', b.dataset.nav === view));
@@ -4122,10 +4128,10 @@ const actions = {
   'tp-list': (el) => { tpD.list = !!el.dataset.v; tpD.tpl = null; tpD.days = Math.min(tpD.days, tpD.place === 'gym' && !tpD.short ? 4 : 3); render(); },
   'tp-tpl': (el) => { const t = TRAIN.plans.find((p) => p.id === el.dataset.id); tpD.tpl = t ? t.id : null; if (t) tpD.days = t.perWeek; render(); },
   'hold-week': () => {
-    if (isPreg()) return; const n = trainGoal(); const l = holdPlan(); if (!l.length) return; const two = (S.profile || {}).age >= 60; const row = [0, 7, 14].every((x) => (S.holdWeeks || []).includes(addDays(weekStart(), -7 - x)));
+    if (isPreg()) return; const n = trainGoal(); const l = zwPlan(holdPlan(), curProg() === 'home').list; if (!l.length) return toast('Mit dem, was gerade zwickt, bleibt keine Übung übrig'); const two = (S.profile || {}).age >= 60; const row = [0, 7, 14].every((x) => (S.holdWeeks || []).includes(addDays(weekStart(), -7 - x)));
     if (!confirm(`Kurze Einheit: ${l.map((e) => e.name).join(', ')}, je 2 Sätze mit dem Gewicht vom letzten Mal. Diese Woche zählt damit als geschafft${two ? ', wenn du es zweimal machst' : ''}. Jetzt starten?`)) return;
     if (!holdWeek()) S.holdWeeks = [...(S.holdWeeks || []), weekStart()].slice(-26);
-    S.active = { id: uid(), planId: null, prog: curProg(), name: 'Kurze Einheit', hold: true, start: Date.now(), exercises: l.map((e) => { const x = newExercise(e.name, 2, e.reps, e.rest); const p = lastPerformance(e.name);
+    S.active = { id: uid(), planId: null, prog: curProg(), name: 'Kurze Einheit', hold: true, start: Date.now(), exercises: l.map((e) => { if (e.ease) return zwExercise(e, 2); const x = newExercise(e.name, 2, e.reps, e.rest); const p = lastPerformance(e.name);
       if (p) { const kg = Math.max(...p.sets.map((s) => num(s.kg))); const r = Math.min(...p.sets.filter((s) => num(s.kg) === kg).map((s) => num(s.reps))); x.sets = x.sets.map(() => ({ kg, reps: r, done: false })); x.sug = { kg, reps: r, note: 'Gleich wie letztes Mal, das reicht zum Halten' }; x.stalled = false; } return x; }) };
     save(); view = 'training'; render(); window.scrollTo(0, 0); if (row) toast(`Schon die vierte volle Woche: Vielleicht passt ein Ziel unter ${(S.profile || {}).trainDays || 3}× besser`);
   },
@@ -4459,11 +4465,14 @@ document.addEventListener('input', (e) => {
     window._lt = setTimeout(() => { if (t.value.trim().length > 15) fillNutrition(window.IdealOCR.parseNutrition(t.value), 'text'); }, 400);
   }
   if (t.dataset.bind === 'ca-min' && caD) caD.min = t.value;
+  if (t.dataset.bind === 'so') zwChange(t);
+  if (t.dataset.bind === 'kp-q') { kpQ = t.value; const at = t.selectionStart; render(); const n = $('[data-bind=kp-q]'); if (n) { n.focus(); n.setSelectionRange(at, at); } }
   if (t.dataset.bind === 'tp-kg' && tpD) tpD[t.dataset.k] = tpKg(t.value);
   if (t.dataset.bind === 'set') { S.active.exercises[t.dataset.ex].sets[t.dataset.set][t.dataset.field] = t.value; save(); }
 });
 document.addEventListener('change', (e) => {
   const t = e.target;
+  if (zwChange(e.target)) return;
   if (t.dataset.bind === 'supp-rhythm') { const f = t.form; const v = t.value;
     f.querySelector('.rh-n').hidden = v !== 'n'; f.querySelector('.rh-days').hidden = v !== 'days'; f.querySelector('.rh-start').hidden = !['2', '3', '7', 'n'].includes(v); }
   if (t.dataset.bind === 'supp-time') { const h = S.habits.find((x) => x.id === t.dataset.id); if (h) { h.time = t.value; save(); render(); } }
@@ -5466,9 +5475,9 @@ document.addEventListener('visibilitychange', () => {
 
 // ---------------------------------------------------------------- Start
 melder = Melder.create({ merker: 'ideal-melder-v1', termine: remindList });
-Object.assign(actions, MOB_ACTIONS, KR_ACTIONS, STIL_ACTIONS, COACH_ACTIONS); Object.assign(forms, STIL_FORMS);
+Object.assign(actions, MOB_ACTIONS, KR_ACTIONS, STIL_ACTIONS, KU_ACTIONS, ZW_ACTIONS, COACH_ACTIONS); Object.assign(forms, STIL_FORMS);
 if (S.mobAct && S.mobAct.end) mobPause();
 if (S.krAct && S.krAct.since) { S.krAct.since = Math.max(S.krAct.since, Date.now() - 1000); krPause(); }
-checkGoal(); render(); kiWaitLoad(); saveBar();
+checkGoal(); render(); kpLoop(); kiWaitLoad(); saveBar();
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
