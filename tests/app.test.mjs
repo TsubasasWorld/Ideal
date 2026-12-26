@@ -1461,3 +1461,54 @@ test('Mobility: tauschen, ausblenden, Aufwärmen im Training, 4-Wochen-Programm,
   assert.deepEqual(r, { tausch: 'nadel', weg: true, warm: 'vor-kniebeuge', row: true, row2: '', frage: true, week: [2, 0], preg: true, kein: true });
   noErrors(p);
 });
+
+// ---------------------------------------------------------------- Training, zweite Runde
+test('Neue Übungen und Pläne: alles bekannt, Muskeln und Art stimmen, jeder Plan lässt sich übernehmen', async () => {
+  const p = await openApp(srv.url, baseState());
+  const r = await evalS(p, () => { const bad = [];
+    for (const [n, m] of Object.entries(TRAIN.meta)) { if (JSON.stringify(musclesOf(n)) !== JSON.stringify(m.m)) bad.push('Muskel ' + n); const k = exKind(n, '8–12'); for (const f in m.k || {}) if ((f === 'bar' ? isBar(n) : k[f]) !== m.k[f]) bad.push(f + n); if (!trainCue(n) || !trainStd(n)) bad.push('Text ' + n); }
+    for (const l of TRAIN.ladders) for (const n of l) if (!Object.values(TRAIN.slots).flat().some((o) => o[0] === n)) bad.push('Leiter ' + n);
+    for (const pl of TRAIN.plans) for (const d of TRAIN.gym[pl.id]) for (const [n, s, w, rest] of d.ex) if (!trainCue(n) && !['Bankdrücken'].includes(n) || !(s > 0) || !w || !rest || !Object.keys(musclesOf(n)).length && !(TRAIN.meta[n] || {}).m) bad.push(pl.id + n);
+    const out = []; for (const pl of TRAIN.plans) { tpD = { place: pl.place, level: null, days: 3, short: 0, equip: [], none: false, khKg: [], kbKg: [], list: true, tpl: pl.id }; tpD.days = pl.perWeek; openLive(planSheet); if (!document.querySelector('#sheet [data-action=tp-apply]')) bad.push('Vorschau ' + pl.id); actions['tp-apply'](); const q = S.plans.filter((x) => x.prog === pl.place); if (q.length !== TRAIN.gym[pl.id].length || curProg() !== pl.place) bad.push('übernommen ' + pl.id); startWorkout(q[0].id); if (S.active.exercises.length !== q[0].exercises.length) bad.push('Start ' + pl.id); out.push(pl.id); S.active = null; const b = document.createElement('i'); actions['tp-open'](b); if (!document.querySelector('#sheet h2')) bad.push('wieder offen'); closeSheet(); }
+    const ss = tpPlans({ place: 'gym', tpl: 'gym-20' })[0].exercises.map((e) => !!e.ss);
+    return { bad, n: out.length, ss, swing: musclesOf('Kettlebell-Swing (KB)').Gesäß, neu: Object.keys(TRAIN.meta).length }; });
+  assert.deepEqual(r.bad, []); assert.equal(r.n, 13); assert.deepEqual(r.ss.slice(0, 4), [true, false, true, false]); assert.ok(r.swing); assert.equal(r.neu, 68); noErrors(p);
+});
+
+const heute = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+function kraftStand(drop) {   // 6 Wochen Abnehmen, 6 Einheiten mit drei Übungen
+  const st = baseState(); st.weights = []; for (let d = 42; d >= 0; d -= 2) st.weights.push({ date: heute(d), kg: 88 + d * 0.07 });
+  st.workouts = [40, 33, 26, 19, 11, 4].map((d, i) => ({ id: 'w' + d, date: heute(d), name: 'x', duration: 1e6, volume: 1, exercises: ['Kniebeuge', 'Bankdrücken', 'Latziehen'].map((name) => ({ name, target: '6–10', sets: [1, 2].map(() => ({ kg: 80 * (i > 3 ? 1 - drop : 1), reps: 8, done: true })) })) }));
+  return st;
+}
+test('Kraft beim Abnehmen: gehalten ist kein Stillstand, echter Rückgang nennt eine Ursache', async () => {
+  let p = await openApp(srv.url, kraftStand(0)); await p.click('#nav [data-nav=training]');
+  assert.match(await p.textContent('.strength'), /Gewicht −[\d,]+ kg, Kraft gehalten/); assert.equal(await evalS(p, () => isStalled('Kniebeuge', '6–10')), false); assert.doesNotMatch(await p.textContent('#main'), /Entlastungswoche empfohlen/); noErrors(p);
+  p = await openApp(srv.url, kraftStand(0.1)); await p.click('#nav [data-nav=training]'); assert.match(await p.textContent('#main'), /Deine Kraft geht zurück/); assert.doesNotMatch(await p.textContent('#main'), /Kraft gehalten/); noErrors(p);
+});
+
+test('Volle Woche: vier Übungen, je zwei Sätze, gleiches Gewicht, Wochenziel wird 1', async () => {
+  const p = await openApp(srv.url, kraftStand(0)); p.on('dialog', () => {}); await p.click('#nav [data-nav=training]'); await p.click('[data-action=hold-week]');
+  const r = await evalS(p, () => ({ hold: S.active.hold, n: S.active.exercises.length, s: S.active.exercises.map((e) => e.sets.length), kg: S.active.exercises.find((e) => e.name === 'Kniebeuge').sets[0], goal: trainGoal() }));
+  assert.equal(r.hold, true); assert.equal(r.n, 4); assert.deepEqual(r.s, [2, 2, 2, 2]); assert.equal(r.kg.kg, 80); assert.equal(r.kg.reps, 8); assert.equal(r.goal, 1);
+  await evalS(p, () => { S.active.exercises.forEach((e) => e.sets.forEach((s) => { s.done = true; if (!s.reps) s.reps = 8; })); actions['finish-workout'](); }); assert.equal(await evalS(p, () => S.workouts.at(-1).hold), true); noErrors(p);
+});
+
+test('Ausdauer: eintragen, harte Minuten doppelt, Ziel wächst nach zwei geschafften Wochen, rückgängig', async () => {
+  const p = await openApp(srv.url, baseState()); await p.click('#nav [data-nav=training]'); await p.click('[data-action=ca-open]'); await p.click('#sheet [data-k=art][data-v=laufen]'); await p.click('#sheet [data-k=min][data-v="20"]'); await p.click('#sheet [data-k=talk][data-v=kaum]'); await p.click('[data-action=ca-save]');
+  assert.match(await p.textContent('#main'), /Diese Woche 40 von 60 Min/); assert.match(await p.textContent('#main'), /Laufen/);
+  const kcal = await evalS(p, () => targets().kcal); await p.click('#toast button'); assert.equal(await evalS(p, () => S.extra.length), 0); assert.equal(await evalS(p, () => targets().kcal), kcal);
+  const g = await evalS(p, () => { const o = []; S.extra = []; o.push(cardioGoal()); for (const w of [21, 14]) S.extra.push({ id: 'a' + w, date: addDays(weekStart(), -w), kind: 'cardio', art: 'rad', name: 'Rad', min: 70, sec: 4200, talk: 'saetze' }); S.extra.push({ id: 'z', date: addDays(weekStart(), -7), kind: 'cardio', art: 'rad', name: 'Rad', min: 10, sec: 600, talk: 'saetze' }); o.push(cardioGoal()); for (let i = 1; i < 40; i++) S.extra.push({ id: 'b' + i, date: addDays(weekStart(), -7 * i), kind: 'cardio', art: 'rad', name: 'Rad', min: 300, sec: 1, talk: 'saetze' }); o.push(cardioGoal()); return o; });
+  assert.deepEqual(g, [60, 75, 150]); noErrors(p);
+});
+
+test('Abwechslung: alle Einheiten laufen bis zum Ende, Karten kommen je einmal, Probe merkt den Bestwert, in der Schwangerschaft gesperrt', async () => {
+  const p = await openApp(srv.url, baseState()); await p.click('#nav [data-nav=training]'); await p.click('[data-action=kr-list]'); await p.click('#sheet [data-action=kr-tab][data-v=kb]'); await p.click('#sheet [data-id=kb-start]'); await p.click('[data-action=kr-go]');
+  assert.match(await p.textContent('.mobi'), /Runde 1 von 5.*5× Kreuzheben.*3× Halo je Richtung/s); await p.click('[data-action=kr-next]'); assert.match(await p.textContent('.mobi'), /Pause, dann Runde 2/); await p.click('[data-action=kr-pause]'); assert.equal(await evalS(p, () => krOn()), false);
+  await p.reload(); await p.click('#nav [data-nav=training]'); await p.click('[data-action=kr-resume]'); await p.click('[data-action=kr-next]'); assert.match(await p.textContent('.mobi'), /Runde 2 von 5/);
+  const r = await evalS(p, () => { const bad = []; S.krAct = null; S.extra = [];
+    for (const [id, m] of Object.entries(KR.moves)) { if (!m.text || /NaN|undefined/.test(krFig(id, 'paar')) || (m.mob && !krFig(id, 'A'))) bad.push(id); }
+    for (const s of [...KR.sessions, ...KR.proben.map((x) => krFind('probe-' + x.id))]) { krId = s.id; krDeck = 52; if (s.t.some((t) => !KR.moves[t[0]])) bad.push('Übung ' + s.id); openLive(krPreview); krGo(); const deck = S.krAct.deck; if (deck && new Set(deck).size !== 52) bad.push('Stapel'); let g = 0; while (S.krAct && g++ < 200) { if (/undefined|NaN/.test(document.querySelector('.mobi').textContent)) bad.push('Text ' + s.id); if (S.krAct.end) S.krAct.end = 0; S.krAct.since -= 20000; if (S.krAct.end === 0) krStep(); else krStep(); } if (g > 190 || S.extra.at(-1).sid !== s.id) bad.push('Ende ' + s.id); }
+    const n = S.extra.length; S.profile.sex = 'f'; S.settings.supp = { phase: 'preg' }; closeSheet(); render(); krId = 'tiere'; krGo(); return { bad, n, preg: !S.krAct && !document.querySelector('[data-action=kr-list]'), best: krBest('plank') > 0, w: S.workouts.length }; });
+  assert.deepEqual(r, { bad: [], n: 23, preg: true, best: true, w: 0 }); noErrors(p);
+});
