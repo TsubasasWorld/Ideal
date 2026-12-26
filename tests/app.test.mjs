@@ -1418,3 +1418,46 @@ test('Suche und Freitext: österreichische Wörter, einfache Lebensmittel, halbe
   assert.equal(r.k, 'Bier'); assert.match(r.g, /[Ss]pritz/); assert.equal(r.kn, 'Käsespätzle'); assert.equal(r.ei, 'Eiernockerl'); assert.match(r.pü, /püree/i); assert.doesNotMatch(r.ma, /Aprikose roh/); assert.ok(r.sy.includes('aprikosenknödel'));
   noErrors(p);
 });
+
+// ---------------------------------------------------------------- Mobility
+test('Mobility-Daten: jeder Verweis stimmt, jede Figur zeichnet, vor dem Training nichts lange gehalten', async () => {
+  const p = await openApp(srv.url, baseState());
+  const r = await evalS(p, () => { const bad = []; const E = MB.uebungen; const all = [...MB.ablaeufe.map((a) => [a.id, a.s, a.sek]), ...MB.programme.flatMap((q) => q.wochen.map((w, i) => [q.id + i, w.s, w.sek]))];
+    for (const [id, s, sek] of all) { for (const [x, , n] of s) if (!E[x] || !(n > 0)) bad.push(id + x); if (Math.abs(mobTotal(s.map(([i, w, n]) => ({ id: i, wert: w, sets: n }))) - sek) > 1) bad.push('Zeit ' + id); }
+    for (const a of MB.ablaeufe.filter((x) => x.gruppe === 'vor')) for (const [x, w, n] of a.s) if (E[x].mass === 'sek' && w * n >= 60) bad.push('lang ' + x);
+    for (const [id, u] of Object.entries(E)) { u.tausch.forEach((t) => { if (!E[t]) bad.push('Tausch ' + t); }); if (!MB.bereiche[u.bereich] || !MOB_POS[u.pos] || !u.text || !u.fehler || !u.leichter) bad.push('Feld ' + id); if (u.fig && /NaN|undefined/.test(mobFig(id, 'paar'))) bad.push('Figur ' + id); }
+    Object.values(MB.vor).forEach((v) => { if (!mobRoutine(v)) bad.push(v); }); MB.tests.forEach((t) => t.a.forEach((x) => { if (x[2] && !mobRoutine(x[2])) bad.push(x[2]); }));
+    return { bad, n: Object.keys(E).length, f: Object.values(E).filter((u) => u.fig).length, a: MB.ablaeufe.length }; });
+  assert.deepEqual(r.bad, []); assert.equal(r.n, 87); assert.equal(r.f, 62); assert.equal(r.a, 30); noErrors(p);
+});
+
+test('Mobility-Ablauf: starten, Seite wechseln, Pause beim Weglegen, fertig hakt die Gewohnheit ab', async () => {
+  const st = baseState(); const p = await openApp(srv.url, st);
+  await evalS(p, () => { const h = S.habits.find((x) => x.id === 'stretch'); h.active = true; save(); });
+  await p.click('#nav [data-nav=training]'); await p.click('#mob-card [data-action=mob-open]'); assert.match(await p.textContent('#sheet'), /Täglich 5.*Etwa 5 Minuten/s);
+  await p.click('[data-action=mob-go]'); assert.match(await p.textContent('.mobi'), /1 von 6.*Katze und Kuh.*Bereitmachen/s); assert.equal(await p.isVisible('#nav'), false);
+  // Schritt läuft ab und geht von selbst weiter
+  await evalS(p, () => { S.mobAct.end = Date.now() - 1; mobTickFn(); }); assert.equal(await p.getAttribute('.mobi', 'data-t'), 'work');
+  // Handy weggelegt: pausiert; nach Neuladen weiter an derselben Stelle
+  await evalS(p, () => mobPause()); assert.match(await p.textContent('.mobi-btns'), /Weiter/); const step = await evalS(p, () => S.mobAct.step);
+  await p.reload(); await p.click('#nav [data-nav=training]'); assert.equal(await evalS(p, () => S.mobAct.step), step); await p.click('[data-action=mob-resume]'); assert.ok(await evalS(p, () => mobRun()));
+  // überspringen zählt nicht als gemacht, durchlaufen schon
+  await p.click('[data-action=mob-next]'); assert.deepEqual(await evalS(p, () => S.mobAct.ok), {});
+  const seen = await evalS(p, () => { const t = []; let g = 0; while (S.mobAct && g++ < 60) { t.push(mobSteps(S.mobAct.list)[S.mobAct.step].t + (document.querySelector('.figur.flip') ? '!' : '')); S.mobAct.end = Date.now() - 1; mobTickFn(); } return t; });
+  assert.ok(seen.includes('side!') && seen.includes('work!')); assert.match(await p.textContent('#sheet'), /5 von 6 Übungen/);
+  const r = await evalS(p, () => ({ n: S.mobility.length, w: S.workouts.length, h: habitDone(S.habits.find((x) => x.id === 'stretch'), dayKey()), d: S.mobility[0].done }));
+  assert.deepEqual(r, { n: 1, w: 0, h: true, d: 5 });
+  await p.click('#sheet [data-action=close-sheet].primary'); assert.match(await p.textContent('#main'), /Mobility: Täglich 5/);
+  noErrors(p);
+});
+
+test('Mobility: tauschen, ausblenden, Aufwärmen im Training, 4-Wochen-Programm, Pause in der Schwangerschaft', async () => {
+  const p = await openApp(srv.url, baseState());
+  const r = await evalS(p, () => { const o = {}; const c = mobCfg(); const rt = mobRoutine('taeglich-5'); const n0 = mobList(rt).length;
+    c.swap = { 'taeglich-5': { 'katze-kuh': 'nadel' } }; o.tausch = mobList(rt)[0].id; c.hide = ['nadel']; const l = mobList(rt); o.weg = !l.some((x) => x.id === 'nadel') && l.length === n0 && new Set(l.map((x) => x.id)).size === l.length; c.hide = []; c.swap = {};
+    startWorkout('p-a'); o.warm = mobWarmId(S.active); o.row = mobWarmRow(S.active).includes('Aufwärmen'); S.active.exercises[0].sets[0].done = true; o.row2 = mobWarmRow(S.active); S.active = null;
+    c.prog = { id: 'prog-hocke', week: 1, n: 2 }; view = 'training'; mobId = 'prog:prog-hocke'; mobGo(); let g = 0; while (S.mobAct && g++ < 99) { S.mobAct.end = Date.now() - 1; mobTickFn(); } o.frage = document.querySelector('#sheet').textContent.includes('Woche 1 geschafft'); const el = document.createElement('i'); el.dataset.v = '1'; actions['mob-week'](el); o.week = [c.prog.week, c.prog.n]; closeSheet();
+    S.profile.sex = 'f'; S.settings.supp = { phase: 'preg' }; render(); o.preg = document.querySelector('#mob-card') === null && mobWarmRow({ exercises: [{ name: 'Kniebeuge', sets: [] }] }) === ''; mobId = 'taeglich-5'; mobGo(); o.kein = !S.mobAct; return o; });
+  assert.deepEqual(r, { tausch: 'nadel', weg: true, warm: 'vor-kniebeuge', row: true, row2: '', frage: true, week: [2, 0], preg: true, kein: true });
+  noErrors(p);
+});

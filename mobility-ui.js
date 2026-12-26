@@ -1,0 +1,280 @@
+// Mobility: Auswahl, Vorschau, geführter Ablauf mit Figur und Countdown. Daten: mobility.js. Wird vor app.js geladen, läuft erst danach.
+const MB = window.MOBI || { uebungen: {}, ablaeufe: [], programme: [], vor: {}, tests: [], bereiche: {} };
+const MOB_READY = 10; const MOB_SIDE = 5; const MOB_REST = 10;   // Sekunden: Bereitmachen, Seite wechseln, zwischen zwei Sätzen
+const MOB_GROUPS = [['alltag', 'Alltag'], ['sitzen', 'Sitzen'], ['training', 'Training'], ['ziel', 'Ziel'], ['prog', '4 Wochen']];
+const MOB_POS = { stehend: 'Im Stehen', sitzend: 'Im Sitzen', kniend: 'Im Knien', vierfuessler: 'Auf allen vieren', rueckenlage: 'Am Rücken', seitenlage: 'Auf der Seite', bauchlage: 'Am Bauch' };
+
+// ---- Figur aus Gelenkpunkten: Hüfte, Schulter, Kopf, Hände, Füße. Knie und Ellbogen werden ausgerechnet, alles ist selbst gezeichnet
+const figSvg = (() => {
+  const r = (n) => Math.round(n * 10) / 10; const P = (p) => `${r(p[0])} ${r(p[1])}`; const g = (c, d) => `<path class="${c}" d="${d}"/>`;
+  const ik = (a, b, l1, l2, s) => {
+    let dx = b[0] - a[0]; let dy = b[1] - a[1]; let d = Math.hypot(dx, dy); const m = l1 + l2 - 0.05;
+    if (d > m) { b = [a[0] + dx * m / d, a[1] + dy * m / d]; dx = b[0] - a[0]; dy = b[1] - a[1]; d = m; }
+    const x = (l1 * l1 - l2 * l2 + d * d) / (2 * d); const h = Math.sqrt(Math.max(0, l1 * l1 - x * x));
+    return [[a[0] + dx * x / d - s * dy * h / d, a[1] + dy * x / d + s * dx * h / d], b];
+  };
+  const limb = (a, b, ra, rb) => {
+    const d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; const t = Math.atan2(b[1] - a[1], b[0] - a[0]); const w = Math.acos(Math.max(-1, Math.min(1, (ra - rb) / d)));
+    const q = (c, R, x) => [c[0] + R * Math.cos(x), c[1] + R * Math.sin(x)];
+    return `M${P(q(a, ra, t + w))}L${P(q(b, rb, t + w))}A${rb} ${rb} 0 0 0 ${P(q(b, rb, t - w))}L${P(q(a, ra, t - w))}A${ra} ${ra} 0 0 0 ${P(q(a, ra, t + w))}Z`;
+  };
+  const torso = (h, c, s) => {
+    const n = 14; const o = []; const u = []; const m = [(h[0] + s[0]) / 2 + (c[0] || 0), (h[1] + s[1]) / 2 + (c[1] || 0)];
+    for (let i = 0; i <= n; i++) {
+      const t = i / n; const k = 1 - t; const x = k * k * h[0] + 2 * k * t * m[0] + t * t * s[0]; const y = k * k * h[1] + 2 * k * t * m[1] + t * t * s[1];
+      let dx = 2 * k * (m[0] - h[0]) + 2 * t * (s[0] - m[0]); let dy = 2 * k * (m[1] - h[1]) + 2 * t * (s[1] - m[1]); const d = Math.hypot(dx, dy); dx /= d; dy /= d;
+      const w = 10.2 - 2.2 * Math.sin(Math.PI * Math.min(1, t * 1.25)) + 0.6 * t; o.push([x - dy * w, y + dx * w]); u.push([x + dy * w, y - dx * w]);
+    }
+    return `M${P(o[0])}${o.slice(1).map((p) => 'L' + P(p)).join('')}A10.8 10.8 0 0 0 ${P(u[n])}${u.reverse().slice(1).map((p) => 'L' + P(p)).join('')}A10.2 10.2 0 0 0 ${P(o[0])}Z`;
+  };
+  const leg = (h, b) => { let k; let f = b.fuss; if (b.knie) k = b.knie; else [k, f] = ik(h, f, 40, 39, b.s ?? -1); return limb(h, k, 9.6, 6.6) + limb(k, f, 6.6, 4.2) + limb(f, b.zehe || [f[0] + 13, f[1] + 3], 4.2, 2.8); };
+  const arm = (s, a) => { let e; let h = a.hand; if (a.ell) e = a.ell; else [e, h] = ik(s, h, 25, 25, a.s ?? 1); return limb(s, e, 6.2, 4.6) + limb(e, h, 4.6, 3.6) + limb(h, a.finger || [h[0] + (h[0] - e[0]) * 0.2, h[1] + (h[1] - e[1]) * 0.2], 3.8, 2.6); };
+  const front = (p) => {
+    const [hx, hy] = p.huefte; const [sx, sy] = p.schulter; const n = p.kopf;
+    return g('fern', arm([sx - 13, sy + 2], p.armH)) + g('fern', arm([sx + 13, sy + 2], p.armV))
+      + g('nah', `M${sx - 13} ${sy - 5}Q${sx} ${sy - 9} ${sx + 13} ${sy - 5}Q${sx + 20} ${sy - 2} ${sx + 17} ${sy + 8}Q${(sx + hx) / 2 + 11} ${(sy + hy) / 2} ${hx + 15} ${hy + 4}Q${hx + 14} ${hy + 13} ${hx} ${hy + 13}Q${hx - 14} ${hy + 13} ${hx - 15} ${hy + 4}Q${(sx + hx) / 2 - 11} ${(sy + hy) / 2} ${sx - 17} ${sy + 8}Q${sx - 20} ${sy - 2} ${sx - 13} ${sy - 5}Z`)
+      + g('nah', limb([sx, sy - 3], n, 5.6, 5)) + `<ellipse class="nah" cx="${n[0]}" cy="${n[1]}" rx="9.4" ry="11.2"/>`
+      + [[p.bein, -8], [p.bein2, 8]].map(([b, d]) => g('rand', leg([hx + d, hy], b)) + g('nah', leg([hx + d, hy], b))).join('') + (p.zug ? g('zug', p.zug) : '');
+  };
+  const side = (p) => {
+    let o = ''; const n = p.kopf;
+    if (p.armH) o += g('fern', arm(p.schulterH || p.schulter, p.armH)); if (p.beinH) o += g('fern', leg(p.huefteH || p.huefte, p.beinH));
+    if (p.vorRumpf !== false && p.bein) o += g('nah', leg(p.huefteV || p.huefte, p.bein));
+    o += g('nah', torso(p.huefte, p.bogen || [0, 0], p.schulter)) + g('nah', limb(p.schulter, [n[0], n[1]], 5.6, 5)) + `<ellipse class="nah" cx="${n[0]}" cy="${n[1]}" rx="9.4" ry="11.2" transform="rotate(${p.dreh || 0} ${n[0]} ${n[1]})"/>`;
+    if (p.zug) o += g('zug', p.zug);
+    if (p.arm) o += g('rand', arm(p.schulterV || p.schulter, p.arm)) + g('nah', arm(p.schulterV || p.schulter, p.arm));
+    return o;
+  };
+  const dots = (a) => (a || []).map((q) => `<circle class="scheibe" cx="${q[0]}" cy="${q[1]}" r="${q[2]}"/>`).join('');
+  return (fig, t) => {
+    const p = fig[t]; const b = fig.blick || [0, 0, 180];
+    return `<svg class="fig fig-${t}" viewBox="${b[0]} ${b[1]} ${b[2]} ${r(b[2] * 170 / 180)}" aria-hidden="true">${fig.ding ? g('ding', fig.ding) : ''}${dots(fig.kreis)}<path class="boden" d="M12 153H168"/>${p.front ? front(p) : side(p)}${p.pfeil ? g('pf', p.pfeil) : ''}${p.band ? g('band', p.band) : ''}${dots(p.kreis)}</svg>`;
+  };
+})();
+function mobFig(id, mode, flip) {   // mode: 'A' Start, 'B' Ende, 'AB' im Wechsel, 'paar' nebeneinander
+  const u = MB.uebungen[id]; if (!u || !u.fig) return '';
+  const both = mode === 'AB' || mode === 'paar';
+  return `<div class="figur ${mode} ${flip ? 'flip' : ''}" role="img" aria-label="Figur: ${esc(u.name)}">${both || mode === 'A' ? figSvg(u.fig, 'A') : ''}${both || mode === 'B' ? figSvg(u.fig, 'B') : ''}</div>`;
+}
+
+// ---- Abläufe: Ausgeblendetes wird ersetzt, eigene Tausche bleiben gemerkt
+const mobCfg = () => { S.mob = S.mob || {}; return S.mob; };
+const mobHidden = (id) => (mobCfg().hide || []).includes(id);
+function mobRoutine(id) {   // auch Programm-Wochen: „prog:<id>“
+  if (String(id).startsWith('prog:')) {
+    const p = MB.programme.find((x) => x.id === id.slice(5)); if (!p) return null;
+    const c = mobCfg().prog; const w = Math.min(p.wochen.length, (c && c.id === p.id && c.week) || 1); const k = p.wochen[w - 1];
+    return { id, name: p.name, prog: p, week: w, gruppe: 'prog', wann: `Woche ${w}: ${k.hinweis}`, s: k.s };
+  }
+  return MB.ablaeufe.find((x) => x.id === id) || null;
+}
+function mobList(rt) {   // [{ id, wert, sets }] mit Tausch und ohne Ausgeblendetes
+  const sw = (mobCfg().swap || {})[rt.id] || {}; const used = new Set(rt.s.map(([id]) => sw[id] || id).filter((x) => !mobHidden(x))); const out = [];
+  for (const [id0, wert, sets] of rt.s) {
+    let id = sw[id0] || id0;
+    if (mobHidden(id)) { id = (MB.uebungen[id].tausch || []).find((x) => MB.uebungen[x] && !mobHidden(x) && !used.has(x)); if (!id) continue; used.add(id); }
+    const same = id === id0 || MB.uebungen[id].mass === MB.uebungen[id0].mass;
+    out.push({ id, from: id0, wert: same ? wert : MB.uebungen[id].wert, sets });
+  }
+  return out;
+}
+const mobSec = (x) => { const u = MB.uebungen[x.id]; return u.mass === 'sek' ? x.wert : x.wert * (u.spw || 4); };
+function mobSteps(list) {
+  const st = [];
+  list.forEach((x, i) => {
+    const u = MB.uebungen[x.id]; st.push({ t: 'ready', i, side: 0, sec: MOB_READY });
+    for (let n = 0; n < x.sets; n++) {
+      if (n) st.push({ t: 'rest', i, side: 0, set: n, sec: MOB_REST });
+      st.push({ t: 'work', i, side: 0, set: n, sec: mobSec(x) });
+      if (u.seite) { st.push({ t: 'side', i, side: 1, set: n, sec: MOB_SIDE }); st.push({ t: 'work', i, side: 1, set: n, sec: mobSec(x) }); }
+    }
+  });
+  return st;
+}
+const mobTotal = (list) => mobSteps(list).reduce((a, x) => a + x.sec, 0);
+const mobMin = (list) => Math.max(1, Math.round(mobTotal(list) / 60));
+const mobAmount = (x) => { const u = MB.uebungen[x.id]; return `${x.sets > 1 ? `${x.sets} × ` : ''}${x.wert}${u.mass === 'sek' ? ' s' : ' Wdh.'}${u.seite ? ' je Seite' : ''}`; };
+const mobSessions = (from, to = dayKey()) => (S.mobility || []).filter((m) => m.date >= from && m.date <= to);
+
+// ---- Zeilen im Training
+function mobCard() {
+  if (isPreg()) return `<ul class="rows mob-rows">${rowBtn({ act: 'mob-ex-list', label: 'Mobility', sub: 'In der Schwangerschaft schlägt Ideal keine Abläufe vor. Frag deine Hebamme oder Physiotherapie. Die Übungen kannst du nachlesen.' })}</ul>`;
+  const c = mobCfg(); const id = c.prog ? `prog:${c.prog.id}` : mobRoutine(c.last) ? c.last : 'taeglich-5'; const rt = mobRoutine(id) || mobRoutine('taeglich-5'); if (!rt) return '';
+  const l = mobList(rt); const n = mobSessions(weekStart()).filter((m) => m.kind !== 'vor').length;
+  const sub = rt.prog ? `Woche ${rt.week} von ${rt.prog.wochen.length} · ${c.prog.n || 0} von 3 Einheiten · ${mobMin(l)} Min.` : `${mobMin(l)} Min. · ${l.length} Übungen${n ? ` · diese Woche ${n} Mal` : ''}`;
+  const after = S.workouts.some((w) => w.date === dayKey()) && !mobSessions(dayKey()).some((m) => m.kind === 'nach'); const cool = mobRoutine('abend-8');
+  return `<div class="card" id="mob-card"><h2>Mobility</h2><p style="margin:0 0 2px"><b>${esc(rt.name)}</b></p><p class="muted small" style="margin:0 0 12px">${sub}</p>
+    <button class="block" data-action="mob-open" data-id="${rt.id}">Starten</button>
+    <ul class="rows">${after && cool ? rowBtn({ act: 'mob-open', data: 'data-id="abend-8"', label: 'Ausklang nach dem Training', sub: `Ruhig dehnen · ${mobMin(mobList(cool))} Min.` }) : ''}${rowBtn({ act: 'mob-list', label: 'Alle Abläufe', sub: 'Sitzen, Rücken, Hüfte, vor dem Training, 4-Wochen-Programme' })}</ul></div>`;
+}
+function mobWarmId(a) {   // passend zur ersten großen Übung des heutigen Trainings
+  const keys = Object.keys(MB.vor).sort((x, y) => y.length - x.length);
+  for (const e of a.exercises) { const k = keys.find((x) => e.name.startsWith(x)); if (k) return MB.vor[k]; }
+  return 'vor-ganz';
+}
+function mobWarmRow(a) {
+  if (isPreg() || !a.exercises.length || a.exercises.some((e) => e.sets.some((s) => s.done)) || (S.mobility || []).some((m) => m.workoutId === a.id)) return '';
+  const rt = mobRoutine(mobWarmId(a)); if (!rt) return '';
+  return `<ul class="rows">${rowBtn({ cls: 'mob-warm', act: 'mob-open', data: `data-id="${rt.id}"`, label: `Aufwärmen · ${mobMin(mobList(rt))} Min.`, sub: `${esc(rt.name)}, freiwillig` })}</ul>`;
+}
+
+// ---- Dialoge
+let mobTab = 'alltag'; let mobBer = 'alle'; let mobAsk = null;
+function mobListSheet() {
+  const c = mobCfg(); const list = MB.ablaeufe.filter((r) => (mobTab === 'training' ? ['vor', 'nach'].includes(r.gruppe) : r.gruppe === mobTab));
+  return `<h2>Mobility</h2><p class="muted small">Kurze geführte Abläufe für mehr Beweglichkeit. Regelmäßig ist wichtiger als lang.</p>
+    <div class="chips">${MOB_GROUPS.map(([id, l]) => `<button class="chip ${mobTab === id ? 'on' : ''}" data-action="mob-tab" data-v="${id}">${l}</button>`).join('')}</div>
+    <ul class="rows">${mobTab === 'prog' ? MB.programme.map((p) => rowBtn({ act: 'mob-prog', data: `data-id="${p.id}"`, label: esc(p.name.replace('4 Wochen ', '')), sub: c.prog && c.prog.id === p.id ? `Läuft · Woche ${c.prog.week}` : esc(p.fuer) })).join('')
+      : list.map((r) => rowBtn({ act: 'mob-open', data: `data-id="${r.id}"`, label: esc(r.name), sub: esc(r.wann), val: `<span class="muted rv">${mobMin(mobList(r))} Min.</span>` })).join('')}</ul>
+    <h3 class="mob-h">Mehr</h3><ul class="rows">${rowBtn({ act: 'mob-check', label: 'Wo bin ich steif?', sub: 'Vier kurze Tests, freiwillig' })}${rowBtn({ act: 'mob-ex-list', label: 'Alle Übungen', sub: `${Object.keys(MB.uebungen).length} Übungen nach Körperstelle` })}${rowBtn({ act: 'mob-arzt', label: 'Wann besser vorher fragen?' })}</ul>`;
+}
+let mobId = null;
+function mobPreview() {
+  const rt = mobRoutine(mobId); if (!rt) return ''; const l = mobList(rt); const gear = [...new Set(l.map((x) => MB.uebungen[x.id].geraet).filter(Boolean))]; const gone = rt.s.length - l.length;
+  return `<h2>${esc(rt.name)}</h2><p class="muted small">${esc(rt.wann)}. Etwa ${mobMin(l)} Minuten mit allen Wechseln.${gear.length ? ` Dazu brauchst du: ${esc(gear.join(', '))}.` : ''}</p>
+    ${l.length ? `<button class="primary main block" data-action="mob-go">Los</button>` : '<div class="hint">Alle Übungen dieses Ablaufs sind ausgeblendet.</div>'}
+    <ul class="rows">${l.map((x) => rowBtn({ act: 'mob-ex', data: `data-id="${x.id}" data-from="${x.from}"`, label: esc(MB.uebungen[x.id].name), sub: mobAmount(x) })).join('')}</ul>
+    ${gone ? `<p class="muted small">${gone === 1 ? 'Eine ausgeblendete Übung fehlt' : `${gone} ausgeblendete Übungen fehlen`} hier.</p>` : ''}
+    <p class="muted small">Ein Ziehen ist in Ordnung. Bei stechendem Schmerz, Kribbeln, Taubheit oder Schwindel aufhören.</p>`;
+}
+let mobEx = null;   // { id, from, rt }
+function mobExSheet() {
+  const u = MB.uebungen[mobEx.id]; const hid = mobHidden(mobEx.id); const rt = mobEx.rt && mobRoutine(mobEx.rt); const inUse = rt ? mobList(rt).map((x) => x.id) : [];
+  const sw = rt ? [mobEx.from, ...(MB.uebungen[mobEx.from].tausch || []), ...u.tausch].filter((x, i, a) => MB.uebungen[x] && x !== mobEx.id && a.indexOf(x) === i && !mobHidden(x) && !inUse.includes(x)) : [];
+  return `<h2>${esc(u.name)}</h2><p class="muted small">${[MOB_POS[u.pos], u.art === 'statisch' ? 'halten' : u.art === 'kraft' ? 'Kraft über den ganzen Weg' : 'in Bewegung', u.geraet ? esc(u.geraet) : ''].filter(Boolean).join(' · ')}</p>
+    ${mobFig(mobEx.id, 'paar')}
+    <p>${esc(u.text)}</p><p class="small"><b>Häufiger Fehler:</b> ${esc(u.fehler)}</p><p class="small"><b>Leichter:</b> ${esc(u.leichter)}</p>
+    ${sw.length ? `<h3 class="mob-h">Tauschen gegen</h3><ul class="rows">${sw.map((x) => rowBtn({ act: 'mob-swap', data: `data-id="${x}"`, label: esc(MB.uebungen[x].name), sub: MB.uebungen[x].geraet ? esc(MB.uebungen[x].geraet) : '' })).join('')}</ul>` : ''}
+    <div class="btns" style="margin-top:14px"><button data-action="mob-hide" data-id="${mobEx.id}">${hid ? 'Wieder zeigen' : 'Nicht mehr zeigen'}</button><button data-action="mob-back">Zurück</button></div>`;
+}
+function mobExListSheet() {
+  const ids = Object.keys(MB.uebungen).filter((id) => mobBer === 'alle' || MB.uebungen[id].bereich === mobBer);
+  return `<h2>Alle Übungen</h2><div class="chips">${[['alle', 'Alle'], ...Object.entries(MB.bereiche)].map(([id, l]) => `<button class="chip ${mobBer === id ? 'on' : ''}" data-action="mob-ber" data-v="${id}">${l}</button>`).join('')}</div>
+    <ul class="rows">${ids.map((id) => rowBtn({ act: 'mob-ex', data: `data-id="${id}"`, label: esc(MB.uebungen[id].name), sub: `${MOB_POS[MB.uebungen[id].pos]}${mobHidden(id) ? ' · ausgeblendet' : ''}` })).join('')}</ul>`;
+}
+function mobArztSheet() {
+  const l = (a) => `<ul class="small" style="padding-left:18px;margin:6px 0 0">${a.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`;
+  return `<h2>Wann besser vorher fragen?</h2><p class="muted small">Nur zur Orientierung. Diese Liste ersetzt keine Untersuchung.</p>
+    <h3 class="mob-h">Sofort Hilfe holen</h3>${l(MB.arzt.sofort)}<h3 class="mob-h">Bald zur Ärztin oder zum Arzt</h3>${l(MB.arzt.bald)}<h3 class="mob-h">Vor dem ersten Mal fragen</h3>${l(MB.arzt.vorher)}`;
+}
+const mobTestLast = (id, before) => (mobCfg().tests || []).filter((t) => t.id === id && (!before || t.date < before)).pop();
+function mobTestHtml(t) {
+  const now = (mobCfg().tests || []).find((x) => x.id === t.id && x.date === dayKey()); const old = mobTestLast(t.id, dayKey());
+  return `<div class="card"><h2>${esc(t.name)}</h2><p class="small">${esc(t.text)}</p><div class="chips">${t.a.map(([l], i) => `<button class="chip ${now && now.i === i ? 'on' : ''}" data-action="mob-test" data-id="${t.id}" data-v="${i}">${esc(l)}</button>`).join('')}</div>${old ? `<p class="muted small">${fmtDay(old.date)}: ${esc(t.a[old.i][0])}</p>` : ''}</div>`;
+}
+function mobCheckSheet() {
+  const done = MB.tests.map((t) => ({ t, r: (mobCfg().tests || []).find((x) => x.id === t.id && x.date === dayKey()) })).filter((x) => x.r).map((x) => x.t.a[x.r.i]);
+  const min = Math.min(...done.map((x) => x[1])); const goals = [...new Set(done.filter((x) => x[1] === min && x[2]).map((x) => x[2]))];
+  return `<h2>Wo bin ich steif?</h2><p class="muted small">Eine Orientierung, keine Untersuchung. Vorher nicht dehnen, jeden Test dreimal versuchen, die schwächere Seite zählt. Tut etwas weh, diesen Test auslassen.</p>
+    ${MB.tests.map(mobTestHtml).join('')}
+    ${done.length ? `<h3 class="mob-h">Dazu passt</h3><ul class="rows">${(goals.length ? goals : ['taeglich-5']).map((id) => { const r = mobRoutine(id); return rowBtn({ act: 'mob-open', data: `data-id="${id}"`, label: esc(r.name), sub: goals.length ? esc(r.wann) : 'Du bist überall gut beweglich. Das reicht zum Erhalten.', val: `<span class="muted rv">${mobMin(mobList(r))} Min.</span>` }); }).join('')}</ul>` : ''}`;
+}
+let mobProgId = null;
+function mobProgSheet() {
+  const p = MB.programme.find((x) => x.id === mobProgId); const c = mobCfg().prog; const on = c && c.id === p.id; const t = p.test && MB.tests.find((x) => x.id === p.test);
+  return `<h2>${esc(p.name)}</h2><p class="small">${esc(p.fuer)}. Drei Einheiten pro Woche, dazwischen möglichst ein Tag Pause. Nicht direkt vor schwerem Krafttraining.</p>
+    <ul class="list">${p.wochen.map((w, i) => `<li><div class="grow"><div class="title">Woche ${i + 1}${on && c.week === i + 1 ? ' · läuft' : ''}</div><div class="sub">${esc(w.hinweis)}</div></div><b class="num">${w.min} Min.</b></li>`).join('')}</ul>
+    ${on ? `<button class="primary main block" data-action="mob-open" data-id="prog:${p.id}">Woche ${c.week} starten</button><button class="ghost block" data-action="mob-prog-stop">Programm beenden</button>` : `<button class="primary main block" data-action="mob-prog-start" data-id="${p.id}">Programm beginnen</button>`}
+    <h3 class="mob-h">Test am Anfang und am Ende</h3>${t ? mobTestHtml(t) : `<p class="small">${esc(p.testText || '')}</p>`}`;
+}
+
+// ---- Der Ablauf selbst. S.mobAct = { id, name, kind, list, step, end | left, start, ok: { Übungsnummer: true } }
+let mobTick = null; let mobBeepAt = null;
+const mobRun = () => !!(S.mobAct && S.mobAct.end);
+function mobTone(freqs) {
+  if (mobCfg().mute || !audioCtx) return;
+  freqs.forEach((f, i) => { const o = audioCtx.createOscillator(); const v = audioCtx.createGain(); const t = audioCtx.currentTime + i * 0.22; o.frequency.value = f; o.connect(v); v.connect(audioCtx.destination);
+    v.gain.setValueAtTime(0.22, t); v.gain.exponentialRampToValueAtTime(0.001, t + 0.18); o.start(t); o.stop(t + 0.2); });
+}
+function mobGo() {
+  const rt = mobRoutine(mobId); if (!rt || isPreg()) return; const list = mobList(rt); if (!list.length) return;
+  unlockAudio(); const wo = S.active && rt.gruppe === 'vor' ? S.active.id : null;
+  S.mobAct = { id: rt.id, name: rt.name, kind: rt.gruppe === 'vor' ? 'vor' : rt.gruppe === 'nach' ? 'nach' : 'tag', list, step: 0, start: Date.now(), used: 0, ok: {}, ...(wo ? { workoutId: wo } : {}) };
+  closeSheet(); view = 'training'; mobSet(0); window.scrollTo(0, 0);
+}
+function mobSet(i) {   // zu Schritt i springen und ihn von vorne laufen lassen
+  const a = S.mobAct; const st = mobSteps(a.list);
+  if (i >= st.length) return mobEnd();
+  const s = st[Math.max(0, i)]; a.step = Math.max(0, i); a.end = Date.now() + s.sec * 1000; delete a.left; mobBeepAt = null;
+  mobTone(s.t === 'side' ? [520, 520] : s.t === 'work' ? [660] : [440]); save(); render(); mobLoop();
+}
+function mobLoop() { clearInterval(mobTick); mobTick = setInterval(mobTickFn, 200); }
+function mobPause() { const a = S.mobAct; if (!a || !a.end) return; a.left = Math.max(1, Math.ceil((a.end - Date.now()) / 1000)); delete a.end; clearInterval(mobTick); save(); if (view === 'training') render(); }
+function mobTickFn() {
+  const a = S.mobAct; if (!a || !a.end) return clearInterval(mobTick);
+  const left = Math.ceil((a.end - Date.now()) / 1000);
+  if (left <= 0) { mobCount(true); return mobSet(a.step + 1); }
+  if (left <= 3 && mobBeepAt !== left) { mobBeepAt = left; mobTone([330]); }
+  mobPaint(left);
+}
+function mobCount(full) {   // zählt als gemacht, wenn mindestens die Hälfte der Zeit vorbei ist
+  const a = S.mobAct; const s = mobSteps(a.list)[a.step]; if (!s) return; const left = a.end ? (a.end - Date.now()) / 1000 : a.left || 0; const did = full ? s.sec : Math.max(0, s.sec - left);
+  a.used = (a.used || 0) + did; if (s.t === 'work' && did >= s.sec / 2) a.ok[s.i] = true;
+}
+const mobClock = (n) => `${Math.floor(n / 60)}:${pad(n % 60)}`;
+function mobPaint(left) {
+  const a = S.mobAct; const st = mobSteps(a.list); const s = st[a.step]; const u = MB.uebungen[a.list[s.i].id]; const n = $('#mob-n'); if (!n) return;
+  const reps = s.t === 'work' && u.mass === 'wdh'; n.textContent = reps ? `${a.list[s.i].wert}×` : s.t === 'work' ? mobClock(left) : left;
+  $('#mob-t').textContent = reps ? `etwa ${mobClock(left)}` : ''; $('.mobi').classList.toggle('last', left <= 3 && !!a.end);
+  $('#mob-rest').textContent = `noch ${Math.max(1, Math.round((left + st.slice(a.step + 1).reduce((x, y) => x + y.sec, 0)) / 60))} Min.`;
+}
+function viewMobi() {
+  const a = S.mobAct; const st = mobSteps(a.list); const s = st[a.step]; if (!s) { S.mobAct = null; return views.training(); }
+  const x = a.list[s.i]; const u = MB.uebungen[x.id]; const run = !!a.end; const left = run ? Math.max(1, Math.ceil((a.end - Date.now()) / 1000)) : a.left; const next = a.list[s.i + 1]; const nextStep = st[a.step + 1];
+  const head = s.t === 'side' ? 'Seite wechseln' : u.name; const reps = s.t === 'work' && u.mass === 'wdh';
+  const line = s.t === 'ready' ? 'Bereitmachen' : s.t === 'side' ? esc(u.name) : s.t === 'rest' ? `Kurz lockern, dann Satz ${s.set + 1} von ${x.sets}` : u.seite ? `${s.side ? 'Zweite' : 'Erste'} Seite` : u.mass === 'sek' ? 'Ruhig halten' : 'In deinem Tempo';
+  const fig = mobFig(x.id, s.t === 'work' ? (u.mass === 'sek' ? 'B' : 'AB') : 'A', !!s.side);
+  const danach = s.t !== 'work' ? '' : nextStep && nextStep.t === 'side' ? 'Danach: Seite wechseln' : nextStep && nextStep.t === 'rest' ? `Danach: Satz ${nextStep.set + 1} von ${x.sets}` : next ? `Danach: ${esc(MB.uebungen[next.id].name)}` : 'Danach: fertig';
+  setTimeout(() => { if (S.mobAct && $('#mob-n')) mobPaint(left); }, 0);
+  return `<div class="mobi" data-t="${s.t}"><div class="mobi-top"><button class="ghost" data-action="mob-stop">Aufhören</button><span class="num">${s.i + 1} von ${a.list.length} · <span id="mob-rest"></span></span><button class="ghost" data-action="mob-mute" aria-pressed="${!mobCfg().mute}">${mobCfg().mute ? 'Ton aus' : 'Ton an'}</button></div>
+    <div class="mobi-bar" aria-hidden="true">${a.list.map((_, i) => `<i class="${i < s.i ? 'on' : i === s.i ? 'now' : ''}"></i>`).join('')}</div>
+    <div class="mobi-mid">${fig}<h1>${esc(head)}</h1><p class="mobi-line">${line}</p><b class="num mobi-n" id="mob-n">${reps ? `${x.wert}×` : s.t === 'work' ? mobClock(left) : left}</b><p class="muted num" id="mob-t"></p>
+      <p class="mobi-text ${fig ? '' : 'big'}">${esc(u.text)}</p>${run ? '' : `<p class="small muted">Leichter: ${esc(u.leichter)}</p>`}<p class="muted small">${danach}</p></div>
+    <div class="mobi-btns"><button data-action="mob-prev">Zurück</button><button class="primary main" data-action="${run ? 'mob-pause' : 'mob-resume'}">${run ? 'Pause' : 'Weiter'}</button><button data-action="mob-next">Nächste</button></div></div>`;
+}
+function mobEnd() {
+  const a = S.mobAct; clearInterval(mobTick); const n = Object.keys(a.ok).length; S.mobAct = null;
+  if (!n) { save(); render(); return toast('Beendet, nichts gespeichert'); }
+  const e = { id: uid(), rt: a.id, name: a.name, date: dayKey(new Date(a.start)), sec: Math.round(a.used), kind: a.kind, moves: Object.keys(a.ok).map((i) => a.list[i].id), done: n, total: a.list.length, ...(a.workoutId ? { workoutId: a.workoutId } : {}) };
+  S.mobility = [...(S.mobility || []), e]; const c = mobCfg(); if (a.kind === 'tag' && !a.id.startsWith('prog:')) c.last = a.id;
+  const half = n >= a.list.length / 2; const h = S.habits.find((x) => x.id === 'stretch'); if (h && half && !habitDone(h, e.date)) setHabit(h, e.date, true);
+  mobAsk = { e: e.id, feel: null, week: false };
+  if (c.prog && a.id === `prog:${c.prog.id}` && half) { c.prog.n = (c.prog.n || 0) + 1; if (c.prog.n >= 3) mobAsk.week = true; }
+  save(); render(); mobTone([660, 660, 880]); openLive(mobDoneSheet);
+}
+function mobDoneSheet() {
+  const e = (S.mobility || []).find((x) => x.id === mobAsk.e); if (!e) return '<h2>Fertig</h2>'; const n = mobSessions(weekStart()).filter((m) => m.kind !== 'vor').length; const min = Math.max(1, Math.round(e.sec / 60));
+  const c = mobCfg().prog; const p = c && MB.programme.find((x) => x.id === c.id); const t = p && p.test && MB.tests.find((x) => x.id === p.test);
+  return `<h2>${min} ${min === 1 ? 'Minute' : 'Minuten'}</h2><p>${esc(e.name)}: ${e.done} von ${e.total} Übungen.${e.kind === 'vor' ? '' : ` Diese Woche ${n} Mal.`}</p>
+    ${mobAsk.week && p ? (c.week < p.wochen.length ? `<h3 class="mob-h">Woche ${c.week} geschafft</h3><p class="small">Ist alles ruhig und ohne Schmerz gegangen? Sonst ist dieselbe Woche noch einmal besser.</p><div class="btns"><button data-action="mob-week" data-v="1">Weiter mit Woche ${c.week + 1}</button><button data-action="mob-week" data-v="0">Noch einmal</button></div>`
+      : `<h3 class="mob-h">Programm geschafft</h3><p class="small">Mach jetzt den Test vom Anfang noch einmal. Danach reicht der Ablauf „${esc(mobRoutine(p.danach).name)}“ ein- bis zweimal pro Woche.</p>${t ? mobTestHtml(t) : `<p class="small">${esc(p.testText)}</p>`}<button class="block" data-action="mob-week" data-v="1">Programm abschließen</button>`) : ''}
+    <h3 class="mob-h">Wie war es?</h3><div class="chips">${[['leicht', 'Zu leicht'], ['gut', 'Gut'], ['unangenehm', 'Unangenehm']].map(([v, l]) => `<button class="chip ${e.feel === v ? 'on' : ''}" data-action="mob-feel" data-v="${v}">${l}</button>`).join('')}</div>
+    ${e.feel === 'unangenehm' ? `<p class="small">Welche Übung soll nicht mehr kommen?</p><div class="chips">${e.moves.map((id) => `<button class="chip ${mobHidden(id) ? 'on' : ''}" data-action="mob-hide" data-id="${id}">${esc(MB.uebungen[id].name)}</button>`).join('')}</div>` : e.feel === 'leicht' ? '<p class="small">Dann nimm beim nächsten Mal einen längeren Ablauf oder ein 4-Wochen-Programm.</p>' : ''}
+    <button class="primary main block" style="margin-top:18px" data-action="close-sheet">Fertig</button>`;
+}
+const mobBackTo = () => openLive(mobEx && mobEx.rt ? mobPreview : mobExListSheet);
+const MOB_ACTIONS = {
+  'mob-list': () => openLive(mobListSheet), 'mob-tab': (el) => { mobTab = el.dataset.v; render(); }, 'mob-ber': (el) => { mobBer = el.dataset.v; render(); },
+  'mob-ex-list': () => openLive(mobExListSheet), 'mob-arzt': () => openLive(mobArztSheet), 'mob-check': () => { if (!isPreg()) openLive(mobCheckSheet); },
+  'mob-open': (el) => { if (isPreg()) return toast('In der Schwangerschaft schlägt Ideal keine Abläufe vor'); mobId = el.dataset.id; openLive(mobPreview); },
+  'mob-ex': (el) => { const inRt = !!el.dataset.from; mobEx = { id: el.dataset.id, from: el.dataset.from || el.dataset.id, rt: inRt ? mobId : null }; openLive(mobExSheet); },
+  'mob-back': () => mobBackTo(),
+  'mob-swap': (el) => { const c = mobCfg(); c.swap = c.swap || {}; const m = c.swap[mobEx.rt] = c.swap[mobEx.rt] || {}; if (el.dataset.id === mobEx.from) delete m[mobEx.from]; else m[mobEx.from] = el.dataset.id; save(); mobBackTo(); toast('Getauscht'); },
+  'mob-hide': (el) => { const c = mobCfg(); const id = el.dataset.id; const on = mobHidden(id); c.hide = on ? c.hide.filter((x) => x !== id) : [...(c.hide || []), id]; save(); render(); toast(on ? 'Wird wieder gezeigt' : 'Kommt nicht mehr vor'); },
+  'mob-go': () => mobGo(),
+  'mob-pause': () => mobPause(),
+  'mob-resume': () => { const a = S.mobAct; if (!a || a.end) return; unlockAudio(); a.end = Date.now() + (a.left || 1) * 1000; delete a.left; save(); render(); mobLoop(); },
+  'mob-next': () => { const a = S.mobAct; if (!a) return; unlockAudio(); mobCount(false); mobSet(a.step + 1); },
+  'mob-prev': () => { const a = S.mobAct; if (!a) return; unlockAudio(); const st = mobSteps(a.list); let i = a.step; if (st[i].t !== 'work' && i > 0) i--; while (i > 0 && st[i].t === 'work') i--; mobSet(i); },
+  'mob-mute': () => { const c = mobCfg(); c.mute = !c.mute; save(); render(); },
+  'mob-stop': () => { const run = mobRun(); mobPause(); if (confirm('Hier aufhören? Was du geschafft hast, wird gespeichert.')) { mobCount(false); mobEnd(); } else if (run) MOB_ACTIONS['mob-resume'](); },
+  'mob-feel': (el) => { const e = (S.mobility || []).find((x) => x.id === mobAsk.e); if (e) e.feel = el.dataset.v; save(); render(); },
+  'mob-week': (el) => { const c = mobCfg(); const p = c.prog && MB.programme.find((x) => x.id === c.prog.id); if (!p) return; mobAsk.week = false; c.prog.n = 0;
+    if (el.dataset.v === '1') { if (c.prog.week < p.wochen.length) c.prog.week++; else { c.last = p.danach; c.prog = null; toast('Programm abgeschlossen'); } } save(); render(); },
+  'mob-prog': (el) => { mobProgId = el.dataset.id; openLive(mobProgSheet); },
+  'mob-prog-start': (el) => { const c = mobCfg(); if (c.prog && c.prog.id !== el.dataset.id && !confirm('Das laufende Programm beenden und dieses beginnen?')) return; c.prog = { id: el.dataset.id, start: dayKey(), week: 1, n: 0 }; save(); render(); toast('Programm begonnen'); },
+  'mob-prog-stop': () => { if (!confirm('Programm beenden? Deine Einträge bleiben.')) return; mobCfg().prog = null; save(); render(); },
+  'mob-test': (el) => { const c = mobCfg(); c.tests = [...(c.tests || []).filter((t) => !(t.id === el.dataset.id && t.date === dayKey())), { id: el.dataset.id, date: dayKey(), i: Number(el.dataset.v) }]; save(); render(); },
+  'mob-show': (el) => { const e = (S.mobility || []).find((x) => x.id === el.dataset.id); if (!e) return; openSheet(`<h2>${esc(e.name)}</h2><p class="muted small">${fmtDay(e.date)} · ${Math.max(1, Math.round(e.sec / 60))} Min.</p><ul class="list">${e.moves.map((id) => `<li><div class="grow">${esc((MB.uebungen[id] || {}).name || id)}</div></li>`).join('')}</ul><button class="danger block" data-action="mob-del" data-id="${e.id}">Löschen</button>`); },
+  'mob-del': (el) => { const old = S.mobility || []; S.mobility = old.filter((x) => x.id !== el.dataset.id); save(); closeSheet(); render(); toast('Gelöscht', () => { S.mobility = old; }); },
+};

@@ -37,7 +37,7 @@ function weekStart(k = dayKey()) { const d = keyToDate(k); const wd = (d.getDay(
 
 // ---------------------------------------------------------------- Daten
 const STORE_KEY = 'ideal-v1';
-const APP_VERSION = '2026-12-26.9';
+const APP_VERSION = '2026-12-26.10';
 const MEALS = [['breakfast', 'Frühstück'], ['lunch', 'Mittagessen'], ['dinner', 'Abendessen'], ['snack', 'Snacks']];
 const ACTIVITY = [
   [1.3, 'Wenig (unter 5.000 Schritte)'],
@@ -114,7 +114,7 @@ const defaultState = () => ({
   habits: HABIT_PRESETS.map((h) => ({ ...h })), habitLog: {},
   version: 1, profile: null, settings: { restSec: 90 },
   foods: {}, recent: [], diary: {}, weights: [], plans: defaultPlans(), workouts: [], active: null,
-  meals: [], measures: [], checkins: [], deloadUntil: null,
+  meals: [], measures: [], checkins: [], deloadUntil: null, mobility: [],
 });
 
 let S = load();
@@ -1402,9 +1402,9 @@ function periodStats(from, to, withHabits) {
     for (const h of hs) { const done = habitDone(h, k); if (done || suppDue(h, k)) { hN++; if (done) hD++; } }   // Ruhetage laut Rhythmus zählen nicht mit
   }
   const tr = weightTrend(); const before = tr.filter((w) => w.date <= to); const last = before[before.length - 1]; const first = before.filter((w) => w.date <= from).pop() || before.find((w) => w.date > from);
-  const wos = S.workouts.filter((w) => w.date >= from && w.date <= to);
+  const wos = S.workouts.filter((w) => w.date >= from && w.date <= to); const mob = (S.mobility || []).filter((m) => m.date >= from && m.date <= to && m.kind !== 'vor').length;
   return { days, n, T, kcal: n ? kcal / n : null, p: n ? p / n : null, bal, hab: hN ? Math.round(hD / hN * 100) : null, wt: last && first && last.date > first.date && last.date >= from ? last.trend - first.trend : null,
-    trainings: wos.length, sets: wos.reduce((x, w) => x + w.exercises.reduce((y, e) => y + e.sets.filter((z) => z.done).length, 0), 0), prs: wos.reduce((x, w) => x + w.exercises.reduce((y, e) => y + e.sets.filter((z) => z.pr).length, 0), 0) };
+    mob, trainings: wos.length, sets: wos.reduce((x, w) => x + w.exercises.reduce((y, e) => y + e.sets.filter((z) => z.done).length, 0), 0), prs: wos.reduce((x, w) => x + w.exercises.reduce((y, e) => y + e.sets.filter((z) => z.pr).length, 0), 0) };
 }
 function overviewCard() {
   const len = OV_DAYS[ovTab]; const to = addDays(dayKey(), -1); const from = addDays(to, 1 - len);
@@ -1417,7 +1417,7 @@ function overviewCard() {
   const span = { week: 'Woche davor', month: 'Monat davor', year: 'Jahr davor' }[ovTab]; const has = prev.n >= Math.min(3, len);
   const sport = now.trainings || prev.trainings;
   const rows = [row('Ø kcal', now.kcal, has ? prev.kcal : null, 0, '', inDeficit() ? 'down' : ''), row('Ø Eiweiß', now.p, has ? prev.p : null, 0, ' g', 'up'), row('Gewohnheiten', now.hab, has ? prev.hab : null, 0, ' %', 'up'),
-    sport ? row('Trainings', now.trainings, prev.trainings, 0, '', 'up') + row('Sätze', now.sets, prev.sets, 0, '', 'up') + row('Rekorde', now.prs, prev.prs, 0, '', 'up') : ''].join('');
+    sport ? row('Trainings', now.trainings, prev.trainings, 0, '', 'up') + row('Sätze', now.sets, prev.sets, 0, '', 'up') + row('Rekorde', now.prs, prev.prs, 0, '', 'up') : '', now.mob || prev.mob ? row('Mobility', now.mob, prev.mob, 0, '', 'up') : ''].join('');
   const st = ovTab === 'week' ? null : patternStats(len);
   return `<div class="card" id="overview"><h2>Übersicht</h2>
     <div class="chips">${[['week', 'Woche'], ['month', 'Monat'], ['year', 'Jahr']].map(([v, l]) => `<button class="chip ${ovTab === v ? 'on' : ''}" data-action="ov-tab" data-v="${v}">${l}</button>`).join('')}</div>
@@ -2337,8 +2337,9 @@ const views = {
   },
 
   training() {
+    if (S.mobAct) return viewMobi();
     if (S.active) return viewActiveWorkout();
-    const hist = [...S.workouts].reverse().slice(0, 15);
+    const hist = [...S.workouts, ...(S.mobility || []).filter((m) => m.kind !== 'vor')].map((w, i) => [w, i]).sort((a, b) => b[0].date.localeCompare(a[0].date) || b[1] - a[1]).slice(0, 15).map(([w]) => w);
     const groups = progList(); const cur = curProg(); const np = nextPlan(); const own = cur === 'own'; const preg = isPreg();
     return `<header class="top"><h1>Training</h1></header>
       ${preg ? pregTrainCard() : deloadCard()}
@@ -2349,10 +2350,11 @@ const views = {
           <p class="muted small" style="margin:6px 0 12px">${p.exercises.map((e) => esc(e.name)).join(' · ') || 'Keine Übungen'}</p>
           <button class="${np.id === p.id ? 'primary ' : ''}block" data-action="start-workout" data-id="${p.id}">Starten</button></div>`).join('')}
       ${preg ? '' : `<ul class="rows" style="margin:20px 0">${rowBtn({ act: 'tp-open', label: own ? 'Fertigen Trainingsplan holen' : 'Trainingsplan ändern', sub: own ? 'Fürs Studio oder für zuhause, passend zu deinen Geräten' : 'Ort, Geräte, Tage und Dauer' })}</ul>`}
+      ${mobCard()}
       <div class="btns gap"><button data-action="edit-plan" data-id="">+ Neuer Plan</button><button data-action="start-workout" data-id="">Freies Training</button></div>
       <details><summary>Wie oft und wie schwer?</summary><p class="small muted">Für Muskelerhalt im Defizit: <b>2–4× pro Woche schwer trainieren</b>, 1–3 Wiederholungen vor dem Muskelversagen aufhören und versuchen, Gewicht oder Wiederholungen zu halten oder zu steigern. Die App schlägt dir dafür bei jeder Übung das nächste Gewicht vor.</p></details>
       ${mod('muscles') ? muscleCard() : ''}
-      <div class="card"><h2>Verlauf</h2>${hist.length ? `<ul class="list">${hist.map((w) => `<li class="tap" data-action="show-workout" data-id="${w.id}">
+      <div class="card"><h2>Verlauf</h2>${hist.length ? `<ul class="list">${hist.map((w) => w.moves ? `<li class="tap" data-action="mob-show" data-id="${w.id}"><div class="grow"><div class="title">Mobility: ${esc(w.name)}</div><div class="sub">${fmtDay(w.date)} · ${Math.max(1, Math.round(w.sec / 60))} Min.</div></div></li>` : `<li class="tap" data-action="show-workout" data-id="${w.id}">
           <div class="grow"><div class="title">${esc(w.name)}</div>
           <div class="sub">${fmtDay(w.date)} · ${fmtDuration(w.duration)} · ${((n) => `${n} ${n === 1 ? 'Satz' : 'Sätze'}`)(w.exercises.reduce((a, e) => a + e.sets.filter((s) => s.done).length, 0))}</div></div>
           <span class="muted num small">${fmt(w.volume)} kg</span></li>`).join('')}</ul>` : '<div class="empty">Noch keine Trainings. Starte oben mit einem Plan!</div>'}</div>`;
@@ -2546,6 +2548,7 @@ function viewActiveWorkout() {
   return `<header class="top"><div class="row between"><div><h1>${esc(a.name)}</h1>
       <span class="small" id="elapsed">${fmtDuration(Date.now() - a.start)}</span></div>
       <button class="primary" data-action="finish-workout">Fertig</button></div></header>
+    ${mobWarmRow(a)}
     ${a.exercises.map((ex, ei) => {
       const last = lastPerformance(ex.name); const kind = exKind(ex.name, ex.target);
       const ssTop = ex.ss && a.exercises[ei + 1]; const ssBottom = ei > 0 && a.exercises[ei - 1].ss;
@@ -2740,12 +2743,13 @@ function loggingStreak() {
 // ---------------------------------------------------------------- Render
 function render() {
   $('#main').innerHTML = views[view](); $('#main').dataset.view = view; a11y($('#main'));
-  keepAwake(!!S.active && view === 'training');
+  document.body.classList.toggle('mobi-on', view === 'training' && !!S.mobAct);
+  keepAwake((!!S.active || mobRun()) && view === 'training');
   if (view === 'progress') fillPhotos();
   if (sheetLive) { const s = $('#sheet'); const y = s.scrollTop; s.innerHTML = SHEET_TOP + sheetLive(); s.scrollTop = y; a11y(s); }
   document.querySelectorAll('#nav button').forEach((b) => b.classList.toggle('active', b.dataset.nav === view));
 }
-function go(v) { view = v; notesOpen = false; render(); window.scrollTo(0, 0); }
+function go(v) { if (v !== 'training') mobPause(); view = v; notesOpen = false; render(); window.scrollTo(0, 0); }
 
 let toastT;
 let toastUndo = null;
@@ -5350,8 +5354,8 @@ function newDay() {
 setInterval(() => { if (!document.hidden && !['INPUT', 'TEXTAREA', 'SELECT'].includes((document.activeElement || {}).tagName)) newDay(); }, 30000);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#sheet-backdrop').hidden) { if (!sheetDirty || confirm('Eingaben verwerfen?')) closeSheet(); } });
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) return;
-  tickTimer(); nextQuote(); keepAwake(!!S.active && view === 'training');
+  if (document.hidden) return mobPause();   // Handy weggelegt: der Ablauf wartet
+  tickTimer(); nextQuote(); keepAwake((!!S.active || mobRun()) && view === 'training');
   if (dayKey() !== lastDay) { if (!sheetDirty) closeSheet(); newDay(); }
   let waiting = 0; try { waiting = Number(localStorage.getItem('ideal-await-steps') || 0); } catch (e) { /* egal */ }
   if (waiting && Date.now() - waiting < 5 * 60 * 1000) {
@@ -5388,6 +5392,8 @@ document.addEventListener('visibilitychange', () => {
 
 // ---------------------------------------------------------------- Start
 melder = Melder.create({ merker: 'ideal-melder-v1', termine: remindList });
+Object.assign(actions, MOB_ACTIONS);
+if (S.mobAct && S.mobAct.end) mobPause();
 checkGoal(); render(); kiWaitLoad(); saveBar();
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
