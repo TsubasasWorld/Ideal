@@ -29,6 +29,8 @@ Persönliche iPhone-App ohne App Store und ohne Entwickler-Lizenz:
 
 **Wochen-Check-in** – berechnet aus Essen + Gewicht deinen echten Verbrauch und schlägt ein angepasstes Kalorienziel vor.
 
+**Fertige Trainingspläne** (`training.js`) – ein paar Fragen (Studio oder Zuhause, Geräte, vorhandene Gewichte, Erfahrung, Dauer, Tage), dann Vorschau und übernehmen: Studio 2, 3 oder 4 Tage oder kurz, zuhause zwei Einheiten je nach Ausrüstung. Mit kurzer Anleitung je Übung, „nächste Stufe“ beim Körpergewicht und sanftem Einstieg. In der Schwangerschaft (Supplement-Phase) pausieren die Pläne.
+
 **Training+** – Steigerungsvorschlag pro Übung (doppelte Progression), „Wie war's?“ (Leicht/Gut/Am Limit), Erkennung von Stillstand und Entlastungswoche.
 
 **Gespeicherte Mahlzeiten** – z. B. „Mein Frühstück“ mit einem Tipp eintragen.
@@ -139,7 +141,7 @@ Sprüche anpassen: `quotes.json` bearbeiten (gilt für App und Widget). Ohne `AP
 
 ## Tests
 
-68 automatische Tests prüfen die Hauptabläufe (Essen, Suche, Etiketten-Parser, Favoriten, Plan für morgen, Naschen, Supplemente, Schritte, Training, Check-in, Wochenplaner, Boxen, Module, Backup, Yazio-Import, Muster, Backup-Erinnerung, Meal-Prep, Portionen, Bewertung, neue Lebensmittellisten, Supplement-Check, Beste Wahl unterwegs, Diät-Pause, Wochenkonto, Meal-Prep für 2, schlankes Dashboard, „Heute“ anpassen, Supplement-Check für alle, Einnahmezeiten, Supplement-Rhythmus, Blutwerte/Vorrat/Eiweiß pro Mahlzeit/Tempo, Sattmacher, Tempo mit einem Jahr Daten) in einem simulierten iPhone:
+71 automatische Tests prüfen die Hauptabläufe (Essen, Suche, Etiketten-Parser, Favoriten, Plan für morgen, Naschen, Supplemente, Schritte, Training, Check-in, Wochenplaner, Boxen, Module, Backup, Yazio-Import, Muster, Backup-Erinnerung, Meal-Prep, Portionen, Bewertung, neue Lebensmittellisten, Supplement-Check, Beste Wahl unterwegs, Diät-Pause, Wochenkonto, Meal-Prep für 2, schlankes Dashboard, „Heute“ anpassen, Supplement-Check für alle, Einnahmezeiten, Supplement-Rhythmus, Blutwerte/Vorrat/Eiweiß pro Mahlzeit/Tempo, Sattmacher, Tempo mit einem Jahr Daten) in einem simulierten iPhone:
 
 ```bash
 npm install

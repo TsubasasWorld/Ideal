@@ -746,3 +746,12 @@ main a:not(.btn), #sheet a:not(.btn) { color: inherit; }
 .wk-days > div, .wk-days > div b { font-size: 14px; }
 @media (max-width: 360px) { .wk-days > div, .wk-days > div b { font-size: 12px; } }
 .supp-warn summary { width: fit-content; }
+
+/* Plan-Assistent */
+.tp-ex { border-bottom: 1px solid var(--line); padding-bottom: 2px; }
+.tp-ex summary { font-weight: 500; }
+.tp-ex .grow { flex: 1; min-width: 0; }
+.tp-ex .num { white-space: nowrap; }
+.tp-ex[open] { padding-bottom: 12px; }
+.sug .sm { background: var(--card); }
+.sets .chk { min-height: 44px; }

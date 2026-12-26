@@ -37,7 +37,7 @@ function weekStart(k = dayKey()) { const d = keyToDate(k); const wd = (d.getDay(
 
 // ---------------------------------------------------------------- Daten
 const STORE_KEY = 'ideal-v1';
-const APP_VERSION = '2026-12-26.7';
+const APP_VERSION = '2026-12-26.8';
 const MEALS = [['breakfast', 'Frühstück'], ['lunch', 'Mittagessen'], ['dinner', 'Abendessen'], ['snack', 'Snacks']];
 const ACTIVITY = [
   [1.3, 'Wenig (unter 5.000 Schritte)'],
@@ -860,74 +860,138 @@ function exerciseNames() {
   S.workouts.forEach((w) => w.exercises.forEach((e) => set.add(e.name)));
   return [...set].sort((a, b) => a.localeCompare(b, 'de'));
 }
+const exNameOptions = () => [...new Set([...exerciseNames(), ...Object.keys(TRAIN.cues)])].sort((a, b) => a.localeCompare(b, 'de'));
+// Pläne in Gruppen: Studio, Zuhause (aus dem Plan-Assistenten) und eigene. Vorgeschlagen wird nur aus der gewählten Gruppe.
+const PROGS = [['gym', 'Studio'], ['home', 'Zuhause'], ['own', 'Eigene Pläne']];
+const progOf = (p) => p.prog || 'own';
+const progList = () => PROGS.filter(([id]) => S.plans.some((p) => progOf(p) === id));
+function curProg() { const l = progList(); return l.some(([id]) => id === S.prog) ? S.prog : (l[0] || ['own'])[0]; }
+const curPlans = () => S.plans.filter((p) => progOf(p) === curProg());
 function nextPlan() {
-  if (!S.plans.length) return null;
-  const done = [...S.workouts].reverse().filter((w) => w.planId && S.plans.some((p) => p.id === w.planId));
-  if (!done.length) return S.plans[0];
-  // Pläne, die du in den letzten 4 Wochen genutzt hast, abwechseln (z. B. A ↔ B)
-  const recent = [...new Set(done.filter((w) => daysBetween(w.date, dayKey()) <= 28).map((w) => w.planId))];
-  if (recent.length >= 2) return S.plans.find((p) => p.id === recent[recent.length - 1]);
-  const idx = S.plans.findIndex((p) => p.id === done[0].planId);
-  return S.plans[(idx + 1) % S.plans.length];
+  const list = curPlans(); if (!list.length) return null;
+  const last = [...S.workouts].reverse().find((w) => w.planId && list.some((p) => p.id === w.planId));   // der Reihe nach, auch bei drei oder vier Plänen
+  return last ? list[(list.findIndex((p) => p.id === last.planId) + 1) % list.length] : list[0];
 }
+const isPreg = () => !!S.profile && S.profile.sex === 'f' && ((S.settings.supp || {}).phase === 'preg');
 function workoutsThisWeek() { const ws = weekStart(); return S.workouts.filter((w) => w.date >= ws).length; }
 function startWorkout(planId) {
   const plan = S.plans.find((p) => p.id === planId);
+  if (plan && plan.prog && isPreg()) return toast('Diese Pläne sind nicht für die Schwangerschaft gemacht');
   const r = readiness();
   const light = r && r.level === 'low' && confirm('Dein Morgen-Check zeigt wenig Erholung. Heute 1 Satz weniger pro Übung?');
-  S.active = {
-    id: uid(), planId: plan ? plan.id : null, name: plan ? plan.name : 'Freies Training', start: Date.now(),
-    exercises: (plan ? plan.exercises : []).map((e) => newExercise(e.name, light ? Math.max(1, e.sets - 1) : e.sets, e.reps, e.rest)),
-  };
+  const cfg = plan && plan.prog && (S.trainCfg || {})[plan.prog];
+  const ease = !!(cfg && cfg.level === 1 && !deloadActive() && daysBetween(cfg.since, dayKey()) < 14);   // Einstieg: zwei Wochen lang ein Satz weniger
+  S.active = { id: uid(), planId: plan ? plan.id : null, prog: plan ? progOf(plan) : null, name: plan ? plan.name : 'Freies Training', start: Date.now(), exercises: [] };
+  S.active.exercises = (plan ? plan.exercises : []).map((e) => newExercise(e.name, light || ease ? Math.max(1, e.sets - 1) : e.sets, e.reps, e.rest));
   save(); view = 'training'; render(); window.scrollTo(0, 0);
+  if (ease && !light) toast('Zum Einstieg: ein Satz weniger pro Übung');
 }
 // Wiederholungsbereich aus dem Plan lesen: "6–8" → [6, 8], "10" → [10, 10]
 function repRange(t) {
   const m = String(t || '').match(/(\d+)\s*[–-]\s*(\d+)/); if (m) return [+m[1], +m[2]];
   const s = String(t || '').match(/^\s*(\d+)\s*$/); return s ? [+s[1], +s[1]] : null;
 }
+// Einheiten in der Entlastungswoche zählen nicht als Maßstab (sonst sinkt das Gewicht immer weiter)
 function sessionsOf(name) {
-  return S.workouts.map((w) => ({ date: w.date, ex: w.exercises.find((e) => e.name === name) }))
+  const all = S.workouts.map((w) => ({ date: w.date, deload: w.deload, ex: w.exercises.find((e) => e.name === name) }))
     .filter((h) => h.ex && h.ex.sets.some((s) => s.done && !s.warm && num(s.reps) > 0));
+  const normal = all.filter((h) => !h.deload); return normal.length ? normal : all;
 }
 function weightStep(name, kg) { return /seitheben|curl|fliegend|face ?pull|trizeps|bizeps|wade|kurzhantel|\(kh\)/i.test(name) || kg < 20 ? 1 : 2.5; }
-const bestE1rm = (ex) => Math.max(0, ...ex.sets.filter((s) => s.done).map((s) => e1rm(num(s.kg), num(s.reps))));
-function isStalled(name) {
-  const h = sessionsOf(name); if (h.length < 4) return false;
-  const ref = bestE1rm(h[h.length - 4].ex);
-  return h.slice(-3).every((x) => bestE1rm(x.ex) <= ref * 1.005);
+// Zuhause nur Gewichte vorschlagen, die es dort gibt
+function kgList(name) {
+  if (!S.active || S.active.prog !== 'home') return null;
+  const c = (S.trainCfg || {}).home || {}; const l = /\(KB\)/.test(name) ? c.kbKg : /\(KH\)/.test(name) ? c.khKg : null;
+  return l && l.length ? l : null;
 }
-// Doppelte Progression: erst Wiederholungen bis zum oberen Ende, dann mehr Gewicht
+const kgUp = (name, kg) => { const l = kgList(name); return l ? l.find((x) => x > kg) || null : r1(kg + weightStep(name, kg)); };
+const kgDown = (name, kg) => { const l = kgList(name); return l ? [...l].reverse().find((x) => x < kg) || kg : r1(Math.max(0, kg - weightStep(name, kg))); };
+function kgLess(name, kg, f = 0.9) {
+  const l = kgList(name); if (l) return [...l].reverse().find((x) => x <= kg * f) || l[0];
+  return kg < 20 ? Math.round(kg * f * 2) / 2 : Math.round((kg * f) / 2.5) * 2.5;
+}
+const bestE1rm = (ex) => (exKind(ex.name).help ? 0 : Math.max(0, ...ex.sets.filter((s) => s.done).map((s) => e1rm(num(s.kg), num(s.reps)))));
+const workSets = (ex) => ex.sets.filter((s) => !s.warm && !s.drop);
+// Leistung einer Einheit [bester Satz, Durchschnitt]: mit Gewicht über das geschätzte Maximum, sonst über die Wiederholungen
+function perfOf(ex) {
+  const v = workSets(ex).filter((s) => s.done && num(s.reps) > 0).map((s) => (num(s.kg) > 0 ? num(s.kg) * (1 + num(s.reps) / 30) : num(s.reps)));
+  return v.length ? [Math.max(...v), v.reduce((x, y) => x + y, 0) / v.length] : [0, 0];
+}
+function isStalled(name, target = '') {
+  const kind = exKind(name, target); if (kind.timed || kind.band || kind.help || isPreg()) return false;
+  const h = sessionsOf(name).filter((x) => !S.lastDeload || x.date > S.lastDeload).slice(-4); if (h.length < 4) return false;
+  if (h.some((x, i) => i && daysBetween(h[i - 1].date, x.date) > 14)) return false;   // nach einer Pause erst wieder hineinfinden
+  const range = repRange(target); const last = workSets(h[3].ex).filter((s) => s.done && num(s.reps) > 0);
+  if (kind.bw && range && last.length && last.every((s) => !num(s.kg) && num(s.reps) >= range[1])) return false;   // oben angekommen: nächste Stufe statt Entlastung
+  const [best, avg] = perfOf(h[0].ex);
+  return h.slice(1).every((x) => { const [b, m] = perfOf(x.ex); return b <= best * 1.005 && m <= avg * 1.005; });
+}
+// Doppelte Progression: erst Wiederholungen bis zum oberen Ende, dann mehr Gewicht oder die nächste Stufe
 function suggestNext(name, target) {
   const h = sessionsOf(name); if (!h.length) return null;
-  const last = h[h.length - 1].ex;
-  const sets = last.sets.filter((s) => s.done && !s.warm && num(s.reps) > 0);
-  if (!sets.length) return null;
+  const last = h[h.length - 1].ex; const planned = workSets(last);
+  const sets = planned.filter((s) => s.done && num(s.reps) > 0); if (!sets.length) return null;
   const kg = Math.max(...sets.map((s) => num(s.kg)));
-  const kind = exKind(name, target);
-  if (kind.timed) { const t = Math.min(...sets.map((s) => num(s.reps))); return { kg, reps: t + (last.feel === 'hard' ? 0 : 5), note: last.feel === 'hard' ? 'Gleiche Zeit nochmal sauber halten' : '+5 Sekunden halten' }; }
-  if (kind.bw && kg === 0) { const r = Math.min(...sets.map((s) => num(s.reps))); return { kg: 0, reps: r + (last.feel === 'hard' ? 0 : 1), note: last.feel === 'hard' ? 'Gleiche Wiederholungen nochmal' : '+1 Wiederholung (Körpergewicht)' }; }
-  const minReps = Math.min(...sets.filter((s) => num(s.kg) === kg).map((s) => num(s.reps)));
-  const feel = last.feel; const range = repRange(target);
-  if (!range) return { kg, reps: minReps + (feel === 'hard' ? 0 : 1), note: feel === 'hard' ? 'Gleich wie letztes Mal – sauber wiederholen' : 'Gleiches Gewicht, eine Wiederholung mehr' };
+  const kind = exKind(name, target); const feel = last.feel; const hard = feel === 'hard'; const range = repRange(target);
+  const top = sets.filter((s) => num(s.kg) === kg); const minReps = Math.min(...top.map((s) => num(s.reps)));
+  if (isPreg()) return { kg, reps: minReps, note: 'Wie letztes Mal, ohne Steigerung' };
+  const gap = daysBetween(h[h.length - 1].date, dayKey());
+  if (gap > 14 && !(h.length > 1 && daysBetween(h[h.length - 2].date, h[h.length - 1].date) > 14)) {
+    const weeks = `${Math.floor(gap / 7)} Wochen Pause`;
+    if (kg > 0 && !kind.help) return { kg: kgLess(name, kg), reps: range && !kind.timed ? range[0] : minReps, note: `${weeks}: etwas leichter einsteigen` };
+    return { kg, reps: Math.max(1, Math.round(minReps * 0.8)), note: `${weeks}: locker wieder einsteigen` };
+  }
+  if (sets.length < planned.length) return { kg, reps: range ? Math.max(range[0], Math.min(range[1], minReps)) : minReps, note: `Letztes Mal ${sets.length} von ${planned.length} Sätzen – erst alle schaffen` };
+  const equip = S.active && S.active.prog === 'home' ? ((S.trainCfg || {}).home || {}).equip : null;
+  if (kind.timed) {
+    const hi = range ? range[1] : 90; if (hard) return { kg, reps: minReps, note: 'Gleiche Zeit nochmal sauber halten' };
+    if (minReps < hi) return { kg, reps: Math.min(hi, minReps + 5), note: `+${Math.min(hi, minReps + 5) - minReps} Sekunden halten` };
+    const next = kg ? null : trainLadder(name, 1, equip); return { kg, reps: minReps, next, note: next ? 'Zeit für die nächste Stufe' : 'Reicht völlig: jetzt mehr Spannung statt mehr Zeit' };
+  }
+  if ((kind.bw || kind.band || kind.help) && kg === 0) {
+    if (!range) return { kg: 0, reps: minReps + (hard ? 0 : 1), note: hard ? 'Gleiche Wiederholungen nochmal' : '+1 Wiederholung' };
+    const [lo, hi] = range; const prev = h.length > 1 ? workSets(h[h.length - 2].ex).filter((s) => s.done) : [];
+    if (minReps >= hi && !hard) {
+      if (kind.band) return { kg: 0, reps: lo, up: true, note: 'Stärkeres Band nehmen oder kürzer greifen' };
+      const twice = feel === 'easy' || (prev.length && prev.every((s) => num(s.reps) >= hi) && h[h.length - 2].ex.feel !== 'hard');
+      if (!twice) return { kg: 0, reps: hi, note: `Nochmal ${hi} Wdh. in allen Sätzen, dann wird es schwerer` };
+      const next = trainLadder(name, 1, equip);
+      return { kg: 0, reps: hi, next, note: next ? 'Zeit für die nächste Stufe' : kind.help ? 'Weniger Hilfe nehmen' : 'Langsamer absenken oder Zusatzgewicht nehmen' };
+    }
+    const easier = minReps < lo && prev.length && prev.every((s) => !num(s.kg)) && Math.min(...prev.map((s) => num(s.reps))) < lo ? trainLadder(name, -1, equip) : null;
+    const reps = minReps < lo ? lo : Math.min(hi, minReps + (hard ? 0 : 1));
+    return { kg: 0, reps, next: easier, note: easier ? 'Noch zu schwer: eine Stufe leichter macht jetzt mehr aus' : minReps < lo ? `Ziel: ${lo} Wdh. in allen Sätzen` : reps > minReps ? '+1 Wiederholung' : 'Gleiche Wiederholungen nochmal' };
+  }
+  if (!range) return { kg, reps: minReps + (hard ? 0 : 1), note: hard ? 'Gleich wie letztes Mal – sauber wiederholen' : 'Gleiches Gewicht, eine Wiederholung mehr' };
   const [lo, hi] = range;
-  if (minReps >= hi && feel !== 'hard' || feel === 'easy' && minReps >= hi - 1) {
-    const step = weightStep(name, kg);
-    return { kg: r1(kg + step), reps: lo, up: true, note: `${feel === 'easy' ? 'War leicht' : `Alle Sätze ${hi}+ Wdh.`} → +${fmt(step, step % 1 ? 1 : 0)} kg` };
+  if (minReps >= hi && !hard || feel === 'easy' && minReps >= hi - 1) {
+    if (kind.help) { const less = Math.max(0, kg - 5); return { kg: less, reps: lo, up: true, note: less ? `Weniger Unterstützung: ${fmt(less, less % 1 ? 1 : 0)} kg` : 'Jetzt ohne Unterstützung versuchen' }; }
+    const up = kgUp(name, kg);
+    if (!up) return { kg, reps: minReps + 1, note: 'Dein schwerstes Gewicht: mehr Wiederholungen oder 3 Sekunden absenken' };
+    if (kgList(name) && kg && up / kg > 1.15 && minReps < hi + 5) return { kg, reps: minReps + 1, note: `${fmt(up, up % 1 ? 1 : 0)} kg ist ein großer Sprung – vorher bis ${hi + 5} Wdh.` };
+    return { kg: up, reps: lo, up: true, note: `${feel === 'easy' ? 'War leicht' : `Alle Sätze ${hi}+ Wdh.`} → +${fmt(up - kg, (up - kg) % 1 ? 1 : 0)} kg` };
   }
   if (minReps < lo) return { kg, reps: lo, note: `Gewicht halten, Ziel: ${lo} Wdh. in allen Sätzen` };
-  const next = Math.min(hi, minReps + (feel === 'hard' ? 0 : 1));
+  const next = Math.min(hi, minReps + (hard ? 0 : 1));
   return { kg, reps: next, note: next > minReps ? `Gewicht halten, ${next} Wdh. anpeilen` : 'Gleich wie letztes Mal – sauber wiederholen' };
 }
 const deloadActive = () => S.deloadUntil && S.deloadUntil >= dayKey();
 // Übungsarten: auf Zeit (Plank), mit Körpergewicht, pro Seite
-const TIMED_RE = /plank|unterarmstütz|seitstütz|hang\b|hängen|halten|wall sit|farmer|carry/i;
-const BW_RE = /liegestütz|klimmz|dips|pike|plank|stütz|beinheben|crunch|sit.?up|burpee|nordic|glute bridge|ab wheel|hampelmann|mountain/i;
-const SIDE_RE = /einarmig|einbeinig|bulgar|ausfallschritt|split squat|lunge|step.?up/i;
-function exKind(name, target = '') { return { timed: TIMED_RE.test(name) || /\d\s*(s|sek)\b/i.test(target), bw: BW_RE.test(name), side: SIDE_RE.test(name) }; }
+const TIMED_RE = /plank|unterarmstütz|seitstütz|dead ?hang|aushängen|halten|wall sit|farmer|carry/i;
+const BW_RE = /liegestütz|push.?up|klimmz|dips|pike|plank|stütz|beinheben|crunch|sit.?up|burpee|nordic|glute bridge|ab wheel|hampelmann|mountain|körpergewicht|schlingentrainer|beinbeuger-slider|dead bug/i;
+const SIDE_RE = /einarmig|einbeinig|bulgar|ausfallschritt|split squat|lunge|step.?up|seitliche plank|seitstütz|dead bug/i;
+const BAND_RE = /(mit|am) band\b/i;
+const HELP_RE = /assistiert|bandhilfe|fußhilfe|negative/i;   // mehr kg heißt hier mehr Unterstützung
+const BAR_RE = /kniebeuge|bankdr|kreuzheben|langhantel|military|hip thrust|good morning|\(lh\)/i;
+const NOBAR_RE = /\((kh|kb)\)|kurzhantel|körpergewicht|band|maschine|einbeinig|rucksack/i;
+const isBar = (name) => BAR_RE.test(name) && !NOBAR_RE.test(name);
+function exKind(name, target = '') {
+  const band = BAND_RE.test(name);
+  return { timed: TIMED_RE.test(name) || /\d\s*(s|sek)\b/i.test(target), bw: BW_RE.test(name) || HELP_RE.test(name) && !/assistiert/i.test(name), side: SIDE_RE.test(name), band, help: HELP_RE.test(name) };
+}
 const COMPOUND_RE = /kniebeuge|squat|bankdr|kreuzheben|rudern|schulterdr|military|beinpresse|latz|klimmz|hip thrust|hacken|dips/i;
 function restFor(ex) { if (ex.rest) return ex.rest; if (exKind(ex.name, ex.target).timed) return 60; return COMPOUND_RE.test(ex.name) ? Math.max(S.settings.restSec, 150) : S.settings.restSec; }
-function fmtSet(s, kind) { return kind.timed ? `${esc(s.reps)} s${num(s.kg) ? ` +${fmt(num(s.kg), 1)} kg` : ''}` : kind.bw && !num(s.kg) ? `${esc(s.reps)}` : `${fmt(num(s.kg), 1)}×${esc(s.reps)}`; }
+function fmtSet(s, kind) { return kind.timed ? `${esc(s.reps)} s${num(s.kg) ? ` +${fmt(num(s.kg), 1)} kg` : ''}` : (kind.bw || kind.band) && !num(s.kg) ? `${esc(s.reps)}` : `${fmt(num(s.kg), 1)}×${esc(s.reps)}`; }
 // Bildschirm während des Trainings anlassen (Screen Wake Lock, ab iOS 16.4)
 let wakeLock = null;
 async function keepAwake(on) {
@@ -942,25 +1006,31 @@ function newExercise(name, sets = 3, reps = '', rest = null) {
   const last = lastPerformance(name);
   let sug = suggestNext(name, reps);
   let n = sets;
-  if (sug && deloadActive()) { sug = { ...sug, kg: sug.kg < 20 ? Math.round(sug.kg * 0.9 * 2) / 2 : Math.round((sug.kg * 0.9) / 2.5) * 2.5, note: 'Entlastungswoche: ~10 % leichter, 1 Satz weniger', up: false }; n = Math.max(1, sets - 1); }
+  if (deloadActive()) {
+    n = Math.max(1, sets - 1); const k = exKind(name, reps);
+    if (sug) sug = { kg: sug.kg > 0 && !k.help ? kgLess(name, sug.kg) : sug.kg, reps: sug.reps, note: sug.kg > 0 && !k.help ? 'Entlastungswoche: ~10 % leichter, 1 Satz weniger' : 'Entlastungswoche: 1 Satz weniger' };
+  }
   const rows = [];
   for (let i = 0; i < n; i++) {
     const l = last && (last.sets[i] || last.sets[last.sets.length - 1]);
     rows.push(sug ? { kg: sug.kg, reps: sug.reps, done: false } : { kg: l ? l.kg : '', reps: l ? l.reps : '', done: false });
   }
-  return { name, target: reps, sets: rows, sug: sug || null, stalled: exKind(name, reps).timed ? false : isStalled(name), rest: rest || null };
+  return { name, target: reps, sets: rows, sug: sug || null, stalled: isStalled(name, reps), rest: rest || null };
 }
 // Übung → Muskelgruppen (Hauptmuskel zählt 1 Satz, Hilfsmuskel ½)
 const MUSCLES = ['Brust', 'Rücken', 'Schultern', 'Bizeps', 'Trizeps', 'Quadrizeps', 'Beinbeuger', 'Gesäß', 'Waden', 'Bauch'];
 const EX_MUSCLES = [
-  [/bank|brust|liegest|dips|fliegend|butterfly/i, { Brust: 1, Trizeps: 0.5, Schultern: 0.5 }],
+  [/handtuch/i, {}],   // Notlösung ohne Gerät, kein richtiger Rückensatz
+  [/beinheben|dead bug/i, { Bauch: 1 }],
+  [/pike push/i, { Schultern: 1, Trizeps: 0.5 }],
+  [/bank|brust|liegest|push.?up|dips|fliegend|butterfly/i, { Brust: 1, Trizeps: 0.5, Schultern: 0.5 }],
   [/schulterdr|military|arnold|pike|überkopf|schulterpresse/i, { Schultern: 1, Trizeps: 0.5 }],
   [/seitheben|face ?pull|reverse fly/i, { Schultern: 1 }],
-  [/rudern|row/i, { Rücken: 1, Bizeps: 0.5 }],
+  [/ruder|\brow/i, { Rücken: 1, Bizeps: 0.5 }],
   [/latzug|latziehen|klimmz|pull.?up|pullover/i, { Rücken: 1, Bizeps: 0.5 }],
   [/rumänisch|kreuzheben|rdl|good morning/i, { Beinbeuger: 1, Gesäß: 1, Rücken: 0.5 }],
   [/hip thrust|glute|gesäß/i, { Gesäß: 1, Beinbeuger: 0.5 }],
-  [/kniebeuge|squat|beinpresse|hacken|ausfallschritt|split|lunge|beinstrecker/i, { Quadrizeps: 1, Gesäß: 0.5 }],
+  [/kniebeuge|squat|beinpresse|hacken|ausfallschritt|split|lunge|step.?up|beinstrecker/i, { Quadrizeps: 1, Gesäß: 0.5 }],
   [/beinbeuger|leg curl|nordic/i, { Beinbeuger: 1 }],
   [/wade|calf/i, { Waden: 1 }],
   [/bizeps|curl|hammer/i, { Bizeps: 1 }],
@@ -1032,14 +1102,18 @@ const ALT_GROUPS = [
   ['Seitheben', 'Seitheben am Kabel', 'Seitheben Maschine', 'Face Pulls'],
   ['Bizepscurls', 'Hammercurls', 'SZ-Curls', 'Kabelcurls'],
   ['Trizepsdrücken am Kabel', 'French Press', 'Dips', 'Overhead-Trizeps Kabel'],
-  ['Plank', 'Kabel-Crunches', 'Beinheben hängend', 'Ab Wheel'],
+  ['Plank', 'Kabel-Crunches', 'Beinheben hängend', 'Ab Wheel', 'Dead Bug'],
   ['Beinpresse', 'Kniebeuge', 'Hackenschmidt', 'Goblet Squat'],
   ['Hip Thrust', 'Glute Bridge', 'Rumänisches Kreuzheben'],
 ];
 function alternativesFor(name) {
-  const n = name.toLowerCase();
-  const g = ALT_GROUPS.find((grp) => grp.some((x) => x.toLowerCase() === n)) || ALT_GROUPS.find((grp) => grp.some((x) => n.includes(x.toLowerCase().split(' ')[0])));
-  return g ? g.filter((x) => x.toLowerCase() !== n) : [];
+  const n = trainName(name); const low = n.toLowerCase();
+  if (S.active && S.active.prog === 'home') {   // zuhause nur, was mit den vorhandenen Geräten geht
+    const eq = ((S.trainCfg || {}).home || {}).equip || []; const slot = Object.values(TRAIN.slots).find((l) => l.some((o) => o[0] === n));
+    if (slot) return slot.filter((o) => o[0] !== n && o[5] !== 'gap' && trainHas(eq, o[1])).map((o) => o[0]);
+  }
+  const g = ALT_GROUPS.find((grp) => grp.some((x) => x.toLowerCase() === low)) || ALT_GROUPS.find((grp) => grp.some((x) => low.includes(x.toLowerCase().split(' ')[0])));
+  return [...new Set([...(TRAIN.swaps[n] || []), ...(g || []).map(trainName)])].filter((x) => x.toLowerCase() !== low);
 }
 function bestE1rmBefore(name) {
   let best = 0; for (const w of S.workouts) { const e = w.exercises.find((x) => x.name === name); if (e) best = Math.max(best, bestE1rm(e)); }
@@ -1051,30 +1125,33 @@ function platesFor(kg, bar = 20) {
   for (const p of [25, 20, 15, 10, 5, 2.5, 1.25]) while (side >= p - 0.001) { out.push(p); side -= p; }
   return { out, rest: Math.round(side * 100) / 100 };
 }
-function swapExercise(ei, name) {
+function swapExercise(ei, name, perm = !!$('#swap-plan')?.checked) {
   const ex = S.active && S.active.exercises[ei]; if (!ex) return closeSheet();   // Training inzwischen beendet
   if (!name || name === ex.name) return;
-  const old = ex.name;
-  const fresh = newExercise(name, ex.sets.filter((s) => !s.warm).length, ex.target);
-  // bereits erledigte Sätze behalten, offene mit Vorschlag der neuen Übung füllen
-  const done = ex.sets.filter((s) => s.done && !s.warm);
-  S.active.exercises[ei] = { ...fresh, sets: [...done, ...fresh.sets.slice(done.length)] };
-  const perm = $('#swap-plan')?.checked;
-  if (perm) { const plan = S.plans.find((p) => p.id === S.active.planId); const pe = plan && plan.exercises.find((x) => x.name === old); if (pe) pe.name = name; }
+  const old = ex.name; const work = ex.sets.filter((s) => !s.warm); const done = work.filter((s) => s.done).length;
+  const std = trainStd(name); const target = std ? std.reps : ex.target; const rest = std ? std.rest : ex.rest;
+  const fresh = newExercise(name, Math.max(1, work.length - done), target, rest);
+  if (ex.ss) fresh.ss = true;
+  if (done) {   // erledigte Sätze bleiben bei der alten Übung
+    ex.sets = ex.sets.filter((s) => s.done); ex.ss = false; S.active.exercises.splice(ei + 1, 0, fresh);
+  } else S.active.exercises[ei] = fresh;
+  if (perm) { const plan = S.plans.find((p) => p.id === S.active.planId); const pe = plan && plan.exercises.find((x) => x.name === old); if (pe) { pe.name = name; pe.reps = target; if (std) pe.rest = std.rest; delete pe.gap; } }
   save(); closeSheet(); render(); toast(`${old} → ${name}${perm ? ' (auch im Plan)' : ''}`);
 }
+const cueHtml = (name) => { const c = trainCue(name); return c ? `<p style="margin:6px 0">${esc(c[0])}</p><p class="small muted" style="margin:0">Häufiger Fehler: ${esc(c[1])}</p>` : ''; };
+const WARMUP = [[0.4, 8], [0.6, 5], [0.8, 3]];
 function openTools(ei) {
   const ex = S.active.exercises[ei]; const kg = num((ex.sets.find((s) => !s.done) || ex.sets[0] || {}).kg);
   const alts = alternativesFor(ex.name);
-  const pl = kg > 20 ? platesFor(kg) : null;
-  const warm = kg >= 30 ? [[0, 10], [0.4, 8], [0.6, 5], [0.8, 3]].map(([f, r]) => (f ? `${fmt(Math.round((kg * f) / 2.5) * 2.5, 1)} kg × ${r}` : `Stange × ${r}`)) : null;
-  openSheet(`<h2>${esc(ex.name)}</h2>
+  const bar = isBar(ex.name); const pl = bar && kg > 20 ? platesFor(kg) : null;
+  const kind = exKind(ex.name, ex.target); const warm = kg >= 30 && !kind.help && !kind.timed ? [...(bar ? [`Stange × 10`] : []), ...WARMUP.map(([f, r]) => `${fmt(kgLess(ex.name, kg, f), 1)} kg × ${r}`)] : null;
+  openSheet(`<h2>${esc(ex.name)}</h2>${cueHtml(ex.name)}
     ${pl ? `<h3 style="margin:8px 0 4px">Scheiben für ${fmt(kg, 1)} kg</h3><p class="small">Pro Seite: <b>${pl.out.length ? pl.out.map((p) => fmt(p, p % 1 ? 2 : 0)).join(' + ') : 'keine'}</b> (Stange 20 kg)${pl.rest ? ` · Rest ${fmt(pl.rest, 2)} kg geht nicht auf` : ''}</p>` : ''}
     ${warm ? `<h3 style="margin:12px 0 4px">Aufwärmen</h3><p class="small">${warm.join(' · ')}</p><button class="sm" data-action="add-warmup" data-ex="${ei}">Aufwärmsätze einfügen</button>` : ''}
     <h3 style="margin:14px 0 4px">⇄ Übung tauschen</h3>
     ${alts.length ? `<div class="chips">${alts.map((x) => `<button class="chip" data-action="swap-ex" data-ex="${ei}" data-name="${esc(x)}">${esc(x)}</button>`).join('')}</div>` : '<p class="muted small">Keine Vorschläge – eigene Übung eintippen:</p>'}
     <form data-form="swap" data-ex="${ei}" class="row" style="margin-top:8px"><input name="name" list="ex-names3" placeholder="Andere Übung" required><button class="primary sm">Tauschen</button></form>
-    <datalist id="ex-names3">${exerciseNames().map((n) => `<option value="${esc(n)}">`).join('')}</datalist>
+    <datalist id="ex-names3">${exNameOptions().map((n) => `<option value="${esc(n)}">`).join('')}</datalist>
     ${S.active.planId ? `<label class="row" style="gap:8px;margin-top:10px"><input type="checkbox" id="swap-plan" style="width:auto"> Auch im Plan dauerhaft tauschen</label>` : ''}`);
 }
 
@@ -1143,7 +1220,7 @@ function yearHtml() {
     <p class="muted small" style="margin-top:6px"><span class="dot" style="background:var(--sun)"></span>Training <span class="dot" style="background:color-mix(in srgb, var(--good) 35%, var(--card-2))"></span>Essen erfasst <span class="dot" style="background:var(--good)"></span>beides</p>`;
 }
 
-function stalledInPlan(plan) { return plan ? plan.exercises.filter((e) => isStalled(e.name)).map((e) => e.name) : []; }
+function stalledInPlan(plan) { return plan ? plan.exercises.filter((e) => isStalled(e.name, e.reps)).map((e) => e.name) : []; }
 
 // ---------------------------------------------------------------- Pausen-Timer
 let timerEnd = 0; let timerDone = false; let audioCtx = null;
@@ -1293,21 +1370,26 @@ function patternsHtml(st) {
 
 // ---------------------------------------------------------------- Benachrichtigungen
 // [id, Name, Uhrzeit, ab Werk an, Wochentage (0 = So) oder null = täglich]
+// Trainingstage nach deinem Wochenziel
+const TRAIN_DAYS = { 2: [1, 4], 3: [1, 3, 5], 4: [1, 2, 4, 5], 5: [1, 2, 3, 4, 5] };
+const trainDays = () => TRAIN_DAYS[(S.profile || {}).trainDays] || TRAIN_DAYS[3];
+const remindName = (id, name) => (id === 'train' ? `Training (${trainDays().map((d) => ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'][d]).join(', ')})` : name);
 const REMIND = [['supps', 'Supplemente', '08:00', true, null], ['food', 'Essen eintragen', '20:00', true, null],
-  ['train', 'Training (Mo, Mi, Fr)', '17:00', true, [1, 3, 5]], ['weigh', 'Wiegen', '07:00', false, null]];
+  ['train', 'Training', '17:00', true, null], ['weigh', 'Wiegen', '07:00', false, null]];
 function remindOf(id) { const r = REMIND.find((x) => x[0] === id); return { on: r[3], at: r[2], ...((S.settings.remind || {})[id] || {}) }; }
 // Text der Erinnerung oder '' = an diesem Tag nicht nötig (schon erledigt, Pause, Ruhetag)
 function remindText(id, k) {
   if (id === 'supps') { const n = activeSupps().filter((h) => suppDue(h, k) && !habitDone(h, k)).length; return n ? (n === 1 ? 'Eines ist heute noch offen.' : `${n} sind heute noch offen.`) : ''; }
   if (id === 'food') { const n = dayEntries(k).length; return n && dayEntries(k).some((e) => e.meal === 'dinner') ? '' : n ? 'Das Abendessen fehlt noch.' : 'Heute ist noch nichts eingetragen.'; }
-  if (id === 'train') { const ws = weekStart(k); const n = S.workouts.filter((w) => w.date >= ws && w.date <= k).length; return S.active || S.workouts.some((w) => w.date === k) || n >= ((S.profile || {}).trainDays || 3) ? '' : 'Heute ist Trainingstag.'; }
+  if (id === 'train') { const ws = weekStart(k); const n = S.workouts.filter((w) => w.date >= ws && w.date <= k).length; return isPreg() || S.active || S.workouts.some((w) => w.date === k) || n >= ((S.profile || {}).trainDays || 3) ? '' : 'Heute ist Trainingstag.'; }
   return S.weights.some((w) => w.date === k) ? '' : 'Kurz auf die Waage, am besten vor dem Frühstück.';
 }
 function remindList() {
   const out = [];
   for (let i = 0; i < 14; i++) {
     const k = addDays(dayKey(), i); if (pauseOn(k)) continue;
-    for (const [id, name, , , days] of REMIND) {
+    for (const [id, name, , , fix] of REMIND) {
+      const days = id === 'train' ? trainDays() : fix;
       const r = remindOf(id); if (!r.on || !/^\d\d:\d\d$/.test(r.at) || (days && !days.includes(keyToDate(k).getDay()))) continue;
       const text = remindText(id, k); const [h, m] = r.at.split(':').map(Number); const d = keyToDate(k); d.setHours(h, m);
       if (text) out.push({ t: d.getTime(), titel: name.replace(/ \(.*/, ''), text });
@@ -1321,7 +1403,7 @@ function remindCard() {
   return `<div class="card" id="remind-card"><h2>Benachrichtigungen</h2>
     ${!melder.kann() ? '<p class="small muted">Am iPhone: Ideal über „Teilen“ zum Home-Bildschirm legen und von dort öffnen (ab iOS 16.4).</p>' : `
     <p class="small muted">${on ? 'Kommen auch, wenn die App zu ist, und nur, wenn noch etwas offen ist. In der Urlaubs- oder Krankpause ist Ruhe. Öffnest du Ideal zwei Wochen nicht, hören sie auf.' : 'Ideal erinnert dich, auch wenn die App zu ist.'}</p>
-    ${on ? `<ul class="list">${REMIND.map(([id, name]) => { const r = remindOf(id); return `<li><label class="switch"><input type="checkbox" data-bind="remind-on" data-id="${id}" ${r.on ? 'checked' : ''} aria-label="${name}"><span></span></label><div class="grow">${name}</div><input type="time" class="remind-at" data-bind="remind-at" data-id="${id}" value="${r.at}" aria-label="Uhrzeit ${name}"></li>`; }).join('')}</ul>` : ''}
+    ${on ? `<ul class="list">${REMIND.map(([id, n]) => { const r = remindOf(id); const name = remindName(id, n); return `<li><label class="switch"><input type="checkbox" data-bind="remind-on" data-id="${id}" ${r.on ? 'checked' : ''} aria-label="${name}"><span></span></label><div class="grow">${name}</div><input type="time" class="remind-at" data-bind="remind-at" data-id="${id}" value="${r.at}" aria-label="Uhrzeit ${name}"></li>`; }).join('')}</ul>` : ''}
     <button class="block${on ? ' ghost' : ' primary'}" style="margin-top:8px" data-action="${on ? 'remind-off' : 'remind-start'}">${on ? 'Ausschalten' : 'Einschalten'}</button>`}</div>`;
 }
 
@@ -2166,13 +2248,16 @@ const views = {
   training() {
     if (S.active) return viewActiveWorkout();
     const hist = [...S.workouts].reverse().slice(0, 15);
+    const groups = progList(); const cur = curProg(); const np = nextPlan(); const own = cur === 'own'; const preg = isPreg();
     return `<header class="top"><h1>Training</h1></header>
-      ${deloadCard()}
-      ${S.plans.map((p) => `<div class="card">
+      ${preg ? pregTrainCard() : deloadCard()}
+      ${groups.length > 1 ? `<div class="chips" style="margin-top:20px">${groups.map(([id, l]) => `<button class="chip ${id === cur ? 'on' : ''}" data-action="prog" data-id="${id}">${l}</button>`).join('')}</div>` : ''}
+      ${preg && !own ? '' : curPlans().map((p) => `<div class="card">
           <div class="row between"><h2 style="margin:0">${esc(p.name)}</h2>
           <button class="ghost sm" data-action="edit-plan" data-id="${p.id}">Bearbeiten</button></div>
           <p class="muted small" style="margin:6px 0 12px">${p.exercises.map((e) => esc(e.name)).join(' · ') || 'Keine Übungen'}</p>
-          <button class="${(nextPlan() || S.plans[0]).id === p.id ? 'primary ' : ''}block" data-action="start-workout" data-id="${p.id}">Starten</button></div>`).join('')}
+          <button class="${np.id === p.id ? 'primary ' : ''}block" data-action="start-workout" data-id="${p.id}">Starten</button></div>`).join('')}
+      ${preg ? '' : `<ul class="rows" style="margin:20px 0">${rowBtn({ act: 'tp-open', label: own ? 'Fertigen Trainingsplan holen' : 'Trainingsplan ändern', sub: own ? 'Fürs Studio oder für zuhause, passend zu deinen Geräten' : 'Ort, Geräte, Tage und Dauer' })}</ul>`}
       <div class="btns gap"><button data-action="edit-plan" data-id="">+ Neuer Plan</button><button data-action="start-workout" data-id="">Freies Training</button></div>
       <details><summary>Wie oft und wie schwer?</summary><p class="small muted">Für Muskelerhalt im Defizit: <b>2–4× pro Woche schwer trainieren</b>, 1–3 Wiederholungen vor dem Muskelversagen aufhören und versuchen, Gewicht oder Wiederholungen zu halten oder zu steigern. Die App schlägt dir dafür bei jeder Übung das nächste Gewicht vor.</p></details>
       ${mod('muscles') ? muscleCard() : ''}
@@ -2379,12 +2464,12 @@ function viewActiveWorkout() {
           <div class="row" style="gap:2px"><button class="ghost sm" data-action="ex-tools" data-ex="${ei}" aria-label="Werkzeuge">Mehr</button>
           <button class="ghost sm" data-action="remove-ex" data-ex="${ei}" aria-label="${esc(ex.name)} entfernen">✕</button></div></div>
         <div class="muted small">${ex.target ? `Ziel: ${ex.sets.length} × ${esc(ex.target)}${kind.side ? ' pro Seite' : ''}` : ''}${last ? `${ex.target ? ' · ' : ''}Letztes Mal: ${last.sets.map((s) => fmtSet(s, kind)).join(', ')}` : ''} · ${fmt(restFor(ex) / 60, 1).replace(',0', '')} min Pause</div>
-        ${ex.sug ? `<div class="sug ${ex.sug.up ? 'up' : ''}"><b>${kind.timed ? `${ex.sug.reps} s` : kind.bw && !ex.sug.kg ? `${ex.sug.reps} Wdh.` : `${fmt(ex.sug.kg, 1)} kg × ${ex.sug.reps}`}</b> · ${esc(ex.sug.note)}</div>` : ''}
+        ${ex.sug ? `<div class="sug ${ex.sug.up ? 'up' : ''}"><b>${kind.timed ? `${ex.sug.reps} s` : (kind.bw || kind.band) && !ex.sug.kg ? `${ex.sug.reps} Wdh.` : `${fmt(ex.sug.kg, 1)} kg × ${ex.sug.reps}`}</b> · ${esc(ex.sug.note)}${ex.sug.next ? `<button class="sm block" style="margin-top:8px" data-action="ladder" data-ex="${ei}" data-name="${esc(ex.sug.next)}">Wechseln zu: ${esc(ex.sug.next)}</button>` : ''}</div>` : trainCue(ex.name) && !last ? `<div class="sug">${esc(trainCue(ex.name)[0])}</div>` : ''}
         ${ex.stalled && !deloadActive() ? '<div class="sug warnbox">Seit 3 Einheiten kein Fortschritt – siehe Hinweis zur Entlastungswoche.</div>' : ''}
-        <table class="sets"><thead><tr><th>Satz</th><th>${kind.bw || kind.timed ? '+kg' : 'kg'}</th><th>${kind.timed ? 'Sek.' : kind.side ? 'Wdh./Seite' : 'Wdh.'}</th><th></th></tr></thead><tbody>
+        <table class="sets"><thead><tr><th>Satz</th>${kind.band ? '' : `<th>${kind.help && !kind.bw ? 'kg Hilfe' : kind.bw || kind.timed ? '+kg' : 'kg'}</th>`}<th>${kind.timed ? 'Sek.' : kind.side ? 'Wdh./Seite' : 'Wdh.'}</th><th></th></tr></thead><tbody>
         ${ex.sets.map((s, si) => `<tr class="${s.done ? 'done' : ''} ${s.warm ? 'warm' : ''} ${s.drop ? 'drop' : ''}"><td>${s.warm ? 'A' : s.drop ? 'D' : s.pr ? '★' : si + 1 - ex.sets.slice(0, si).filter((x) => x.warm || x.drop).length}</td>
-          <td><input inputmode="decimal" value="${esc(s.kg)}" data-bind="set" data-ex="${ei}" data-set="${si}" data-field="kg" aria-label="Satz ${si + 1}: kg"></td>
-          <td><input inputmode="numeric" value="${esc(s.reps)}" data-bind="set" data-ex="${ei}" data-set="${si}" data-field="reps" aria-label="Satz ${si + 1}: ${kind.timed ? 'Sekunden' : 'Wiederholungen'}"></td>
+          ${kind.band ? '' : `<td><input inputmode="decimal" value="${esc(s.kg)}" data-bind="set" data-ex="${ei}" data-set="${si}" data-field="kg" aria-label="Satz ${si + 1}: kg"></td>`}
+          <td><input inputmode="numeric" value="${esc(s.reps)}" data-bind="set" data-ex="${ei}" data-set="${si}" data-field="reps" placeholder="${(repRange(ex.target) || [''])[0]}" aria-label="Satz ${si + 1}: ${kind.timed ? 'Sekunden' : 'Wiederholungen'}"></td>
           <td><button class="chk" data-action="toggle-set" data-ex="${ei}" data-set="${si}" aria-label="Satz erledigt">✓</button></td></tr>`).join('')}
         </tbody></table>
         <div class="feel"><span class="muted small">Wie war's?</span>
@@ -2502,7 +2587,7 @@ function deloadCard() {
   if (deloadActive()) return `<div class="card checkin"><h2>Entlastungswoche aktiv</h2>
     <p class="small">Bis ${fmtDay(S.deloadUntil)}: ~10 % weniger Gewicht und 1 Satz weniger pro Übung. Danach geht's meist mit frischer Kraft weiter.</p>
     <button class="sm" data-action="deload-stop">Vorzeitig beenden</button></div>`;
-  const names = [...new Set(S.plans.flatMap(stalledInPlan))];
+  const names = [...new Set(curPlans().flatMap(stalledInPlan))];
   if (names.length < 2) return '';
   return `<div class="card checkin"><h2>Entlastungswoche empfohlen</h2>
     <p class="small">Bei <b>${names.slice(0, 4).map(esc).join(', ')}</b> geht seit 3 Einheiten nichts weiter. Im Defizit ist das normal – eine leichtere Woche lässt Gelenke und Nervensystem erholen.</p>
@@ -3419,9 +3504,55 @@ async function onBarcode(code) {
 }
 
 // ---------------------------------------------------------------- Training-Dialoge
+// ---------------------------------------------------------------- Plan-Assistent: ein paar Fragen, Vorschau, übernehmen
+const pregTrainCard = () => `<div class="card"><h2>Training in der Schwangerschaft</h2>
+    <p class="small">Die fertigen Pläne sind dafür nicht gemacht, deshalb pausieren sie. Schonen musst du dich deshalb nicht: Bewegung und angepasstes Krafttraining gelten bei unkompliziertem Verlauf als gut verträglich. Besprich mit deiner Ärztin oder Hebamme, was für dich passt. Frei mitschreiben kannst du weiter, die App schlägt dabei keine Steigerung vor.</p>
+    <details><summary>Wann sofort aufhören?</summary><p class="small">Bei Blutung, Flüssigkeitsabgang, regelmäßigen schmerzhaften Wehen, Brustschmerz, Atemnot in Ruhe, Schwindel, starkem Kopfweh oder Schmerzen und Schwellung in der Wade: aufhören und ärztlichen Rat holen. Im Notfall 144.</p></details></div>`;
+let tpD = null;   // Antworten im Plan-Assistenten
+const tpKg = (t) => [...new Set((String(t || '').replace(/(\d),(\d)/g, '$1.$2').match(/\d+(\.\d+)?/g) || []).map(Number).filter((x) => x > 0 && x <= 100))].sort((a, b) => a - b);
+function tpPlans(d) {
+  return d.place === 'gym' ? trainGym({ days: d.days, short: d.short }) : trainHome({ equip: d.equip, level: d.level, short: d.short });
+}
+function planSheet() {
+  const d = tpD; const chip = (k, v, l) => `<button class="chip ${d[k] === v ? 'on' : ''}" data-action="tp-set" data-k="${k}" data-v="${v}">${l}</button>`;
+  const q = (t, body, sub = '') => `<h3 style="margin:18px 0 0">${t}</h3>${sub ? `<p class="small muted" style="margin:2px 0 0">${sub}</p>` : ''}<div class="chips">${body}</div>`;
+  const eq = (k, l) => `<button class="chip ${d.equip.includes(k) ? 'on' : ''}" aria-pressed="${d.equip.includes(k)}" data-action="tp-eq" data-v="${k}">${l}</button>`;
+  let h = `<h2>Dein Trainingsplan</h2>${q('Wo trainierst du?', chip('place', 'gym', 'Im Studio') + chip('place', 'home', 'Zuhause'))}`;
+  if (!d.place) return h;
+  if (d.place === 'gym') h += q('Wie viel Erfahrung hast du?', chip('level', 1, 'Neu') + chip('level', 2, 'Ein paar Monate') + chip('level', 3, 'Länger als ein halbes Jahr'));
+  else {
+    const kg = (k, l) => `<label>${l}</label><input data-bind="tp-kg" data-k="${k}" value="${esc(d[k].map((x) => fmt(x, x % 1 ? 1 : 0)).join(' / '))}" placeholder="z. B. 4 / 6 / 10">`;
+    h += q('Was hast du zuhause?', TRAIN.equip.map(([k, l]) => eq(k, l)).join('') + `<button class="chip ${d.none ? 'on' : ''}" data-action="tp-eq" data-v="none">Nichts davon</button>`, 'Mehrere möglich');
+    const extra = [d.equip.includes('band') ? eq('anker', 'Türanker fürs Band') : '', d.equip.includes('lh') ? eq('rack', 'Ständer mit Ablagen') : '',
+      ['kh', 'kb', 'band', 'sling', 'lh'].some((x) => d.equip.includes(x)) ? '' : eq('rucksack', 'Stabiler Rucksack zum Beladen')].join('');
+    if ((d.equip.length || d.none) && extra) h += q('Hast du auch das?', extra);
+    if (d.equip.includes('kh')) h += kg('khKg', 'Welche Kurzhanteln? (kg pro Stück, leer = beliebig)');
+    if (d.equip.includes('kb')) h += kg('kbKg', 'Welche Kettlebells? (kg, leer = beliebig)');
+    h += q('Wie viele Liegestütze schaffst du sauber?', chip('level', 1, '0–5') + chip('level', 2, '6–15') + chip('level', 3, 'Mehr als 15'));
+  }
+  h += q('Wie lange pro Training?', chip('short', 0, '45–60 Minuten') + chip('short', 1, 'Rund 30 Minuten'));
+  h += q('Wie oft pro Woche?', [2, 3, ...(d.place === 'gym' && !d.short ? [4] : [])].map((n) => chip('days', n, `${n}×`)).join(''),
+    d.place === 'gym' && d.level === 1 ? 'Für den Anfang reichen 2×' : '');
+  if (!d.level || (d.place === 'home' && !d.equip.length && !d.none)) return `${h}<p class="muted small" style="margin-top:18px">Noch ${!d.level ? 'eine Antwort' : 'die Geräte'}, dann siehst du deinen Plan.</p>`;
+  const plans = tpPlans(d); const per = d.days / plans.length; const w = {};
+  plans.forEach((p) => p.exercises.forEach((e) => { const m = musclesOf(e.name); for (const k in m) w[k] = (w[k] || 0) + m[k] * e.sets * per; }));
+  const gap = plans.some((p) => p.exercises.some((e) => e.gap)); const min = plans.map(trainMinutes); const old = S.plans.some((p) => p.prog === d.place);
+  return `${h}<h2 style="margin-top:28px">Dein Plan</h2>
+    <p class="small muted" style="margin:0">Rund ${Math.round(min.reduce((x, y) => x + y, 0) / min.length / 5) * 5} Minuten · ${d.days}× pro Woche${plans.length !== d.days ? ', der Reihe nach' : ''}</p>
+    ${gap ? '<div class="hint">Für den Rücken fehlt dir etwas zum Ziehen. Das Handtuch ist nur eine Notlösung: Ein Band oder ein beladener Rucksack bringt viel mehr.</div>' : ''}
+    ${d.place === 'gym' && d.level === 1 && d.days === 4 ? '<div class="hint">4× pro Woche zahlt sich meist erst nach einem halben Jahr aus. 2× oder 3× bringt am Anfang gleich viel.</div>' : ''}
+    ${plans.map((p, pi) => `<h3 style="margin:18px 0 0">${esc(p.name)}</h3>${p.exercises.map((e, i) => `<details class="tp-ex" ${keep(`tp-${pi}-${i}`)}><summary><span class="grow">${esc(e.name)}</span><span class="muted small num">${e.sets} × ${esc(e.reps)}</span></summary>${cueHtml(e.name)}</details>`).join('')}`).join('')}
+    <details><summary>Sätze pro Muskel und Woche</summary><p class="small">${MUSCLES.map((m) => `${m} ${fmt(w[m] || 0, (w[m] || 0) % 1 ? 1 : 0)}`).join(' · ')}</p></details>
+    ${d.level === 1 ? '<p class="small">In den ersten zwei Wochen macht die App einen Satz weniger pro Übung.</p>' : ''}
+    <p class="small muted">Hör jeden Satz auf, wenn noch 1–3 saubere Wiederholungen gehen. Bei Herzkrankheit, unbehandeltem Bluthochdruck, frischer Verletzung oder Operation vorher ärztlich abklären. Bei stechendem Schmerz aufhören.</p>
+    <button class="primary main block" data-action="tp-apply">${old ? `Plan ersetzen` : 'Plan übernehmen'}</button>
+    <p class="small muted" style="margin-top:8px">${old ? `Ersetzt deinen bisherigen Plan für ${d.place === 'gym' ? 'das Studio' : 'zuhause'}, samt Änderungen daran. ` : ''}Eigene Pläne und dein Verlauf bleiben. Dein Wochenziel wird ${d.days}×.</p>`;
+}
+
 function openPlanEditor(id) {
   const plan = S.plans.find((p) => p.id === id) || { id: '', name: '', exercises: [{ name: '', sets: 3, reps: '8–10' }] };
   const row = (e) => `<div class="plan-row"><div class="row" style="gap:4px"><input name="ex" list="ex-names" value="${esc(e.name)}" placeholder="Übung" aria-label="Übung">
+      <button type="button" class="ghost" data-action="plan-row-up" aria-label="Nach oben">↑</button>
       <button type="button" class="ghost" data-action="plan-row-del" aria-label="Entfernen">✕</button></div>
       <div class="plan-nums"><label>Sätze<input name="sets" inputmode="numeric" value="${e.sets}"></label>
       <label>Wdh.<input name="reps" value="${esc(e.reps)}"></label>
@@ -3431,7 +3562,7 @@ function openPlanEditor(id) {
       <label>Name</label><input name="name" value="${esc(plan.name)}" required placeholder="z. B. Oberkörper">
       <label>Übungen</label>
       <div id="plan-rows" style="display:grid;gap:8px">${plan.exercises.map(row).join('')}</div>
-      <datalist id="ex-names">${exerciseNames().map((n) => `<option value="${esc(n)}">`).join('')}</datalist>
+      <datalist id="ex-names">${exNameOptions().map((n) => `<option value="${esc(n)}">`).join('')}</datalist>
       <button type="button" class="block" style="margin-top:8px" data-action="plan-row-add">+ Übung</button>
       <button class="primary block" style="margin-top:12px">Speichern</button>
       ${id ? `<button type="button" class="danger block" data-action="delete-plan" data-id="${esc(id)}">Plan löschen</button>` : ''}
@@ -3442,7 +3573,7 @@ function openPlanEditor(id) {
 function openAddExercise() {
   openSheet(`<h2>Übung hinzufügen</h2><form data-form="add-ex">
     <input name="name" list="ex-names2" required placeholder="Name der Übung" autocomplete="off">
-    <datalist id="ex-names2">${exerciseNames().map((n) => `<option value="${esc(n)}">`).join('')}</datalist>
+    <datalist id="ex-names2">${exNameOptions().map((n) => `<option value="${esc(n)}">`).join('')}</datalist>
     <div class="grid2"><div><label>Sätze</label><input name="sets" inputmode="numeric" value="3"></div>
       <div><label>Wdh.-Ziel</label><input name="reps" value="8–10"></div></div>
     <button class="primary block" style="margin-top:12px">Hinzufügen</button></form>`);
@@ -3451,7 +3582,7 @@ function openAddExercise() {
 function showWorkout(id) {
   const w = S.workouts.find((x) => x.id === id); if (!w) return;
   openSheet(`<h2>${esc(w.name)}</h2><p class="muted small">${fmtDay(w.date)} · ${fmtDuration(w.duration)} · ${fmt(w.volume)} kg bewegt</p>
-    ${w.exercises.map((e) => `<div class="card"><b>${esc(e.name)}</b><div class="small muted">${e.sets.filter((s) => s.done).map((s) => `${fmt(num(s.kg), 1)} kg × ${esc(s.reps)}`).join(' · ') || 'keine Sätze'}</div></div>`).join('')}
+    ${w.exercises.map((e) => `<div class="card"><b>${esc(e.name)}</b><div class="small muted">${e.sets.filter((s) => s.done).map((s) => fmtSet(s, exKind(e.name, e.target))).join(' · ') || 'keine Sätze'}</div></div>`).join('')}
     <button class="danger block" data-action="delete-workout" data-id="${w.id}">Training löschen</button>`);
 }
 
@@ -3602,7 +3733,7 @@ const actions = {
     const ex = S.active.exercises[el.dataset.ex]; ex.feel = ex.feel === el.dataset.v ? null : el.dataset.v; save();
     el.parentElement.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === ex.feel));
   },
-  'deload-start': () => { S.deloadUntil = addDays(dayKey(), 6); save(); render(); toast('Entlastungswoche gestartet'); },
+  'deload-start': () => { S.deloadUntil = addDays(dayKey(), 6); S.lastDeload = dayKey(); save(); render(); toast('Entlastungswoche gestartet'); },
   'deload-stop': () => { S.deloadUntil = null; save(); render(); },
   'meal-save': (el) => openSaveMeal(el.dataset.meal),
   'meal-use': (el) => {
@@ -3689,21 +3820,28 @@ const actions = {
   'toggle-set': (el) => {
     unlockAudio();
     const ex = S.active.exercises[el.dataset.ex]; const si = Number(el.dataset.set); const s = ex.sets[si];
-    s.done = !s.done;
-    let msg = '';
     const kind = exKind(ex.name, ex.target);
-    if (s.done && !s.warm && !kind.timed && num(s.kg) > 0) {
+    if (!s.done) {   // leere Sätze würden den nächsten Vorschlag verfälschen
+      const miss = !(num(s.reps) > 0) ? 'reps' : String(s.kg).trim() === '' && !kind.bw && !kind.timed && !kind.band ? 'kg' : null;
+      if (miss) { toast(miss === 'kg' ? 'Erst das Gewicht eintragen (0 = ohne)' : kind.timed ? 'Erst die Sekunden eintragen' : 'Erst die Wiederholungen eintragen'); el.closest('tr').querySelector(`[data-field=${miss}]`)?.focus(); return; }
+    }
+    s.done = !s.done;
+    let msg = ''; let filled = false;
+    if (s.done && !s.warm) ex.sets.forEach((x, i) => {   // erster Satz eingetippt: Werte für die leeren Sätze übernehmen
+      if (i <= si || x.done) return; for (const f of ['kg', 'reps']) if (String(x[f]).trim() === '' && String(s[f]).trim() !== '') { x[f] = s[f]; filled = true; }
+    });
+    if (s.done && !s.warm && !kind.timed && !kind.help && !isPreg() && num(s.kg) > 0) {
       // Rekord? (geschätztes Maximum über allen bisherigen Trainings)
       const e = e1rm(num(s.kg), num(s.reps)); const best = Math.max(bestE1rmBefore(ex.name), ...ex.sets.filter((x, i) => i !== si && x.done && x.pr).map((x) => e1rm(num(x.kg), num(x.reps))));
       s.pr = best > 0 && e > best * 1.001;
       if (s.pr) msg = `Neuer Rekord: ${fmt(num(s.kg), 1)} kg × ${s.reps}`;
       // Empfehlung für die nächsten Sätze anpassen (wie Alpha Progression)
-      const range = repRange(ex.target); const step = weightStep(ex.name, num(s.kg));
+      const range = repRange(ex.target); const up = kgUp(ex.name, num(s.kg)); const down = kgDown(ex.name, num(s.kg));
       if (range && num(s.kg) > 0) {
         const [lo, hi] = range; const reps = num(s.reps);
         const next = ex.sets.filter((x, i) => i > si && !x.done && !x.warm && num(x.kg) === num(s.kg));
-        if (reps >= hi + 2 && next.length) { next.forEach((x) => { x.kg = r1(num(x.kg) + step); }); msg = msg || `Zu leicht → nächste Sätze ${fmt(num(s.kg) + step, 1)} kg`; }
-        else if (reps > 0 && reps < lo - 1 && next.length) { next.forEach((x) => { x.kg = r1(Math.max(0, num(x.kg) - step)); }); msg = msg || `Zu schwer → nächste Sätze ${fmt(num(s.kg) - step, 1)} kg`; }
+        if (reps >= hi + 2 && next.length && up && !(kgList(ex.name) && up / num(s.kg) > 1.15 && reps < hi + 5)) { next.forEach((x) => { x.kg = up; }); msg = msg || `Zu leicht → nächste Sätze ${fmt(up, 1)} kg`; }
+        else if (reps > 0 && reps < lo - 1 && next.length && down < num(s.kg)) { next.forEach((x) => { x.kg = down; }); msg = msg || `Zu schwer → nächste Sätze ${fmt(down, 1)} kg`; }
       }
     } else if (!s.done) s.pr = false;
     save();
@@ -3714,8 +3852,9 @@ const actions = {
     const nextDrop = s.done && ex.sets[si + 1] && ex.sets[si + 1].drop && !ex.sets[si + 1].done;
     if (goPartner && !msg) msg = `Weiter mit ${partner.name}`;
     if (nextDrop && !msg) msg = 'Drop-Satz direkt anschließen';
-    if (msg) { render(); toast(msg); } else el.closest('tr').classList.toggle('done', s.done);
-    if (s.done && !goPartner && !nextDrop) startTimer(restFor(ei > 0 && S.active.exercises[ei - 1].ss ? S.active.exercises[ei - 1] : ex)); else stopTimer();
+    if (msg || filled) { render(); if (msg) toast(msg); } else el.closest('tr').classList.toggle('done', s.done);
+    if (s.done && s.warm) startTimer(Math.min(60, restFor(ex)));   // Aufwärmsatz: kurz durchatmen reicht
+    else if (s.done && !goPartner && !nextDrop) startTimer(restFor(ei > 0 && S.active.exercises[ei - 1].ss ? S.active.exercises[ei - 1] : ex)); else stopTimer();
   },
   'add-drop': (el) => {
     const ex = S.active.exercises[el.dataset.ex]; const last = [...ex.sets].reverse().find((x) => !x.warm) || {};
@@ -3723,13 +3862,14 @@ const actions = {
     ex.sets.push({ kg: nk || '', reps: last.reps || '', done: false, drop: true }); save(); render(); toast('Drop-Satz: ~20 % leichter, ohne Pause');
   },
   'toggle-ss': (el) => { const ex = S.active.exercises[el.dataset.ex]; ex.ss = !ex.ss; save(); render(); },
+  'ladder': (el) => swapExercise(Number(el.dataset.ex), el.dataset.name, true),
   'mm-mode': (el) => { mmMode = el.dataset.m; render(); },
   'ex-tools': (el) => openTools(Number(el.dataset.ex)),
   'swap-ex': (el) => swapExercise(Number(el.dataset.ex), el.dataset.name),
   'add-warmup': (el) => {
     const ex = S.active.exercises[el.dataset.ex]; const kg = num((ex.sets.find((s) => !s.warm) || {}).kg);
     if (!kg || ex.sets.some((s) => s.warm)) return closeSheet();
-    const w = [[0.4, 8], [0.6, 5], [0.8, 3]].map(([f, r]) => ({ kg: Math.round((kg * f) / 2.5) * 2.5, reps: r, done: false, warm: true }));
+    const w = WARMUP.map(([f, r]) => ({ kg: kgLess(ex.name, kg, f), reps: r, done: false, warm: true }));
     ex.sets = [...w, ...ex.sets]; save(); closeSheet(); render(); toast('Aufwärmsätze eingefügt (A)');
   },
   'morning': (el) => {
@@ -3753,8 +3893,12 @@ const actions = {
     const ex = S.active.exercises[el.dataset.ex]; const l = ex.sets[ex.sets.length - 1];
     ex.sets.push({ kg: l ? l.kg : '', reps: l ? l.reps : '', done: false }); save(); render();
   },
-  'remove-set': (el) => { S.active.exercises[el.dataset.ex].sets.pop(); save(); render(); },
-  'remove-ex': (el) => { if (confirm('Übung entfernen?')) { S.active.exercises.splice(Number(el.dataset.ex), 1); save(); render(); } },
+  'remove-set': (el) => {
+    const { sets } = S.active.exercises[el.dataset.ex]; let i = sets.length - 1; while (i >= 0 && sets[i].done) i--;   // zuerst offene Sätze
+    if (i < 0) { if (!confirm('Alle Sätze sind erledigt. Den letzten trotzdem löschen?')) return; i = sets.length - 1; }
+    sets.splice(i, 1); save(); render();
+  },
+  'remove-ex': (el) => { if (!confirm('Übung entfernen?')) return; const i = Number(el.dataset.ex); const l = S.active.exercises; if (i > 0 && !l[i].ss) l[i - 1].ss = false; l.splice(i, 1); save(); render(); },
   'add-ex': () => openAddExercise(),
   'finish-workout': () => {
     const a = S.active;
@@ -3762,13 +3906,35 @@ const actions = {
     if (!doneSets) { if (confirm('Noch kein Satz abgehakt. Training verwerfen?')) { S.active = null; save(); stopTimer(); render(); } return; }
     a.exercises = a.exercises.filter((e) => e.sets.some((s) => s.done));
     const volume = a.exercises.reduce((v, e) => v + (exKind(e.name, e.target).timed ? 0 : e.sets.filter((s) => s.done && !s.warm).reduce((x, s) => x + num(s.kg) * num(s.reps), 0)), 0);
-    S.workouts.push({ id: a.id, planId: a.planId, name: a.name, date: dayKey(new Date(a.start)), duration: Date.now() - a.start, volume, exercises: a.exercises });
+    S.workouts.push({ id: a.id, planId: a.planId, name: a.name, date: dayKey(new Date(a.start)), duration: Date.now() - a.start, volume, exercises: a.exercises, ...(deloadActive() ? { deload: true } : {}) });
     S.active = null; save(); stopTimer(); render(); window.scrollTo(0, 0);
     toast(`Training gespeichert ${doneSets} ${doneSets === 1 ? 'Satz' : 'Sätze'}`);
   },
   'cancel-workout': () => { if (confirm('Training wirklich verwerfen?')) { S.active = null; save(); stopTimer(); render(); } },
+  'prog': (el) => { S.prog = el.dataset.id; save(); render(); },
+  'tp-open': () => { if (isPreg()) return; const cur = curProg(); const c = S.trainCfg || {}; const place = cur === 'own' ? (c.gym ? 'gym' : c.home ? 'home' : null) : cur;
+    tpD = { place, level: null, days: 3, short: 0, equip: [], none: false, khKg: [], kbKg: [], ...(c[place] || {}) }; tpD.equip = [...tpD.equip]; openLive(planSheet); },
+  'tp-set': (el) => { const { k, v } = el.dataset;
+    if (k === 'place' && v !== tpD.place) tpD = { level: null, days: 3, short: 0, equip: [], none: false, khKg: [], kbKg: [], ...((S.trainCfg || {})[v] || {}), place: v };
+    else tpD[k] = k === 'place' ? v : Number(v);
+    if (k === 'level' && tpD.place === 'gym' && v === '1' && !(S.trainCfg || {}).gym) tpD.days = 2;
+    if (tpD.short && tpD.days > 3) tpD.days = 3; render(); },
+  'tp-eq': (el) => { const v = el.dataset.v;
+    if (v === 'none') { tpD.none = !tpD.none; if (tpD.none) tpD.equip = tpD.equip.filter((x) => x === 'rucksack'); }
+    else { tpD.equip = tpD.equip.includes(v) ? tpD.equip.filter((x) => x !== v) : [...tpD.equip, v]; if (v !== 'rucksack') tpD.none = false; }
+    if (!tpD.equip.includes('band')) tpD.equip = tpD.equip.filter((x) => x !== 'anker'); if (!tpD.equip.includes('lh')) tpD.equip = tpD.equip.filter((x) => x !== 'rack');
+    if (['kh', 'kb', 'band', 'sling', 'lh'].some((x) => tpD.equip.includes(x))) tpD.equip = tpD.equip.filter((x) => x !== 'rucksack'); render(); },
+  'tp-apply': () => {
+    const d = tpD; if (isPreg() || !d || !d.place || !d.level) return;
+    const plans = tpPlans(d).map((p) => ({ id: 'p-' + uid(), prog: d.place, name: p.name, exercises: p.exercises }));
+    S.plans = [...S.plans.filter((p) => p.prog !== d.place), ...plans];
+    S.trainCfg = { ...(S.trainCfg || {}), [d.place]: { level: d.level, days: d.days, short: d.short, equip: d.equip, none: d.none, khKg: d.khKg, kbKg: d.kbKg, since: dayKey() } };
+    S.prog = d.place; if (S.profile) S.profile.trainDays = d.days;
+    tpD = null; save(); closeSheet(); render(); window.scrollTo(0, 0); toast('Plan übernommen');
+  },
   'edit-plan': (el) => openPlanEditor(el.dataset.id),
   'plan-row-add': () => { $('#plan-rows').insertAdjacentHTML('beforeend', window._planRow({ name: '', sets: 3, reps: '8–10' })); },
+  'plan-row-up': (el) => { const r = el.closest('.plan-row'); if (r.previousElementSibling) r.parentElement.insertBefore(r, r.previousElementSibling); },
   'plan-row-del': (el) => el.closest('.plan-row').remove(),
   'delete-plan': (el) => {
     if (!confirm('Plan löschen? Dein Trainingsverlauf bleibt erhalten.')) return;
@@ -3944,8 +4110,9 @@ const forms = {
     const names = fd.getAll('ex'); const sets = fd.getAll('sets'); const reps = fd.getAll('reps');
     const rests = fd.getAll('rest');
     const exercises = names.map((n, i) => ({ name: n.trim(), sets: Math.max(1, Math.min(10, num(sets[i]) || 3)), reps: reps[i].trim(), rest: num(rests[i]) || null })).filter((e) => e.name);
-    const id = form.dataset.id;
-    const plan = { id: id || 'p-' + uid(), name: fd.get('name').trim(), exercises };
+    const id = form.dataset.id; const old = S.plans.find((p) => p.id === id);
+    exercises.forEach((e, i) => { const o = old && old.exercises.find((x) => x.name === e.name); if (o) exercises[i] = { ...o, ...e }; });
+    const plan = { ...old, id: id || 'p-' + uid(), name: fd.get('name').trim(), exercises }; if (!old) S.prog = 'own';
     S.plans = id ? S.plans.map((p) => (p.id === id ? plan : p)) : [...S.plans, plan];
     save(); closeSheet(); render(); toast('Plan gespeichert');
   },
@@ -4071,6 +4238,7 @@ document.addEventListener('input', (e) => {
     clearTimeout(window._lt);
     window._lt = setTimeout(() => { if (t.value.trim().length > 15) fillNutrition(window.IdealOCR.parseNutrition(t.value), 'text'); }, 400);
   }
+  if (t.dataset.bind === 'tp-kg' && tpD) tpD[t.dataset.k] = tpKg(t.value);
   if (t.dataset.bind === 'set') { S.active.exercises[t.dataset.ex].sets[t.dataset.set][t.dataset.field] = t.value; save(); }
 });
 document.addEventListener('change', (e) => {

@@ -637,6 +637,58 @@ test('Training abschließen: Verlauf, Muskelkarte, relative Kraft', async () => 
   noErrors(p);
 });
 
+// Einheiten einer Übung im Abstand von drei Tagen, danach der Vorschlag für das nächste Training
+const vorschlag = (p, name, target, list, opt = {}) => evalS(p, ([n, t, l, o]) => {
+  S.workouts = l.map((sets, i) => ({ id: 'v' + i, planId: null, name: 'x', date: addDays(dayKey(), -(l.length - i) * 3 - (o.vor || 0)), duration: 1, volume: 0, ...(o.deload === i ? { deload: true } : {}),
+    exercises: [{ name: n, target: t, sets: sets.map(([kg, reps, done = true]) => ({ kg, reps, done })) }] }));
+  const e = newExercise(n, 3, t); return { stalled: e.stalled, kg: e.sug.kg, reps: e.sug.reps, next: e.sug.next || null };
+}, [name, target, list, opt]);
+const x3 = (kg, r) => [[kg, r], [kg, r], [kg, r]];
+
+test('Training: Vorschläge bei vielen Wiederholungen, Körpergewicht, Unterstützung, Pause und Entlastung', async () => {
+  const p = await openApp(srv.url, baseState());
+  assert.deepEqual(await vorschlag(p, 'Seitheben', '12–15', [12, 13, 14, 15].map((r) => x3(8, r))), { stalled: false, kg: 9, reps: 12, next: null });
+  assert.equal((await vorschlag(p, 'Liegestütz', '6–20', [8, 10, 12, 14].map((r) => x3(0, r)))).stalled, false);
+  assert.equal((await vorschlag(p, 'Bankdrücken', '6–8', [1, 2, 3, 4].map(() => x3(60, 7)))).stalled, true, 'echter Stillstand wird erkannt');
+  assert.equal((await vorschlag(p, 'Bankdrücken', '6–8', [[[60, 8], [60, 8, false], [60, 8, false]]])).kg, 60, 'ein Satz von dreien ist kein Grund für mehr Gewicht');
+  assert.equal((await vorschlag(p, 'Klimmzüge assistiert', '6–8', [x3(30, 8)])).kg, 25, 'weniger Unterstützung ist schwerer');
+  assert.equal((await vorschlag(p, 'Liegestütz', '6–20', [x3(0, 20), x3(0, 20)])).next, 'Liegestütz mit Füßen erhöht');
+  assert.equal((await vorschlag(p, 'Liegestütz', '6–20', [x3(0, 4), x3(0, 5)])).next, 'Liegestütz erhöht');
+  assert.equal((await vorschlag(p, 'Bankdrücken', '6–8', [x3(80, 8)], { vor: 20 })).kg, 72.5, 'nach Wochen Pause leichter');
+  assert.equal((await vorschlag(p, 'Bankdrücken', '6–8', [x3(80, 7), x3(72.5, 7)], { deload: 1 })).kg, 80, 'nach der Entlastung wieder volles Gewicht');
+  noErrors(p);
+});
+
+test('Trainingsplan: Fragen, Vorschau, Zuhause mit vorhandenen Gewichten, drei Tage der Reihe nach', async () => {
+  const p = await openApp(srv.url, baseState());
+  const wahl = (k, v) => p.click(`#sheet [data-action=tp-set][data-k=${k}][data-v="${v}"]`);
+  await p.click('#nav [data-nav=training]'); await p.click('[data-action=tp-open]'); assert.equal(await p.$('[data-action=tp-apply]'), null);
+  await wahl('place', 'gym'); await wahl('level', 2); await wahl('days', 3); await p.click('#sheet .tp-ex summary'); assert.match(await p.textContent('#sheet .tp-ex[open]'), /Häufiger Fehler/);
+  await p.click('[data-action=tp-apply]');
+  const folge = await evalS(p, () => { const o = []; for (let i = 0; i < 4; i++) { const n = nextPlan(); o.push(n.name.slice(-1)); S.workouts.push({ id: 'f' + i, planId: n.id, name: n.name, date: dayKey(), duration: 1, volume: 0, exercises: [] }); } S.workouts = []; return o.join(''); });
+  assert.equal(folge, 'ABCA');
+  await p.click('[data-action=tp-open]'); await wahl('place', 'home'); await p.click('[data-action=tp-eq][data-v=none]'); await wahl('level', 1); assert.match(await p.textContent('#sheet .hint'), /Rücken/);
+  await p.click('[data-action=tp-eq][data-v=kh]'); await p.fill('[data-bind=tp-kg]', '4 / 6 / 10,5'); await p.click('[data-action=tp-apply]');
+  const r = await evalS(p, () => ({ prog: S.prog, cfg: S.trainCfg.home.khKg, gym: S.plans.filter((x) => x.prog === 'gym').length, own: S.plans.filter((x) => !x.prog).length, ohne: S.plans.filter((x) => x.prog === 'home').flatMap((x) => x.exercises).filter((e) => !trainCue(e.name)).length }));
+  assert.deepEqual(r, { prog: 'home', cfg: [4, 6, 10.5], gym: 3, own: 2, ohne: 0 });
+  await p.click('#main [data-action=start-workout].primary'); assert.equal(await evalS(p, () => S.active.exercises[0].sets.length), 2, 'Einstieg: ein Satz weniger');
+  await p.click('button.chk'); assert.equal(await evalS(p, () => S.active.exercises[0].sets[0].done), false, 'leerer Satz zählt nicht');
+  await p.fill('[data-ex="0"][data-set="0"][data-field=kg]', '6'); await p.fill('[data-ex="0"][data-set="0"][data-field=reps]', '12'); await p.click('button.chk');
+  assert.deepEqual(await evalS(p, () => { const s = S.active.exercises[0].sets[1]; return [s.kg, s.reps, kgUp('Goblet Squat (KH)', 6)]; }), ['6', '12', 10.5]);
+  await evalS(p, () => swapExercise(0, 'Kniebeuge (Körpergewicht)', false));
+  assert.deepEqual(await evalS(p, () => S.active.exercises.slice(0, 2).map((e) => [e.name, e.sets.length])), [['Goblet Squat (KH)', 1], ['Kniebeuge (Körpergewicht)', 1]], 'erledigter Satz bleibt bei der alten Übung');
+  noErrors(p);
+});
+
+test('Training: in der Schwangerschaft keine fertigen Pläne und keine Steigerung', async () => {
+  const p = await openApp(srv.url, baseState({ workouts: workoutHistory(), settings: { restSec: 90, supp: { phase: 'preg' } } }));
+  await evalS(p, () => { S.profile.sex = 'f'; save(); go('training'); });
+  assert.match(await p.textContent('#main'), /Training in der Schwangerschaft/); assert.equal(await p.$('[data-action=tp-open]'), null);
+  assert.equal(await evalS(p, () => suggestNext('Bankdrücken', '6–8').kg), 75);
+  assert.equal(await evalS(p, () => { S.plans.push({ id: 'g', prog: 'gym', name: 'G', exercises: [] }); startWorkout('g'); return S.active; }), null);
+  noErrors(p);
+});
+
 // ---------------------------------------------------------------- Check-in, Kinderwunsch, Module
 test('Wochen-Check-in schätzt den echten Verbrauch', async () => {
   const weights = []; const diary = {};
@@ -1219,8 +1271,8 @@ test('Heute kurz: ein Hinweis, Vorschlag eintragen, Noch offen abhaken und zurü
   const p = await openApp(srv.url, baseState({ diary, pauses: [{ from: ago(1), to: today(), type: 'sick' }] }));
   // höchstens ein Hinweis offen, der Rest auf Tipp
   const notes = () => p.$$eval('.notes > :not(.notes-more)', (e) => e.length);
-  assert.equal(await notes(), 1); assert.ok(await p.$('.plan-hint')); assert.match(await p.textContent('.notes-more'), /noch 2 Hinweise/);
-  await p.click('.notes-more'); assert.equal(await notes(), 3); assert.ok(await p.$('.backup-hint')); await p.click('.notes-more'); assert.equal(await notes(), 1);
+  assert.equal(await notes(), 1); assert.ok(await p.$('.plan-hint')); const mehr = Number((await p.textContent('.notes-more')).match(/noch (\d) Hinweise/)[1]); assert.ok(mehr >= 2);   // je nach Wochentag einer mehr
+  await p.click('.notes-more'); assert.equal(await notes(), mehr + 1); assert.ok(await p.$('.backup-hint')); await p.click('.notes-more'); assert.equal(await notes(), 1);
   // Vorschlag landet bei einer Mahlzeit, die noch leer ist
   const top = await evalS(p, () => ({ type: topRec.type, kcal: Math.round(topRec.m.kcal), leer: !dayEntries(dayKey()).some((e) => e.meal === topRec.type) }));
   assert.ok(top.leer); await p.click('[data-action=suggest-top]');
