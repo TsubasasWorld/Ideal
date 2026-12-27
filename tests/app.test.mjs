@@ -1463,7 +1463,7 @@ test('Mobility-Daten: jeder Verweis stimmt, jede Figur zeichnet, vor dem Trainin
     for (const [id, u] of Object.entries(E)) { u.tausch.forEach((t) => { if (!E[t]) bad.push('Tausch ' + t); }); if (!MB.bereiche[u.bereich] || !MOB_POS[u.pos] || !u.text || !u.fehler || !u.leichter) bad.push('Feld ' + id); if (u.fig && /NaN|undefined/.test(mobFig(id, 'paar'))) bad.push('Figur ' + id); }
     Object.values(MB.vor).forEach((v) => { if (!mobRoutine(v)) bad.push(v); }); MB.tests.forEach((t) => t.a.forEach((x) => { if (x[2] && !mobRoutine(x[2])) bad.push(x[2]); }));
     return { bad, n: Object.keys(E).length, f: Object.values(E).filter((u) => u.fig).length, a: MB.ablaeufe.length }; });
-  assert.deepEqual(r.bad, []); assert.equal(r.n, 92); assert.equal(r.f, 92); assert.equal(r.a, 31); noErrors(p);
+  assert.deepEqual(r.bad, []); assert.equal(r.n, 100); assert.equal(r.f, 100); assert.equal(r.a, 33); noErrors(p);
 });
 
 test('Mobility-Ablauf: starten, Seite wechseln, Pause beim Weglegen, fertig hakt die Gewohnheit ab', async () => {
@@ -1750,4 +1750,13 @@ test('Beweglich und stark: neuer Ablauf steht zur Auswahl, läuft bis zum Ende u
   assert.deepEqual(r, { min: 12, neu: [] }); await evalS(p, () => { mobTab = 'alltag'; go('training'); trPage = 'andere'; render(); });
   await evalS(p, () => { const b = document.createElement('button'); b.dataset.action = 'mob-open'; b.dataset.id = 'stark-12'; actions['mob-open'](b); }); assert.match(await p.textContent('#sheet'), /Beweglich und stark 12.*Wirbel für Wirbel.*Taube mit Druck/s); await p.click('#sheet [data-action=mob-go]'); assert.match(await p.textContent('.mobi'), /Wirbel für Wirbel/);
   assert.equal(await evalS(p, () => { let g = 0; while (S.mobAct && g++ < 80) actions['mob-next'](); return !S.mobAct && g < 80; }), true); noErrors(p);
+});
+
+test('Hüftkreise 5 und Starke Hüfte: beide Abläufe laufen bis zum Ende, in der Schwangerschaft kein Vorschlag', async () => {
+  const p = await openApp(srv.url, baseState());
+  for (const id of ['hueftkreise-5', 'ziel-huefte-stark']) {
+    const r = await evalS(p, (id) => { const b = document.createElement('button'); b.dataset.id = id; actions['mob-open'](b); const t = document.getElementById('sheet').textContent; const fehlt = mobList(mobRoutine(id)).filter((x) => !t.includes(MB.uebungen[x.id].name)); const still = mobList(mobRoutine(id)).filter((x) => figSvg(MB.uebungen[x.id].fig, 0) === figSvg(MB.uebungen[x.id].fig, 0.6)); actions['mob-go'](b); let g = 0; while (S.mobAct && g++ < 80) actions['mob-next'](); return { fehlt, still, fertig: !S.mobAct }; }, id);
+    assert.deepEqual(r, { fehlt: [], still: [], fertig: true });
+  }
+  assert.equal(await evalS(p, () => { closeSheet(); S.profile.sex = 'f'; S.settings.supp = { ...(S.settings.supp || {}), phase: 'preg' }; go('training'); return isPreg() && !document.body.textContent.includes('Starke Hüfte'); }), true); noErrors(p);
 });

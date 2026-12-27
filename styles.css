@@ -765,7 +765,7 @@ main a:not(.btn), #sheet a:not(.btn) { color: inherit; }
 .fig .ding { fill: none; stroke: color-mix(in srgb, var(--accent) 28%, var(--bg)); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; } .fig .scheibe { fill: color-mix(in srgb, var(--accent) 28%, var(--bg)); }
 .figur { position: relative; width: min(100%, 300px); aspect-ratio: 180 / 170; margin: 0 auto; }
 .figur.flip { transform: scaleX(-1); }
-.figur small { position: absolute; left: 0; top: 0; font-size: 14px; color: var(--muted); } .figur.flip small { transform: scaleX(-1); } .rows .figur small { display: none; } .fig .stange { stroke: #F2C230; stroke-width: 5; } .fig .matte { stroke-width: 2; }
+.figur small { position: absolute; left: 0; top: 0; font-size: 14px; color: var(--muted); } .figur.flip small { transform: scaleX(-1); } .rows .figur small { display: none; } @media (max-height: 640px) { .mobi .figur small { display: none; } } .fig .stange { stroke: #F2C230; stroke-width: 5; } .fig .matte { stroke-width: 2; }
 .figur.paar { display: grid; grid-template-columns: 1fr 1fr; width: 100%; max-width: 420px; aspect-ratio: 360 / 170; }
 body.mobi-on #nav { display: none; }
 body.mobi-on #main { padding-top: 0; padding-bottom: 0; }
