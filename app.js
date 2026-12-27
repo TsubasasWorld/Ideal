@@ -37,7 +37,7 @@ function weekStart(k = dayKey()) { const d = keyToDate(k); const wd = (d.getDay(
 
 // ---------------------------------------------------------------- Daten
 const STORE_KEY = 'ideal-v1';
-const APP_VERSION = '2026-12-27.4';
+const APP_VERSION = '2026-12-27.5';
 const MEALS = [['breakfast', 'Frühstück'], ['lunch', 'Mittagessen'], ['dinner', 'Abendessen'], ['snack', 'Snacks']];
 const ACTIVITY = [
   [1.3, 'Wenig (unter 5.000 Schritte)'],
@@ -1182,7 +1182,7 @@ function bodySvg(sets, lastDays) {
   if (!BODY) { loadBody(); return '<div class="empty small">Grafik lädt…</div>'; }
   const side = (s) => `<svg class="body" viewBox="${BODY[s].viewBox}" role="img" aria-label="Körper ${s === 'front' ? 'vorne' : 'hinten'}">${Object.entries(BODY[s].parts).map(([slug, ds]) => {
     const m = SLUG_MUSCLE[slug]; const col = m ? muscleColor(m, sets, lastDays) : null;
-    return ds.map((d) => `<path d="${d}" fill="${col || 'var(--line)'}"${m ? ` data-m="${m}"` : ''}><title>${m || ''}</title></path>`).join('');
+    return ds.map((d) => `<path d="${d}" fill="${col || 'var(--line)'}"${m ? ` data-m="${m}"${isPreg() ? '' : ` data-action="mu-open" data-v="${m}"`}` : ''}><title>${m || ''}</title></path>`).join('');
   }).join('')}</svg>`;
   return `<div class="bodymap">${side('front')}${side('back')}</div>`;
 }
@@ -1194,7 +1194,7 @@ function muscleCard() {
   return `<div class="card"><div class="row between"><h2>Muskeln</h2></div>
     <div class="seg mm">${[['volume', 'Volumen'], ['recovery', 'Erholung'], ['untrained', 'Vernachlässigt']].map(([m, l]) => `<button class="${mmMode === m ? 'on' : ''}" data-action="mm-mode" data-m="${m}">${l}</button>`).join('')}</div>
     ${bodySvg(sets, lastDays)}
-    <p class="muted small" style="margin:4px 0 0">${legend}</p>
+    <p class="muted small" style="margin:4px 0 0">${legend}${isPreg() ? '' : '<br>Tipp auf einen Muskel, dann siehst du passende Übungen.'}</p>
     <details><summary>Sätze pro Muskel · letzte 7 Tage</summary>
     ${MUSCLES.map((m) => { const v = sets[m]; const col = v >= 8 ? 'var(--good)' : v >= 4 ? 'var(--mid)' : 'var(--line)';
       return `<div class="bar mus"><div class="lbl"><span>${m}${lastDays[m] !== undefined ? ` <span class="muted small">· vor ${lastDays[m] === 0 ? 'heute' : lastDays[m] === 1 ? '1 Tag' : lastDays[m] + ' Tagen'}</span>` : ''}</span><span class="num ${v >= 8 ? 'good' : 'muted'}">${fmt(v, v % 1 ? 1 : 0)}</span></div>
@@ -2394,7 +2394,7 @@ const views = {
     if (S.cook) return viewCook();
     const meal = gdMeal || mealNow();
     return `<header class="top"><h1>Gerichte</h1></header>
-      <ul class="rows" style="margin-top:20px">${rowBtn({ act: 'dh-open', label: 'Was hab ich daheim?', sub: 'Zutaten antippen, passende Gerichte sehen' })}${rowBtn({ act: 'kp-open', label: 'Kochplan', sub: 'Zwei oder drei Gerichte zugleich, Schritt für Schritt' })}</ul>
+      <ul class="rows" style="margin-top:20px">${rowBtn({ act: 'dh-open', label: 'Was hab ich daheim?', sub: 'Zutaten antippen, passende Gerichte sehen' })}${rowBtn({ act: 'kp-open', label: 'Kochplan', sub: 'Zwei oder drei Gerichte zugleich, Schritt für Schritt' })}${rowBtn({ act: 'sh-open', label: 'Shake zusammenstellen', sub: 'Zutaten antippen, Mengen kommen von selbst' })}</ul>
       <div class="card gd-filter">
         <input type="search" data-bind="gd-q" placeholder="Gericht suchen …" autocomplete="off" value="${esc(gdQ)}">
         <div class="chips scroll">${GD_TYPES.map(([id, l]) => `<button class="chip ${meal === id ? 'on' : ''}" data-action="gd-meal" data-v="${id}">${l}</button>`).join('')}</div>
@@ -4444,6 +4444,7 @@ document.addEventListener('input', (e) => {
   }
   if (t.dataset.bind === 'ca-min' && caD) caD.min = t.value;
   if (t.dataset.bind === 'so') zwChange(t);
+  if (t.dataset.bind === 'ch-n') chN = t.value;
   if (t.dataset.bind === 'kp-q') { kpQ = t.value; const at = t.selectionStart; render(); const n = $('[data-bind=kp-q]'); if (n) { n.focus(); n.setSelectionRange(at, at); } }
   if (t.dataset.bind === 'tp-kg' && tpD) tpD[t.dataset.k] = tpKg(t.value);
   if (t.dataset.bind === 'set') { trSetVal(t.dataset.ex, t.dataset.set, t.dataset.field, t.value); t.style.width = trCh(t.value); }
@@ -4646,7 +4647,7 @@ const planSizes = (p) => [1, ...p.sizes.slice(0, p.people - 1)];
 const planUnits = (plan) => (plan.sizes ? plan.sizes.reduce((a, x) => a + x, 0) : plan.people);
 const planPer = (d, r) => r.pp || r.total / d.portions;   // Gramm in deiner Portion
 const sizeText = (x) => `${fmt(x, Number.isInteger(x) ? 0 : Number.isInteger(x * 10) ? 1 : 2)}-fache`;
-function planSig(p) { return [p.people, p.cookDays, p.dishes, p.days, +p.lunch, +p.dinner, +p.tk, +p.preg, [...p.dislike].sort().join('|')].join(';') + (p.breakfast ? ';b' : '') + (p.snack ? ';s' : '') + (p.start === 'tomorrow' ? ';t' : '') + (planSizes(p).some((x) => x !== 1) ? ';z' + planSizes(p).join() : '') + (planStil(p) !== 'bal' ? ';' + planStil(p) : '') + (kueche() !== 'mixed' ? ';' + kueche() : ''); }
+function planSig(p) { return [p.people, p.cookDays, p.dishes, p.days, +p.lunch, +p.dinner, +p.tk, +p.preg, [...p.dislike].sort().join('|')].join(';') + (p.breakfast ? ';b' : '') + (p.snack ? ';s' : '') + (p.start === 'tomorrow' ? ';t' : '') + (planSizes(p).some((x) => x !== 1) ? ';z' + planSizes(p).join() : '') + (planStil(p) !== 'bal' ? ';' + planStil(p) : '') + (kueche() !== 'mixed' ? ';' + kueche() : '') + (p.home ? `;h${[...(S.daheim || [])].sort().join()}` : ''); }
 function planFood(name) {
   if (!planFoodMap) { allFoods(); planFoodMap = new Map(allFoods.basics.map((f) => [f.name, f])); }
   return planFoodMap.get(name) || null;
@@ -4686,6 +4687,7 @@ function planWeight(t) {
   if (t.fixed) w += 1.5;
   if (dietStyle() === 'med' && (t.diet || []).includes('med')) w *= 3;
   if (t.styles.includes('prep')) w += 0.5; else w *= 0.4;
+  if ((S.planPrefs || {}).home && (S.daheim || []).length) { const n = dhNeed(t); const h = n.filter((x) => S.daheim.includes(x)).length; w *= h ? 1 + 6 * h / n.length : 0.4; }   // von daheim zuerst
   if ((S.planHistory || []).includes(t.name)) w *= 0.15;   // letzte Woche schon gehabt
   return w;
 }
@@ -4894,7 +4896,7 @@ function openPlanner() {
     ${P.people > 1 && P.preg ? '<p class="small muted" style="margin:4px 0 0">In der Schwangerschaft nicht abnehmen: Rechnet deine Portion mit Defizit, darf ihre größer sein – nach Hunger, im Zweifel Ärztin oder Hebamme fragen.</p>' : ''}
     <label>Kochtage</label><div class="chips">${[[1, `1 (${wdOf(0)})`], [2, `2 (${wdOf(0)} + ${wdOf(3)})`]].map(([n, l]) => chip('cookDays', n, l, P.cookDays === n)).join('')}</div>
     <label>Gerichte pro Kochtag</label><div class="chips">${[1, 2, 3, 4].map((n) => chip('dishes', n, n, P.dishes === n)).join('')}</div>
-    <div class="chips" style="margin-top:12px">${chip('tk', P.tk ? 0 : 1, 'Nur TK-Gemüse', P.tk)}${chip('preg', P.preg ? 0 : 1, 'Schwangerschaft im Haushalt', P.preg)}</div>
+    <div class="chips" style="margin-top:12px">${chip('tk', P.tk ? 0 : 1, 'Nur TK-Gemüse', P.tk)}${chip('preg', P.preg ? 0 : 1, 'Schwangerschaft im Haushalt', P.preg)}${chip('home', P.home ? 0 : 1, 'Von daheim zuerst', P.home)}</div>${P.home ? `<p class="small muted" style="margin:4px 0 0">${(S.daheim || []).length ? `Bevorzugt Gerichte mit: ${esc(S.daheim.join(', '))}.` : 'Tipp zuerst unter Gerichte bei „Was hab ich daheim?“ an, was du hast.'}</p>` : ''}
     <label>Mag ich nicht <span class="muted small">(${P.dislike.length} gewählt)</span></label>
     ${ing.length > 12 ? '<input type="search" data-bind="plan-q" placeholder="Zutat suchen …" autocomplete="off">' : ''}
     <div class="chips" id="plan-dis" style="max-height:170px;overflow:auto">${ing.map((n) => `<button class="chip ${P.dislike.includes(n) ? 'on' : ''}" data-action="plan-dis" data-v="${esc(n)}" data-q="${esc(planClean(n).toLowerCase())}">${esc(planClean(n))}</button>`).join('')}</div>
@@ -4928,7 +4930,7 @@ Object.assign(actions, {
     const p = planPrefs(); const k = el.dataset.k; const v = Number(el.dataset.v);
     if (PLAN_SLOTS.includes(k)) { if (!v && !PLAN_SLOTS.some((x) => x !== k && p[x])) return toast('Mindestens eine Mahlzeit'); p[k] = !!v; }
     else if (k === 'start') p.start = el.dataset.v;
-    else if (k === 'tk' || k === 'preg') p[k] = !!v;
+    else if (k === 'tk' || k === 'preg' || k === 'home') p[k] = !!v;
     else p[k] = v;
     save(); planOpenPrefs = true; planRefresh();
   },
@@ -5454,7 +5456,7 @@ document.addEventListener('visibilitychange', () => {
 // ---------------------------------------------------------------- Start
 melder = Melder.create({ merker: 'ideal-melder-v1', termine: remindList });
 try { abgleich = Abgleich.create({ daten: () => S, melde: abgleichZeigen }); abgleich.runde(); } catch (e) { /* ohne Abgleich läuft die App wie gewohnt */ }
-Object.assign(actions, MOB_ACTIONS, KR_ACTIONS, STIL_ACTIONS, KU_ACTIONS, ZW_ACTIONS, COACH_ACTIONS, TR_ACTIONS); Object.assign(forms, STIL_FORMS);
+Object.assign(actions, MOB_ACTIONS, KR_ACTIONS, STIL_ACTIONS, KU_ACTIONS, ZW_ACTIONS, COACH_ACTIONS, TR_ACTIONS, PLUS_ACTIONS); Object.assign(forms, STIL_FORMS);
 if (S.mobAct && S.mobAct.end) mobPause();
 if (S.krAct && S.krAct.since) { S.krAct.since = Math.max(S.krAct.since, Date.now() - 1000); krPause(); }
 soLoop();

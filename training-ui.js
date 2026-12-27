@@ -50,6 +50,7 @@ function trMain() {
     ${coach ? trCoach() : preg ? pregTrainCard() : trHero()}
     ${preg ? '' : deloadCard()}
     <ul class="rows tr-more">${preg ? '' : trRow({ act: 'tr-go', data: 'data-v="andere"', label: 'Andere Einheit', sub: 'Zweiter Plan, Beweglichkeit, kurze Einheiten' })}
+      ${!preg && S.kbk ? kkRow() : ''}${!preg && S.ch ? chRow() : ''}
       ${krCardioRow()}
       ${trRow({ act: 'tr-go', data: 'data-v="plaene"', label: 'Meine Pläne', sub: names.slice(0, 3).join(', ') || 'Plan holen oder selber anlegen' })}
       ${trRow({ act: 'tr-go', data: 'data-v="rueck"', label: mod('muscles') ? 'Trainings und Muskeln' : 'Letzte Trainings', sub: last ? `Zuletzt ${last.date === dayKey() ? 'heute' : last.date === addDays(dayKey(), -1) ? 'gestern' : `am ${fmtDay(last.date)}`}` : 'Noch keine Trainings' })}
@@ -81,13 +82,14 @@ const trHead = (t) => `<header class="top tr-sub"><button data-action="tr-go" da
 const trSec = (t, rows) => `<section><h2 class="tr-h">${t}</h2><ul class="rows">${rows}</ul></section>`;
 const TR_KURZ = [['ohne', 'Ohne Geräte'], ['kb', 'Kettlebell'], ['tragen', 'Farmers Walk'], ['zehn', 'Zehn Minuten'], ['heer', 'Militär'], ['proben', 'Kleine Proben']];
 function trKurzSub(tab) {
-  if (tab === 'kb') return 'Kurze Runden mit einer Kugel'; if (tab === 'zehn') return 'So viele Runden wie möglich'; if (tab === 'heer') return 'Navy SEALs, Soldatentest, Rucksackmarsch'; if (tab === 'tragen') return 'Schwer tragen, aufrecht gehen';
+  if (tab === 'kb') return 'Kurs für sechs Wochen, kurze Runden'; if (tab === 'zehn') return 'So viele Runden wie möglich'; if (tab === 'heer') return 'Navy SEALs, Soldatentest, Rucksackmarsch'; if (tab === 'tragen') return 'Schwer tragen, aufrecht gehen';
   const l = tab === 'proben' ? KR.proben.map((p) => KR.moves[p.id].name) : KR.sessions.filter((s) => (s.tab || s.g || 'ohne') === tab).map((s) => s.name); return esc(l.slice(0, 3).join(', '));
 }
 function trAndere() {
   const x = coachShown() ? coachNow() : null; const today = x && x.plan ? x.plan.id : x ? null : (nextPlan() || {}).id;
   return `${trHead('Andere Einheit')}
-    ${trSec('Krafttraining', curPlans().filter((p) => p.id !== today).map(trPlanRow).join('') + trRow({ act: 'start-workout', data: 'data-id=""', label: 'Freies Training', sub: 'Übungen selber aussuchen' }))}
+    ${trSec('Krafttraining', curPlans().filter((p) => p.id !== today).map(trPlanRow).join('') + trRow({ act: 'start-workout', data: 'data-id=""', label: 'Freies Training', sub: 'Übungen selber aussuchen' }) + trRow({ act: 'mu-open', label: 'Übung für einen Muskel', sub: 'Körper antippen, passende Übungen sehen' }))}
+    ${trSec('Zwischendurch', trRow({ act: 'eu-open', label: 'Eine Übung', sub: 'Eine Minute, ohne Umziehen' }) + chRow())}
     ${mobCard()}
     ${trSec('Kurz und anders', TR_KURZ.map(([v, l]) => trRow({ act: 'kr-list', data: `data-v="${v}"`, label: l, sub: trKurzSub(v) })).join(''))}`;
 }

@@ -51,6 +51,10 @@ Persönliche iPhone-App ohne App Store und ohne Entwickler-Lizenz:
 
 **Kochplan** (`kueche.js`) – zwei oder drei Gerichte zugleich, Schritt für Schritt mit Uhren, am Ende Boxen einlagern.
 
+**Zwischendurch und Kettlebell-Kurs** (`plus.js`) – 30 Tage (eine Übung, Mengen aus dem eigenen Test, Auslassen kostet nichts), Eine Übung zwischendurch, Übung für einen Muskel (Körper antippen, Kräftigen und Dehnen nach Geräten), Kettlebell-Kurs über sechs Wochen. Angeregt von Darebee, MuscleWiki und dem E-Book von Samuel Coeln; Texte, Mengen und Zeichnungen sind eigene. In der Schwangerschaft aus.
+
+**Shake zusammenstellen** (`plus.js`) – Zutaten antippen, Kalorien und Eiweiß wählen, die App rechnet Küchenmengen aus. Der Wochenplaner kann Zutaten von daheim bevorzugen.
+
 **Eine Box, drei Geschmäcker** (`coach.js`) – nach dem Eintragen einer Box drei kalt gerührte Saucen zur Wahl, zuerst die, die am längsten nicht dran waren.
 
 **Abwechslung und Ausdauer** (`kreativ.js`, `kreativ-ui.js`) – Kettlebell-Flows, Militär-Workouts, „Zehn Minuten“ mit Rundenrekord, Kartenspiel, Tiergang und kleine Proben mit Bestwert. Ausdauer mit Minuten und Redetest, das Wochenziel wächst von 60 bis 150 Minuten. Bringt keine kcal-Gutschrift.
@@ -167,7 +171,7 @@ Sprüche anpassen: `quotes.json` bearbeiten (gilt für App und Widget). Ohne `AP
 
 ## Tests
 
-106 automatische Tests prüfen die Hauptabläufe (Essen, Suche, Etiketten-Parser, Favoriten, Plan für morgen, Naschen, Supplemente, Schritte, Training, Check-in, Wochenplaner, Boxen, Module, Backup, Yazio-Import, Muster, Backup-Erinnerung, Meal-Prep, Portionen, Bewertung, neue Lebensmittellisten, Supplement-Check, Beste Wahl unterwegs, Diät-Pause, Wochenkonto, Meal-Prep für 2, schlankes Dashboard, „Heute“ anpassen, Supplement-Check für alle, Einnahmezeiten, Supplement-Rhythmus, Blutwerte/Vorrat/Eiweiß pro Mahlzeit/Tempo, Sattmacher, Tempo mit einem Jahr Daten) in einem simulierten iPhone:
+111 automatische Tests prüfen die Hauptabläufe (Essen, Suche, Etiketten-Parser, Favoriten, Plan für morgen, Naschen, Supplemente, Schritte, Training, Check-in, Wochenplaner, Boxen, Module, Backup, Yazio-Import, Muster, Backup-Erinnerung, Meal-Prep, Portionen, Bewertung, neue Lebensmittellisten, Supplement-Check, Beste Wahl unterwegs, Diät-Pause, Wochenkonto, Meal-Prep für 2, schlankes Dashboard, „Heute“ anpassen, Supplement-Check für alle, Einnahmezeiten, Supplement-Rhythmus, Blutwerte/Vorrat/Eiweiß pro Mahlzeit/Tempo, Sattmacher, Tempo mit einem Jahr Daten) in einem simulierten iPhone:
 
 ```bash
 npm install
