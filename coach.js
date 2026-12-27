@@ -51,10 +51,20 @@ function coachFun(short) {
   const last = (s) => (S.extra || []).map((x) => (x.sid === s.id ? x.date : '')).sort().pop() || ''; const rang = (s) => (s.g === 'kb' ? 0 : s.g === 'heer' ? 1 : 2);
   return l.sort((a, b) => last(a).localeCompare(last(b)) || rang(a) - rang(b))[0];
 }
-function coachMob(st, soft, short) {
-  const c = mobCfg(); if (short) return mobRoutine('taeglich-5'); if (c.prog && !soft) return mobRoutine(`prog:${c.prog.id}`); if (soft) return mobRoutine('abend-8');
-  if ((S.profile || {}).age >= 65) return mobRoutine('ruhig-sessel');
-  const no = { schulter: 'ziel-schultern-bws', nacken: 'ziel-schultern-bws', huefte: 'ziel-huefte', knie: 'ziel-huefte', ruecken: 'ziel-ruecken' }[(zwOn() || {}).id]; const l = ['ganz-10', 'ziel-huefte', 'ziel-schultern-bws', 'ziel-ruecken'].filter((x) => x !== no); return mobRoutine(l[(S.mobility || []).filter((m) => m.kind !== 'vor').length % l.length]);
+// Welcher Ablauf passt: nach den Muskeln vom letzten Training, zuletzt Gemachtes kommt später wieder
+const MOB_MEIDEN = { huefte: 'hueftkreise-5 ziel-huefte ziel-huefte-stark stark-12', knie: 'hueftkreise-5 ziel-huefte ziel-huefte-stark stark-12', ruecken: 'ziel-ruecken ziel-huefte-stark stark-12', schulter: 'ziel-schultern-bws stark-12', nacken: 'ziel-schultern-bws',
+  handgelenk: 'hueftkreise-5 stark-12', ellbogen: 'ziel-huefte-stark stark-12', sprung: 'stark-12' };
+function coachMob(soft, short) {   // { rt, why }
+  const c = mobCfg(); if (c.prog && !soft && !short) return { rt: mobRoutine(`prog:${c.prog.id}`) }; if (soft && !short) return { rt: mobRoutine('abend-8') };
+  if (!short && (S.profile || {}).age >= 65) return { rt: mobRoutine('ruhig-sessel') };
+  const no = (MOB_MEIDEN[(zwOn() || {}).id] || '').split(' '); const l = (S.mobility || []).filter((m) => m.kind !== 'vor'); const last = (id) => l.filter((m) => m.rt === id).map((m) => m.date).sort().pop() || '';
+  const pick = (ids) => ids.filter((id) => !no.includes(id) && !(id.includes('stark') && l.length < 3)).sort((a, b) => last(a).localeCompare(last(b)))[0];   // Kraft in der Endposition erst nach ein paar ruhigen Einheiten
+  if (short) return { rt: mobRoutine((S.profile || {}).age >= 65 ? 'taeglich-5' : pick(['taeglich-5', 'hueftkreise-5'])) };
+  const on = (k) => S.workouts.filter((w) => w.date === k); const heute = on(dayKey()); const m = new Set((heute.length ? heute : on(addDays(dayKey(), -1))).flatMap((w) => coachMain({ exercises: w.exercises.filter((e) => e.sets.some((s) => s.done && !s.warm)) })));
+  const unten = ['Quadrizeps', 'Beinbeuger', 'Gesäß'].some((x) => m.has(x)); const oben = ['Brust', 'Rücken', 'Schultern'].some((x) => m.has(x)); const wann = heute.length ? 'Heute' : 'Gestern';
+  if (unten && !oben) { const id = pick(['hueftkreise-5', 'ziel-schultern-bws', 'ziel-ruecken']); if (id) return { rt: mobRoutine(id), why: `${wann} waren die Beine dran, deshalb ${heute.length ? 'jetzt' : 'heute'} nur locker bewegen.` }; }
+  if (oben && !unten) { const id = pick(['ziel-huefte-stark', 'ziel-huefte', 'hueftkreise-5']); if (id) return { rt: mobRoutine(id), why: `${wann} war der Oberkörper dran, deshalb kommt ${heute.length ? 'jetzt' : 'heute'} die Hüfte.` }; }
+  return { rt: mobRoutine(pick(unten ? ['hueftkreise-5', 'ganz-10', 'ziel-schultern-bws', 'ziel-ruecken'] : ['stark-12', 'ziel-huefte-stark', 'ganz-10', 'ziel-huefte', 'ziel-schultern-bws', 'ziel-ruecken'])) };
 }
 const coachList = (l) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} und ${l[l.length - 1]}` : l[0] || '');
 // Was heute auf der Karte steht: { kind, title, sub, why, go: [Aktion, data], btn }
@@ -83,7 +93,7 @@ function coachNow() {
     const pain = zw.out.length ? ` ${ZW[S.pain.id].name}: ${S.pain.phase > 1 ? `${zw.out.length === 1 ? 'eine Übung' : `${zw.out.length} Übungen`} mit weniger Gewicht` : `${zw.out.length === 1 ? 'eine Übung ist' : `${zw.out.length} Übungen sind`} angepasst`}.` : '';
     return { kind, plan, light, ex, title: plan.name, sub: `${coachMin(ex)} Min. · ${ex.length} ${ex.length === 1 ? 'Übung' : 'Übungen'}${deloadActive() ? ' · Entlastungswoche' : ''}`, why: own + why + pain, go: ['coach-kraft', ''], btn: 'Training starten' };
   }
-  if (kind === 'mob') { const rt = coachMob(st, tired, c.short); return { kind, title: 'Beweglichkeit', sub: `${rt.name} · ${mobMin(mobList(rt))} Min.`, why: own + (gap === 1 ? 'Gestern war Krafttraining. Die Muskeln bauen heute auf, die Gelenke dürfen sich bewegen.' : `Diese Woche ${st.mob} von 3 Einheiten für die Beweglichkeit.`), go: ['mob-open', `data-id="${rt.id}"`], btn: "Los geht's" }; }
+  if (kind === 'mob') { const { rt, why } = coachMob(tired, c.short); return { kind, title: 'Beweglichkeit', sub: `${rt.name} · ${mobMin(mobList(rt))} Min.`, why: own + (why || (gap === 1 ? 'Gestern war Krafttraining. Die Muskeln bauen heute auf, die Gelenke dürfen sich bewegen.' : `Diese Woche ${st.mob} von 3 Einheiten für die Beweglichkeit.`)), go: ['mob-open', `data-id="${rt.id}"`], btn: "Los geht's" }; }
   if (kind === 'spass') { const s = spass; return { kind, title: s.name, sub: `${s.g === 'kb' ? 'Kettlebell' : s.g === 'heer' ? 'Militär' : 'Ohne Geräte'} · ${s.min} Min.`, why: `${own}${s.wozu}.${s.id === 'soldat' ? '' : ' Einmal pro Woche darf es etwas anderes sein.'}`, go: ['kr-open', `data-id="${s.id}"`], btn: "Los geht's" }; }
   if (kind === 'ausdauer') { const beine = zwOn() && ['knie', 'huefte', 'sprung'].includes(S.pain.id); const last = beine ? { art: 'rad', name: 'locker Radfahren' } : (S.extra || []).filter((x) => x.kind === 'cardio' && x.art !== 'rucksack').pop(); const art = last ? last.art : 'gehen'; const min = c.short || tired ? 10 : Math.max(10, Math.min(45, Math.ceil(Math.max(20, Math.min(30, st.cgoal - st.cardio)) / 5) * 5));
     return { kind, title: `${min} Minuten ${art === 'gehen' ? 'flott gehen' : esc(last.name)}`, sub: 'Du sollst dabei noch reden können', why: `${own}Diese Woche hast du ${st.cardio} von ${st.cgoal} Minuten Ausdauer.`, go: ['ca-open', `data-art="${esc(art)}" data-min="${min}"`], btn: 'Erledigt, eintragen' }; }

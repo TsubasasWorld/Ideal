@@ -37,7 +37,7 @@ Persönliche iPhone-App ohne App Store und ohne Entwickler-Lizenz:
 
 **Pläne zum Aussuchen** (`training2.js`) – 13 weitere Pläne für Studio und zuhause (u. a. Push/Pull/Beine, Kraft, Po und Beine, 20 Minuten, Wieder einsteigen, Kettlebell, Bänder, ab 60) und 68 zusätzliche Übungen mit Anleitung und Sicherheitshinweis. „Wenig Zeit diese Woche?“ macht aus dem eigenen Plan eine kurze Einheit zum Halten. Beim Abnehmen zählt gehaltene Kraft als Erfolg, bei echtem Rückgang nennt die App eine Ursache.
 
-**Mobility** (`mobility.js`, `mobility-ui.js`) – 100 Übungen, 33 geführte Abläufe von 3 bis 20 Minuten, drei 4-Wochen-Programme, Aufwärmen vor und Ausklang nach dem Training, freiwilliger Selbst-Check. Mit gezeichneter Figur, Countdown, Seitenwechsel und Ton. In der Schwangerschaft schlägt die App keine Abläufe vor.
+**Mobility** (`mobility.js`, `mobility-ui.js`) – 100 Übungen, 33 geführte Abläufe von 3 bis 20 Minuten, drei 4-Wochen-Programme, Aufwärmen vor und Ausklang nach dem Training, freiwilliger Selbst-Check. Mit gezeichneter Figur, Countdown, Seitenwechsel, Tönen und einer deutschen Stimme, die Übung, Seite und Wechsel ansagt (vom Gerät, ohne Internet; Stimme, nur Töne oder stumm). In der Schwangerschaft schlägt die App keine Abläufe vor.
 
 **Coach** (`coach.js`) – sagt oben im Training, was heute dran ist und warum: Kraft, Beweglichkeit, Abwechslung, Ausdauer oder frei. Feste Regeln am Handy (Wochenziel, Erholung je Muskel, Morgen-Check, Pausen), Knöpfe für wenig Zeit, müde, zuhause und etwas anderes, dazu die Wochenvorschau. In der Schwangerschaft aus.
 
@@ -167,7 +167,7 @@ Sprüche anpassen: `quotes.json` bearbeiten (gilt für App und Widget). Ohne `AP
 
 ## Tests
 
-104 automatische Tests prüfen die Hauptabläufe (Essen, Suche, Etiketten-Parser, Favoriten, Plan für morgen, Naschen, Supplemente, Schritte, Training, Check-in, Wochenplaner, Boxen, Module, Backup, Yazio-Import, Muster, Backup-Erinnerung, Meal-Prep, Portionen, Bewertung, neue Lebensmittellisten, Supplement-Check, Beste Wahl unterwegs, Diät-Pause, Wochenkonto, Meal-Prep für 2, schlankes Dashboard, „Heute“ anpassen, Supplement-Check für alle, Einnahmezeiten, Supplement-Rhythmus, Blutwerte/Vorrat/Eiweiß pro Mahlzeit/Tempo, Sattmacher, Tempo mit einem Jahr Daten) in einem simulierten iPhone:
+106 automatische Tests prüfen die Hauptabläufe (Essen, Suche, Etiketten-Parser, Favoriten, Plan für morgen, Naschen, Supplemente, Schritte, Training, Check-in, Wochenplaner, Boxen, Module, Backup, Yazio-Import, Muster, Backup-Erinnerung, Meal-Prep, Portionen, Bewertung, neue Lebensmittellisten, Supplement-Check, Beste Wahl unterwegs, Diät-Pause, Wochenkonto, Meal-Prep für 2, schlankes Dashboard, „Heute“ anpassen, Supplement-Check für alle, Einnahmezeiten, Supplement-Rhythmus, Blutwerte/Vorrat/Eiweiß pro Mahlzeit/Tempo, Sattmacher, Tempo mit einem Jahr Daten) in einem simulierten iPhone:
 
 ```bash
 npm install

@@ -97,11 +97,19 @@ function krGo() {
   unlockAudio(); S.krAct = { id: s.id, i: 0, used: 0, since: Date.now(), cnt: 0, ...(s.art === 'karten' ? { deck: krShuffle(krDeck) } : {}), ...(s.art === 'zehn' ? { laps: [], size: krSize(s.id) } : {}) };
   closeSheet(); view = 'training'; if (s.art === 'karten' || s.art === 'runden') krPhase('work'); else krPhase('ready'); window.scrollTo(0, 0);
 }
+function krSag(a, s) {   // Ansage zu Beginn einer Phase
+  const w = a.phase === 'work'; const i = a.phase === 'rest' ? a.i + 1 : a.i; const vor = w ? '' : a.phase === 'ready' ? 'Bereitmachen. ' : 'Pause. Danach: ';
+  if (s.art === 'karten') { const c = krCard(a.deck[a.i]); return `${c.n} mal ${KR.moves[s.t[c.suit][0]].name}.`; }
+  if (s.art === 'zehn' || s.art === 'dauer') return w ? 'Los.' : `Bereitmachen. ${s.name}.`;
+  const l = s.art === 'takt' || s.wechsel ? [s.t[i % s.t.length]] : s.t; const stufe = s.leiter && s.leiter[Math.min(i, s.leiter.length - 1)];
+  if (l.length === 1) { const n = s.art === 'takt' || s.art === 'probe' ? KR.moves[l[0][0]].name : krAmount(l[0]); return w && s.art === 'probe' ? 'Los.' : `${vor}${n}.`; }
+  return `${vor}${stufe ? `Stufe ${stufe}` : `Runde ${i + 1}`}.`;
+}
 function krPhase(ph) {
   const a = S.krAct; const s = krFind(a.id); a.phase = ph; delete a.left; delete a.end; krBeepAt = null;
   const sec = ph === 'ready' ? 5 : ph === 'rest' ? (s.art === 'takt' ? s.aus : s.pause) : s.art === 'minute' ? 60 : s.art === 'takt' ? (s.zeiten ? s.zeiten[a.i % s.t.length] : s.an) : s.art === 'dauer' || s.art === 'zehn' ? s.sek : 0;
   if (sec) a.end = Date.now() + sec * 1000; else a.t0 = krUsed(a);
-  mobTone(ph === 'work' ? [660] : [440]); save(); render(); krLoop();
+  mobTone(ph === 'work' ? [660] : [440]); sprich(krSag(a, s)); save(); render(); krLoop();
 }
 function krLoop() { clearInterval(krTick); krTick = setInterval(krTickFn, 200); }
 function krTickFn() {
@@ -121,9 +129,9 @@ function krLap() {   // Runde fertig; ein doppelter Tipper innerhalb von 3 Sekun
   const a = S.krAct; if (!a || !a.since || a.phase !== 'work' || !a.laps) return; const s = krFind(a.id); const t = Math.round(s.sek - (a.end - Date.now()) / 1000);
   if (t >= s.sek) return krStep(); if (t - (a.laps[a.laps.length - 1] || 0) < 3) return;
   a.laps.push(t); if (s.stufen && a.laps.length >= s.stufen.length) { a.done = 1; a.all = true; return krEnd(); }
-  mobTone([660]); save(); render();
+  mobTone([660]); sprich(`Runde ${a.laps.length} geschafft.`); save(); render();
 }
-function krPause() { const a = S.krAct; if (!a || !a.since) return; a.used = krUsed(a); delete a.since; if (a.end) { a.left = Math.max(1, Math.ceil((a.end - Date.now()) / 1000)); delete a.end; } clearInterval(krTick); save(); if (view === 'training') render(); }
+function krPause() { const a = S.krAct; if (!a || !a.since) return; still(); a.used = krUsed(a); delete a.since; if (a.end) { a.left = Math.max(1, Math.ceil((a.end - Date.now()) / 1000)); delete a.end; } clearInterval(krTick); save(); if (view === 'training') render(); }
 function krResume() { const a = S.krAct; if (!a || a.since) return; unlockAudio(); a.since = Date.now(); if (a.left) { a.end = Date.now() + a.left * 1000; delete a.left; } save(); render(); krLoop(); }
 function krPaint(n) {
   const a = S.krAct; const e = $('#kr-n'); if (!e) return; e.textContent = mobClock(Math.max(0, n)); $('.mobi').classList.toggle('last', !!a.end && n <= 3);
@@ -165,7 +173,7 @@ function krEnd() {
   if ((s.art === 'probe' && a.phase !== 'work') || (s.art !== 'probe' && !a.done && sec < 60)) { save(); render(); return toast('Beendet, nichts gespeichert'); }
   const old = (S.extra || []).filter((x) => x.sid === s.id); const zb = a.laps && krZehn(s.id, a.size); const n = krSteps(s, a);
   const e = { id: uid(), date: dayKey(), kind: s.art === 'probe' ? 'probe' : 'kreativ', sid: s.id, name: s.name, sec, ...(n > 1 ? { done: a.done || 0, total: n } : {}), ...(s.art === 'dauer' && a.done ? { cnt: a.cnt } : {}), ...(a.laps ? { laps: a.laps, size: a.size, ...(a.all ? { all: true } : {}) } : {}) };
-  S.extra = [...(S.extra || []), e]; save(); render(); mobTone([660, 660, 880]); const min = Math.max(1, Math.round(sec / 60));
+  S.extra = [...(S.extra || []), e]; save(); render(); mobTone([660, 660, 880]); sprich('Geschafft. Gut gemacht.'); const min = Math.max(1, Math.round(sec / 60));
   let line = e.total ? `${e.done} von ${e.total} ${s.art === 'karten' ? 'Karten' : s.art === 'minute' ? 'Minuten' : s.art === 'takt' ? 'Übungen' : 'Runden'} geschafft.` : '';
   if (s.art === 'probe') { const b = Math.max(0, ...old.map((x) => x.sec)); line = b ? (sec > b ? `Bisher waren es ${mobClock(b)}. Neuer Bestwert.` : `Dein Bestwert bleibt ${mobClock(b)}.`) : 'Dein erster Wert. In ein paar Wochen noch einmal probieren.'; }
   if (e.cnt !== undefined) { const b = old.filter((x) => x.cnt !== undefined).map((x) => x.cnt); line = `${e.cnt === 0 ? 'Nie abgestellt' : `${e.cnt} Mal abgestellt`}.${b.length ? ` Bisher bestens: ${Math.min(...b)}.` : ''}`; }

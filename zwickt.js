@@ -107,12 +107,12 @@ const soSec = () => { const a = S.soAct; return a.ph === 'bereit' ? 5 : a.ph ===
 const soNow = () => { const s = Math.max(0, Math.floor((Date.now() - S.soAct.t) / 1000)); return soSec() ? Math.max(0, soSec() - s) : s; };
 function soPh(ph, i) {
   const a = S.soAct; if (!a) return; a.ph = ph; if (i !== undefined) a.i = i; a.t = Date.now(); soBeep = null;
-  if (ph === 'bereit' || ph === 'lauf') mobTone(ph === 'lauf' ? [660] : [440]); save(); render(); window.scrollTo(0, 0); soLoop();
+  if (ph === 'bereit' || ph === 'lauf') mobTone(ph === 'lauf' ? [660] : [440]); if (ph === 'bereit') sprich(`Bereitmachen. ${SO[a.i][1]}.`); else if (ph === 'lauf') sprich('Los.'); save(); render(); window.scrollTo(0, 0); soLoop();
 }
 function soLoop() { clearInterval(soTick); if (soOn()) soTick = setInterval(soTickFn, 200); }
 function soTickFn() {
   if (!soOn()) return clearInterval(soTick); const n = soNow(); const a = S.soAct;
-  if (soSec() && n <= 0) { if (a.ph === 'bereit') return soPh('lauf'); mobTone([660, 660, 880]); return soPh(a.ph === 'pause' ? 'info' : 'wert'); }
+  if (soSec() && n <= 0) { if (a.ph === 'bereit') return soPh('lauf'); mobTone([660, 660, 880]); sprich(a.ph === 'pause' ? 'Die Pause ist vorbei.' : 'Stopp, die Zeit ist um.'); return soPh(a.ph === 'pause' ? 'info' : 'wert'); }
   if (soSec() && n <= 3 && soBeep !== n) { soBeep = n; mobTone([330]); }
   const e = $('#so-n'); if (e) { e.textContent = a.ph === 'bereit' ? n : mobClock(n); $('.mobi').classList.toggle('last', !!soSec() && n <= 3); } const b = $('.tr-bal i'); if (b) b.style.width = `${Math.round((n / SO_PAUSE) * 100)}%`;
 }

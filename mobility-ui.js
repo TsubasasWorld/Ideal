@@ -244,6 +244,31 @@ function mobTone(freqs) {
   freqs.forEach((f, i) => { const o = audioCtx.createOscillator(); const v = audioCtx.createGain(); const t = audioCtx.currentTime + i * 0.22; o.frequency.value = f; o.connect(v); v.connect(audioCtx.destination);
     v.gain.setValueAtTime(0.22, t); v.gain.exponentialRampToValueAtTime(0.001, t + 0.18); o.start(t); o.stop(t + 0.2); });
 }
+// Ansagen: deutsche Stimme vom Gerät, ohne Internet. Drei Stufen: Stimme und Töne, nur Töne, stumm
+const stimmen = () => { try { return window.speechSynthesis ? window.speechSynthesis.getVoices() : []; } catch (e) { return []; } };
+const stimmeDe = () => { const l = stimmen().filter((v) => /^de\b/i.test(v.lang) && v.localService !== false); return l.find((v) => /at$/i.test(v.lang)) || l.find((v) => /de$/i.test(v.lang)) || l[0] || null; };
+const stimmeDa = () => !!window.speechSynthesis && !!window.SpeechSynthesisUtterance && (!stimmen().length || !!stimmeDe());   // leere Liste: das Gerät lädt sie noch
+const tonStufe = () => { const c = mobCfg(); return c.mute ? 'aus' : c.voice === false || !stimmeDa() ? 'ton' : 'stimme'; };
+let sagt = null;   // Verweis halten, sonst bricht die Ansage auf manchen Geräten ab
+function still() { try { const y = window.speechSynthesis; if (y && (y.speaking || y.pending)) y.cancel(); } catch (e) { /* keine Stimme */ } }
+function sprich(text) {
+  if (tonStufe() !== 'stimme' || document.hidden) return; still();
+  try { const u = new SpeechSynthesisUtterance(text.replace(/90\/90/g, 'neunzig neunzig').replace(/(\d+)\s*×/g, '$1 mal').replace(/\bkg\b/g, 'Kilo').replace(/[()„“]/g, '').replace(/ · /g, ', ')); const v = stimmeDe(); if (v) u.voice = v; u.lang = v ? v.lang : 'de-DE'; sagt = u; window.speechSynthesis.speak(u); } catch (e) { /* keine Stimme */ }
+}
+stimmen();   // stößt das Laden der Stimmen an
+function mobSag(a, s) {   // was zu Beginn eines Schritts gesagt wird
+  const x = a.list[s.i]; const u = MB.uebungen[x.id]; const los = u.takt ? `${u.takt[1][0].toUpperCase()}${u.takt[1].slice(1)}.` : 'Los.';
+  if (s.t === 'ready') return `${u.name}. ${x.sets > 1 ? `${x.sets} Sätze, ` : ''}${x.wert} ${u.mass === 'sek' ? 'Sekunden' : 'Wiederholungen'}${u.seite ? ' je Seite' : ''}.`;
+  if (s.t === 'rest') return `Kurz lockern. Dann Satz ${s.set + 1}.`; if (s.t === 'side') return 'Seite wechseln.';
+  return `${u.seite ? `${s.side ? 'Zweite' : 'Erste'} Seite. ` : ''}${los}`;
+}
+const mobTakt = (u, el) => (u.takt ? u.takt[1 + (Math.floor(el / u.takt[0]) % 2)] : '');   // [Sekunden, erst, dann] im Wechsel
+function mobAnsage(a, left) {   // Wechsel und Restzeit während des Haltens, jede nur einmal
+  const s = mobSteps(a.list)[a.step]; if (!s || s.t !== 'work' || left <= 3) return; const u = MB.uebungen[a.list[s.i].id]; const el = s.sec - left;
+  if (u.takt) { const n = Math.floor(el / u.takt[0]); if (n > mobTeil) { mobTeil = n; const t = mobTakt(u, el); mobTone([520]); sprich(t); } }
+  else if (u.mass === 'sek' && s.sec >= 30 && left <= 10 && mobTeil < 1) { mobTeil = 1; sprich('Noch zehn Sekunden.'); }
+}
+let mobTeil = 0;
 function mobGo() {
   const rt = mobRoutine(mobId); if (!rt || isPreg()) return; if (S.soAct) return toast('Zuerst den Soldatentest beenden'); const list = mobList(rt); if (!list.length) return;
   unlockAudio(); const wo = S.active && rt.gruppe === 'vor' ? S.active.id : null;
@@ -252,18 +277,18 @@ function mobGo() {
 }
 function mobSet(i) {   // zu Schritt i springen und ihn von vorne laufen lassen
   const a = S.mobAct; const st = mobSteps(a.list);
-  if (i >= st.length) return mobEnd();
-  const s = st[Math.max(0, i)]; a.step = Math.max(0, i); a.end = Date.now() + s.sec * 1000; delete a.left; mobBeepAt = null;
-  mobTone(s.t === 'side' ? [520, 520] : s.t === 'work' ? [660] : [440]); save(); render(); mobLoop();
+  if (i >= st.length) { if (Object.keys(a.ok).length) sprich('Geschafft. Gut gemacht.'); else still(); return mobEnd(); }
+  const s = st[Math.max(0, i)]; a.step = Math.max(0, i); a.end = Date.now() + s.sec * 1000; delete a.left; mobBeepAt = null; mobTeil = 0;
+  mobTone(s.t === 'side' ? [520, 520] : s.t === 'work' ? [660] : [440]); sprich(mobSag(a, s)); save(); render(); mobLoop();
 }
 function mobLoop() { clearInterval(mobTick); mobTick = setInterval(mobTickFn, 200); }
-function mobPause() { const a = S.mobAct; if (!a || !a.end) return; a.left = Math.max(1, Math.ceil((a.end - Date.now()) / 1000)); delete a.end; clearInterval(mobTick); save(); if (view === 'training') render(); }
+function mobPause() { const a = S.mobAct; if (!a || !a.end) return; still(); a.left = Math.max(1, Math.ceil((a.end - Date.now()) / 1000)); delete a.end; clearInterval(mobTick); save(); if (view === 'training') render(); }
 function mobTickFn() {
   const a = S.mobAct; if (!a || !a.end) return clearInterval(mobTick);
   const left = Math.ceil((a.end - Date.now()) / 1000);
   if (left <= 0) { mobCount(true); return mobSet(a.step + 1); }
   if (left <= 3 && mobBeepAt !== left) { mobBeepAt = left; mobTone([330]); }
-  mobPaint(left);
+  mobAnsage(a, left); mobPaint(left);
 }
 function mobCount(full) {   // zählt als gemacht, wenn mindestens die Hälfte der Zeit vorbei ist
   const a = S.mobAct; const s = mobSteps(a.list)[a.step]; if (!s) return; const left = a.end ? (a.end - Date.now()) / 1000 : a.left || 0; const did = full ? s.sec : Math.max(0, s.sec - left);
@@ -273,12 +298,13 @@ const mobClock = (n) => `${Math.floor(n / 60)}:${pad(n % 60)}`;
 // Gemeinsamer Rahmen für geführte Abläufe, kurze Einheiten und Soldatentest, gleich gebaut wie das laufende Training
 const abBar = (l) => `<div class="tr-prog" aria-hidden="true">${l.map((x) => `<i><b style="width:${Math.round(Math.max(0, Math.min(1, x)) * 100)}%"></b></i>`).join('')}</div>`;
 const abHead = (name, line, prog, stop) => `<header class="top tr-run"><div class="row between"><div class="grow"><h1>${esc(name)}</h1><span class="small">${line}</span></div><button data-action="${stop}">Beenden</button></div>${prog.length ? abBar(prog) : ''}</header>`;
-const abTon = () => `<button data-action="mob-mute" aria-pressed="${!mobCfg().mute}">${mobCfg().mute ? 'Ton ist aus' : 'Ton ist an'}</button>`;
+const abTon = () => { const t = tonStufe(); return `<button data-action="mob-mute" aria-label="Ton umschalten, jetzt: ${{ stimme: 'Stimme und Töne', ton: 'nur Töne', aus: 'stumm' }[t]}">${{ stimme: 'Stimme an', ton: stimmeDa() ? 'Nur Töne' : 'Ton ist an', aus: 'Ton ist aus' }[t]}</button>`; };
 const abNav = (l, r) => `<div class="tr-nav">${l || '<span></span>'}${abTon()}${r || '<span></span>'}</div>`;
 const abFig = (html) => (html ? `<div class="ab-fig">${html}</div>` : '');
 const abRow = (fig, o) => rowBtn({ ...o, cls: 'ab-r' }).replace('<span class="grow">', () => `${fig || '<span class="ab-km"></span>'}<span class="grow">`);   // Zeile mit kleiner Figur
 function mobPaint(left) {
   const a = S.mobAct; const st = mobSteps(a.list); const s = st[a.step]; const u = MB.uebungen[a.list[s.i].id]; const n = $('#mob-n'); if (!n) return;
+  const l = $('#mob-l'); if (l && s.t === 'work' && u.takt && a.end) l.textContent = `${u.seite ? `${s.side ? 'Zweite' : 'Erste'} Seite, ` : ''}${mobTakt(u, s.sec - left)}`;
   const reps = s.t === 'work' && u.mass === 'wdh'; n.textContent = reps ? `${a.list[s.i].wert}×` : s.t === 'work' ? mobClock(left) : left;
   $('#mob-t').textContent = reps ? `etwa ${mobClock(left)}` : ''; $('.mobi').classList.toggle('last', left <= 3 && !!a.end);
   $('#mob-rest').textContent = `noch ${Math.max(1, Math.round((left + st.slice(a.step + 1).reduce((x, y) => x + y.sec, 0)) / 60))} Min.`;
@@ -294,7 +320,7 @@ function viewMobi() {
   return `<div class="mobi" data-t="${run ? s.t : 'halt'}">${abHead(a.name, `Übung ${s.i + 1} von ${a.list.length} · <span id="mob-rest"></span>`, a.list.map((_, i) => (i < s.i ? 1 : 0)), 'mob-stop')}
     <div class="ab-mid"><h2 class="ab-t">${esc(u.name)}</h2><p class="ab-x">${esc(u.text)}${run ? '' : ` <b>Leichter:</b> ${esc(u.leichter)}`}</p>
       ${abFig(mobFig(x.id, s.t === 'work' && u.mass === 'sek' ? 'B' : 'AB', !!s.side))}
-      <p class="ab-l">${line}</p><b class="num mobi-n" id="mob-n">${reps ? `${x.wert}×` : s.t === 'work' ? mobClock(left) : left}</b><p class="ab-d muted"><span class="num" id="mob-t"></span><span>${danach}</span></p></div>
+      <p class="ab-l" id="mob-l">${line}</p><b class="num mobi-n" id="mob-n">${reps ? `${x.wert}×` : s.t === 'work' ? mobClock(left) : left}</b><p class="ab-d muted"><span class="num" id="mob-t"></span><span>${danach}</span></p></div>
     <div class="mobi-btns"><button class="${run ? '' : 'primary '}main block" data-action="${run ? 'mob-pause' : 'mob-resume'}">${run ? 'Pause' : 'Weiter'}</button>
       ${abNav(a.step > 0 ? '<button data-action="mob-prev">‹ Zurück</button>' : '', '<button data-action="mob-next">Nächste ›</button>')}</div></div>`;
 }
@@ -332,7 +358,7 @@ const MOB_ACTIONS = {
   'mob-resume': () => { const a = S.mobAct; if (!a || a.end) return; unlockAudio(); a.end = Date.now() + (a.left || 1) * 1000; delete a.left; save(); render(); mobLoop(); },
   'mob-next': () => { const a = S.mobAct; if (!a) return; unlockAudio(); mobCount(false); mobSet(a.step + 1); },
   'mob-prev': () => { const a = S.mobAct; if (!a) return; unlockAudio(); const st = mobSteps(a.list); let i = a.step; if (st[i].t !== 'work' && i > 0) i--; while (i > 0 && st[i].t === 'work') i--; mobSet(i); },
-  'mob-mute': () => { const c = mobCfg(); c.mute = !c.mute; save(); render(); },
+  'mob-mute': () => { const c = mobCfg(); const t = tonStufe(); unlockAudio(); still(); if (t === 'stimme') c.voice = false; else if (t === 'ton') c.mute = true; else { c.mute = false; c.voice = true; } save(); render(); sprich('Stimme ist an.'); },
   'mob-stop': () => { const run = mobRun(); mobPause(); if (confirm('Hier aufhören? Was du geschafft hast, wird gespeichert.')) { mobCount(false); mobEnd(); } else if (run) MOB_ACTIONS['mob-resume'](); },
   'mob-feel': (el) => { const e = (S.mobility || []).find((x) => x.id === mobAsk.e); if (e) e.feel = el.dataset.v; save(); render(); },
   'mob-week': (el) => { const c = mobCfg(); const p = c.prog && MB.programme.find((x) => x.id === c.prog.id); if (!p) return; mobAsk.week = false; c.prog.n = 0;
