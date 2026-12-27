@@ -1463,7 +1463,7 @@ test('Mobility-Daten: jeder Verweis stimmt, jede Figur zeichnet, vor dem Trainin
     for (const [id, u] of Object.entries(E)) { u.tausch.forEach((t) => { if (!E[t]) bad.push('Tausch ' + t); }); if (!MB.bereiche[u.bereich] || !MOB_POS[u.pos] || !u.text || !u.fehler || !u.leichter) bad.push('Feld ' + id); if (u.fig && /NaN|undefined/.test(mobFig(id, 'paar'))) bad.push('Figur ' + id); }
     Object.values(MB.vor).forEach((v) => { if (!mobRoutine(v)) bad.push(v); }); MB.tests.forEach((t) => t.a.forEach((x) => { if (x[2] && !mobRoutine(x[2])) bad.push(x[2]); }));
     return { bad, n: Object.keys(E).length, f: Object.values(E).filter((u) => u.fig).length, a: MB.ablaeufe.length }; });
-  assert.deepEqual(r.bad, []); assert.equal(r.n, 87); assert.equal(r.f, 87); assert.equal(r.a, 30); noErrors(p);
+  assert.deepEqual(r.bad, []); assert.equal(r.n, 92); assert.equal(r.f, 92); assert.equal(r.a, 31); noErrors(p);
 });
 
 test('Mobility-Ablauf: starten, Seite wechseln, Pause beim Weglegen, fertig hakt die Gewohnheit ab', async () => {
@@ -1743,4 +1743,11 @@ test('Navy SEALs und Farmers Walk: Spitze und Stange wählbar, Auswahl bleibt, z
   await p.reload(); assert.equal(await evalS(p, () => krFind('seal-pyramide').leiter.join()), '1,2,3,4,5,6,7,8,9,10,9,8,7,6,5,4,3,2,1'); await evalS(p, () => { krId = 'seal-pyramide'; krGo(); }); assert.match(await p.textContent('.mobi'), /Runde 1 von 19.*Stufe 1.*1× Klimmzug.*2× Liegestütz.*3× Aufsitzen/s);
   await evalS(p, () => { S.krAct = null; go('training'); trPage = 'andere'; render(); }); await p.click('[data-action=kr-list][data-v=tragen]'); assert.match(await p.textContent('#sheet'), /Farmers Walk.*Wasserkanister/s); await p.click('#sheet [data-id=farmer]'); await p.click('[data-action=kr-go]'); assert.match(await p.textContent('.mobi'), /Übung 1 von 6.*Farmers Walk/s); assert.equal(await p.locator('.mobi .figur.lauf').count(), 0);
   await p.click('[data-action=kr-next]'); assert.equal(await p.locator('.mobi .figur.lauf').count(), 1); assert.equal(await evalS(p, () => trainName('Farmers Walk')), 'Farmer Carry (KH)'); assert.equal(await evalS(p, () => { S.trainCfg = { place: 'home', home: { equip: [] } }; return (coachFun() || {}).g !== 'tragen'; }), true); noErrors(p);
+});
+
+test('Beweglich und stark: neuer Ablauf steht zur Auswahl, läuft bis zum Ende und jede neue Übung bewegt sich', async () => {
+  const p = await openApp(srv.url, baseState()); const r = await evalS(p, () => { const rt = mobRoutine('stark-12'); return { min: mobMin(mobList(rt)), neu: ['fuss-abheben', 'taube-druck', 'wirbel-wirbel', 'hand-abheben', 'bein-drueber'].filter((x) => !rt.s.some((y) => y[0] === x) || figSvg(MB.uebungen[x].fig, 0) === figSvg(MB.uebungen[x].fig, 0.6)) }; });
+  assert.deepEqual(r, { min: 12, neu: [] }); await evalS(p, () => { mobTab = 'alltag'; go('training'); trPage = 'andere'; render(); });
+  await evalS(p, () => { const b = document.createElement('button'); b.dataset.action = 'mob-open'; b.dataset.id = 'stark-12'; actions['mob-open'](b); }); assert.match(await p.textContent('#sheet'), /Beweglich und stark 12.*Wirbel für Wirbel.*Taube mit Druck/s); await p.click('#sheet [data-action=mob-go]'); assert.match(await p.textContent('.mobi'), /Wirbel für Wirbel/);
+  assert.equal(await evalS(p, () => { let g = 0; while (S.mobAct && g++ < 80) actions['mob-next'](); return !S.mobAct && g < 80; }), true); noErrors(p);
 });
