@@ -79,9 +79,9 @@ function trPlanSheet(id) {
 // ---------------------------------------------------------------- Unterseiten
 const trHead = (t) => `<header class="top tr-sub"><button data-action="tr-go" data-v="">‹ Training</button><h1>${t}</h1></header>`;
 const trSec = (t, rows) => `<section><h2 class="tr-h">${t}</h2><ul class="rows">${rows}</ul></section>`;
-const TR_KURZ = [['ohne', 'Ohne Geräte'], ['kb', 'Kettlebell'], ['zehn', 'Zehn Minuten'], ['heer', 'Militär'], ['proben', 'Kleine Proben']];
+const TR_KURZ = [['ohne', 'Ohne Geräte'], ['kb', 'Kettlebell'], ['tragen', 'Farmers Walk'], ['zehn', 'Zehn Minuten'], ['heer', 'Militär'], ['proben', 'Kleine Proben']];
 function trKurzSub(tab) {
-  if (tab === 'kb') return 'Kurze Runden mit einer Kugel'; if (tab === 'zehn') return 'So viele Runden wie möglich'; if (tab === 'heer') return 'Pyramide, Soldatentest, Rucksackmarsch';
+  if (tab === 'kb') return 'Kurze Runden mit einer Kugel'; if (tab === 'zehn') return 'So viele Runden wie möglich'; if (tab === 'heer') return 'Navy SEALs, Soldatentest, Rucksackmarsch'; if (tab === 'tragen') return 'Schwer tragen, aufrecht gehen';
   const l = tab === 'proben' ? KR.proben.map((p) => KR.moves[p.id].name) : KR.sessions.filter((s) => (s.tab || s.g || 'ohne') === tab).map((s) => s.name); return esc(l.slice(0, 3).join(', '));
 }
 function trAndere() {
@@ -168,7 +168,7 @@ function trStep(ei, si, f, label, val, w) {
 const trCh = (v) => `calc(${Math.max(2, String(v ?? '').length)}ch + 12px)`;
 function trHint(ex, ei) {   // Vorschlag, beim ersten Mal die Technik in einem Satz
   const kind = exKind(ex.name, ex.target); const last = lastPerformance(ex.name); const cue = trainCue(ex.name);
-  return `${ex.sug ? `<p class="tr-hint">${esc(ex.sug.note)}</p>${ex.sug.next ? `<button class="sm block" data-action="ladder" data-ex="${ei}" data-name="${esc(ex.sug.next)}">Wechseln zu: ${esc(ex.sug.next)}</button>` : ''}` : cue && !last ? `<p class="tr-hint">${esc(cue[0])}</p>` : ''}
+  return `${ex.sug ? `<p class="tr-hint">${esc(ex.sug.note)}</p>${ex.sug.next ? `<button class="sm block" data-action="ladder" data-ex="${ei}" data-name="${esc(ex.sug.next)}">Wechseln zu: ${esc(ex.sug.next)}</button>` : ''}` : cue && !last ? `<p class="tr-hint">${kraftFig(ex.name) ? 'Zum ersten Mal? Tipp auf die Figur, dann siehst du, wie es geht.' : esc(cue[0])}</p>` : ''}
     ${ex.stalled && !deloadActive() ? '<p class="tr-hint"><b>Seit 3 Einheiten kein Fortschritt.</b> Nach dem Training findest du dazu einen Hinweis auf der Startseite.</p>' : ''}`;
 }
 function trGoalLine(ex) {
@@ -183,9 +183,10 @@ const trTitle = (t, ei) => `<div class="tr-title"><h2>${esc(t)}</h2><button clas
 function trSatz(ei, si, edit) {
   const ex = S.active.exercises[ei]; const s = ex.sets[si]; const kind = exKind(ex.name, ex.target); const c = trChain(ei); const plus = kind.bw || kind.timed;
   const kg = kind.band ? '' : plus && !num(s.kg) && !trKg ? '<button class="ghost tr-plus" data-action="tr-kg">Zusatzgewicht dazu</button>' : trStep(ei, si, 'kg', 'Kilo', s.kg, kind.help && !kind.bw ? 'kg Hilfe' : plus ? '+kg' : 'kg');
-  return `${trTitle(ex.name, ei)}<p class="muted tr-goal">${trGoalLine(ex)}</p>
+  const fig = edit ? '' : mobFig(kraftFig(ex.name), figRuhig() ? 'B' : 'AB'); const kopf = `<p class="muted tr-goal">${trGoalLine(ex)}</p>
     ${c.length > 1 ? `<p class="tr-hint">Supersatz mit ${c.filter((i) => i !== ei).map((i) => esc(S.active.exercises[i].name)).join(' und ')}. Pause erst, wenn alle dran waren.</p>` : ''}
-    ${edit ? '' : trHint(ex, ei)}${edit ? '' : trDone(ex, ei)}
+    ${edit ? '' : trHint(ex, ei)}`;
+  return `${trTitle(ex.name, ei)}${fig ? `<div class="tr-kopf"><button class="tr-fig" data-action="tr-how" data-name="${esc(ex.name)}" aria-label="So geht’s: ${esc(ex.name)}">${fig}</button><div>${kopf}</div></div>` : kopf}${edit ? '' : trDone(ex, ei)}
     <h3 class="tr-h">${trSetName(ex, si)}${edit ? ' ausbessern' : ` von ${trSetCount(ex, si)}`}</h3>
     ${kind.timed ? '' : kg}${trStep(ei, si, 'reps', kind.timed ? 'Sekunden' : 'Wiederholungen', s.reps, kind.timed ? 'Sek.' : kind.side ? 'Wdh. je Seite' : 'Wdh.')}${kind.timed ? kg : ''}
     ${edit ? `<button class="primary main block" data-action="tr-edit-ok">Speichern</button><div class="tr-links one"><button data-action="toggle-set" data-ex="${ei}" data-set="${si}">Satz war noch nicht fertig</button></div>`
@@ -248,6 +249,7 @@ const TR_ACTIONS = {
   'tr-hist': () => { trHistAll = !trHistAll; render(); },
   'tr-list': () => { trAll = !trAll; trEdit = null; render(); trTop(); },
   'tr-ex': (el) => { S.active.cur = Number(el.dataset.ex); trAll = false; trEdit = null; trPause = false; trKg = false; save(); render(); trTop(); },
+  'tr-how': (el) => openSheet(`<h2>${esc(el.dataset.name)}</h2>${cueHtml(el.dataset.name)}<button class="block" style="margin-top:16px" data-action="close-sheet">Weiter im Training</button>`),
   'tr-kg': () => { trKg = true; render(); },
   'tr-edit': (el) => { trEdit = [Number(el.dataset.ex), Number(el.dataset.set)]; render(); trTop(); },
   'tr-edit-ok': () => {

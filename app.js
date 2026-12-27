@@ -37,7 +37,7 @@ function weekStart(k = dayKey()) { const d = keyToDate(k); const wd = (d.getDay(
 
 // ---------------------------------------------------------------- Daten
 const STORE_KEY = 'ideal-v1';
-const APP_VERSION = '2026-12-26.18';
+const APP_VERSION = '2026-12-27.1';
 const MEALS = [['breakfast', 'Frühstück'], ['lunch', 'Mittagessen'], ['dinner', 'Abendessen'], ['snack', 'Snacks']];
 const ACTIVITY = [
   [1.3, 'Wenig (unter 5.000 Schritte)'],
@@ -1251,7 +1251,7 @@ function swapExercise(ei, name, perm = !!$('#swap-plan')?.checked) {
   if (perm) { const plan = S.plans.find((p) => p.id === S.active.planId); const pe = plan && plan.exercises.find((x) => x.name === old); if (pe) { pe.name = name; pe.reps = target; if (std) pe.rest = std.rest; delete pe.gap; } }
   save(); closeSheet(); render(); toast(`${old} → ${name}${perm ? ' (auch im Plan)' : ''}`);
 }
-const cueHtml = (name) => { const c = trainCue(name); return c ? `<p style="margin:6px 0">${esc(c[0])}</p><p class="small muted" style="margin:0">Häufiger Fehler: ${esc(c[1])}</p>${exMeta(name).safe ? `<p class="small" style="margin:6px 0 0"><b>Sicherheit:</b> ${esc(exMeta(name).safe)}</p>` : ''}` : ''; };
+const cueHtml = (name) => { const c = trainCue(name); return c ? `${mobFig(kraftFig(name), 'AB')}<p style="margin:6px 0">${esc(c[0])}</p><p class="small muted" style="margin:0">Häufiger Fehler: ${esc(c[1])}</p>${exMeta(name).safe ? `<p class="small" style="margin:6px 0 0"><b>Sicherheit:</b> ${esc(exMeta(name).safe)}</p>` : ''}` : ''; };
 const WARMUP = [[0.4, 8], [0.6, 5], [0.8, 3]];
 function openTools(ei) {
   const ex = S.active.exercises[ei]; const kg = num((ex.sets.find((s) => !s.done) || ex.sets[0] || {}).kg);

@@ -1463,7 +1463,7 @@ test('Mobility-Daten: jeder Verweis stimmt, jede Figur zeichnet, vor dem Trainin
     for (const [id, u] of Object.entries(E)) { u.tausch.forEach((t) => { if (!E[t]) bad.push('Tausch ' + t); }); if (!MB.bereiche[u.bereich] || !MOB_POS[u.pos] || !u.text || !u.fehler || !u.leichter) bad.push('Feld ' + id); if (u.fig && /NaN|undefined/.test(mobFig(id, 'paar'))) bad.push('Figur ' + id); }
     Object.values(MB.vor).forEach((v) => { if (!mobRoutine(v)) bad.push(v); }); MB.tests.forEach((t) => t.a.forEach((x) => { if (x[2] && !mobRoutine(x[2])) bad.push(x[2]); }));
     return { bad, n: Object.keys(E).length, f: Object.values(E).filter((u) => u.fig).length, a: MB.ablaeufe.length }; });
-  assert.deepEqual(r.bad, []); assert.equal(r.n, 87); assert.equal(r.f, 62); assert.equal(r.a, 30); noErrors(p);
+  assert.deepEqual(r.bad, []); assert.equal(r.n, 87); assert.equal(r.f, 87); assert.equal(r.a, 30); noErrors(p);
 });
 
 test('Mobility-Ablauf: starten, Seite wechseln, Pause beim Weglegen, fertig hakt die Gewohnheit ab', async () => {
@@ -1545,7 +1545,7 @@ test('Abwechslung: alle Einheiten laufen bis zum Ende, Karten kommen je einmal, 
     for (const [id, m] of Object.entries(KR.moves)) { if (!m.text || /NaN|undefined/.test(krFig(id, 'paar')) || (m.mob && !krFig(id, 'A'))) bad.push(id); }
     for (const s of [...KR.sessions, ...KR.proben.map((x) => krFind('probe-' + x.id))]) { krId = s.id; krDeck = 52; if (s.t.some((t) => !KR.moves[t[0]])) bad.push('Übung ' + s.id); openLive(krPreview); krGo(); const deck = S.krAct.deck; if (deck && new Set(deck).size !== 52) bad.push('Stapel'); let g = 0; while (S.krAct && g++ < 200) { if (/undefined|NaN/.test(document.querySelector('.mobi').textContent)) bad.push('Text ' + s.id); if (S.krAct.end) S.krAct.end = 0; S.krAct.since -= 20000; if (S.krAct.end === 0) krStep(); else krStep(); } if (g > 190 || S.extra.at(-1).sid !== s.id) bad.push('Ende ' + s.id); }
     const n = S.extra.length; S.profile.sex = 'f'; S.settings.supp = { phase: 'preg' }; closeSheet(); render(); krId = 'tiere'; krGo(); return { bad, n, preg: !S.krAct && !document.querySelector('[data-action=kr-list]'), best: krBest('plank') > 0, w: S.workouts.length }; });
-  assert.deepEqual(r, { bad: [], n: 28, preg: true, best: true, w: 0 }); noErrors(p);
+  assert.deepEqual(r, { bad: [], n: 34, preg: true, best: true, w: 0 }); noErrors(p);
 });
 
 // ---------------------------------------------------------------- Essstile, War das alles, Einträge verschieben
@@ -1726,4 +1726,21 @@ test('Zehn Minuten: Runden zählen, Rekord je Größe, zurücknehmen, Neuladen, 
     const b = lauf('zehn-ab', 'voll', 99, 50); const e = S.extra.at(-1); o.ab = [e.laps.length, e.all, /20× Liegestütz/.test(b[1][0]), /2× Liegestütz.*2× Kniebeuge/.test(b[1][9])]; const c = lauf('zehn-ab', 'voll', 99, 40); o.zeit = /Neuer Rekord/.test(c[0]) && krZehn('zehn-ab', 'voll') === S.extra.at(-1);
     const x = S.extra.length; krId = 'zehn-frei'; krGo(); krStep(); krEnd(); o.kurz = S.extra.length === x; o.coach = [coachFun(true).art !== 'zehn', (S.trainCfg = { home: { level: 2, equip: [] } }, true)]; render(); return o; });
   assert.deepEqual(r, { neu: true, live: true, bleibt: 3, hinten: true, halb: null, ab: [10, true, true, true], zeit: true, kurz: true, coach: [true, true] }); noErrors(p);
+});
+
+test('Bewegte Figuren: jede Kraftübung hat eine, im Training bewegt sie sich, Tippen zeigt sie groß mit Erklärung', async () => {
+  const p = await openApp(srv.url, baseState()); assert.deepEqual(await evalS(p, () => Object.keys(TRAIN.cues).filter((n) => !kraftFig(n) || /NaN|undefined/.test(mobFig(kraftFig(n), 'AB') + figSvg(kraftFig(n).fig, 0.5)))), []);
+  await evalS(p, () => { S.active = { id: 'a', name: 'T', date: dayKey(), start: Date.now(), exercises: [newExercise('Kniebeuge', 2, '6–10', 90), newExercise('Eigene Übung', 2, '6–10', 90)] }; save(); go('training'); });
+  const pic = () => p.evaluate(() => document.querySelector('.tr-fig svg').innerHTML); const a = await pic(); await p.waitForTimeout(700); assert.notEqual(a, await pic(), 'bewegt sich');
+  await p.click('.tr-fig'); assert.match(await p.textContent('#sheet'), /Häufiger Fehler/); assert.equal(await p.locator('#sheet .figur.lauf').count(), 1); await p.click('#sheet [data-action=close-sheet]');
+  await evalS(p, () => { S.active.cur = 1; render(); }); assert.equal(await p.locator('.tr-fig').count(), 0); assert.match(await p.textContent('.tr-goal'), /Ziel 6–10/); await p.waitForTimeout(150); assert.equal(await p.evaluate(() => figRaf), 0, 'steht still, wenn keine Figur da ist'); noErrors(p);
+  await p.emulateMedia({ reducedMotion: 'reduce' }); await evalS(p, () => { S.active.cur = 0; render(); }); assert.equal(await p.locator('.figur.lauf').count(), 0); assert.equal(await p.locator('.tr-fig .figur').count(), 1);
+});
+
+test('Navy SEALs und Farmers Walk: Spitze und Stange wählbar, Auswahl bleibt, zählt als Bewegung', async () => {
+  const p = await openApp(srv.url, baseState()); await p.click('#nav [data-nav=training]'); await p.click('[data-action=tr-go][data-v=andere]'); await p.click('[data-action=kr-list][data-v=heer]'); await p.click('#sheet [data-id=seal-pyramide]');
+  assert.match(await p.textContent('#sheet'), /16× Bauchlage rudern, 32× Liegestütz, 48× Aufsitzen/); await p.click('#sheet [data-bar="1"]'); await p.click('#sheet [data-n="10"]'); assert.match(await p.textContent('#sheet'), /100× Klimmzug, 200× Liegestütz, 300× Aufsitzen/);
+  await p.reload(); assert.equal(await evalS(p, () => krFind('seal-pyramide').leiter.join()), '1,2,3,4,5,6,7,8,9,10,9,8,7,6,5,4,3,2,1'); await evalS(p, () => { krId = 'seal-pyramide'; krGo(); }); assert.match(await p.textContent('.mobi'), /Runde 1 von 19.*Stufe 1.*1× Klimmzug.*2× Liegestütz.*3× Aufsitzen/s);
+  await evalS(p, () => { S.krAct = null; go('training'); trPage = 'andere'; render(); }); await p.click('[data-action=kr-list][data-v=tragen]'); assert.match(await p.textContent('#sheet'), /Farmers Walk.*Wasserkanister/s); await p.click('#sheet [data-id=farmer]'); await p.click('[data-action=kr-go]'); assert.match(await p.textContent('.mobi'), /Übung 1 von 6.*Farmers Walk/s); assert.equal(await p.locator('.mobi .figur.lauf').count(), 0);
+  await p.click('[data-action=kr-next]'); assert.equal(await p.locator('.mobi .figur.lauf').count(), 1); assert.equal(await evalS(p, () => trainName('Farmers Walk')), 'Farmer Carry (KH)'); assert.equal(await evalS(p, () => { S.trainCfg = { place: 'home', home: { equip: [] } }; return (coachFun() || {}).g !== 'tragen'; }), true); noErrors(p);
 });

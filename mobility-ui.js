@@ -31,11 +31,14 @@ const figSvg = (() => {
   const arm = (s, a) => { let e; let h = a.hand; if (a.ell) e = a.ell; else [e, h] = ik(s, h, 25, 25, a.s ?? 1); return limb(s, e, 6.2, 4.6) + limb(e, h, 4.6, 3.6) + limb(h, a.finger || [h[0] + (h[0] - e[0]) * 0.2, h[1] + (h[1] - e[1]) * 0.2], 3.8, 2.6); };
   const front = (p) => {
     const [hx, hy] = p.huefte; const [sx, sy] = p.schulter; const n = p.kopf;
-    return g('fern', arm([sx - 13, sy + 2], p.armH)) + g('fern', arm([sx + 13, sy + 2], p.armV))
+    const arme = [[p.armH, -13], [p.armV, 13]].map(([a, d]) => (p.vorn ? g('rand', arm([sx + d, sy + 2], a)) + g('nah', arm([sx + d, sy + 2], a)) : g('fern', arm([sx + d, sy + 2], a)))).join('');   // vorn: Arme vor dem Körper
+    return (p.vorn ? '' : arme)
       + g('nah', `M${sx - 13} ${sy - 5}Q${sx} ${sy - 9} ${sx + 13} ${sy - 5}Q${sx + 20} ${sy - 2} ${sx + 17} ${sy + 8}Q${(sx + hx) / 2 + 11} ${(sy + hy) / 2} ${hx + 15} ${hy + 4}Q${hx + 14} ${hy + 13} ${hx} ${hy + 13}Q${hx - 14} ${hy + 13} ${hx - 15} ${hy + 4}Q${(sx + hx) / 2 - 11} ${(sy + hy) / 2} ${sx - 17} ${sy + 8}Q${sx - 20} ${sy - 2} ${sx - 13} ${sy - 5}Z`)
-      + g('nah', limb([sx, sy - 3], n, 5.6, 5)) + `<ellipse class="nah" cx="${n[0]}" cy="${n[1]}" rx="9.4" ry="11.2"/>`
-      + [[p.bein, -8], [p.bein2, 8]].map(([b, d]) => g('rand', leg([hx + d, hy], b)) + g('nah', leg([hx + d, hy], b))).join('') + (p.zug ? g('zug', p.zug) : '');
+      + g('nah', limb([sx, sy - 3], n, 5.6, 5)) + `<ellipse class="nah" cx="${n[0]}" cy="${n[1]}" rx="9.4" ry="11.2"/>${p.nase ? g('nah', `M${n[0] + 7 * p.nase} ${n[1] - 5}L${n[0] + 13.5 * p.nase} ${n[1] + 2}L${n[0] + 7 * p.nase} ${n[1] + 4}Z`) : ''}`
+      + [[p.bein, -8], [p.bein2, 8]].map(([b, d]) => g('rand', leg([hx + d, hy], b)) + g('nah', leg([hx + d, hy], b))).join('') + (p.vorn ? arme : '') + (p.zug ? g('zug', p.zug) : '');
   };
+  // Nahaufnahme von Hand, Fuß und Kopf: einzelne Glieder [x1, y1, x2, y2, r1, r2] oder eine fertige Form
+  const nah = (p) => (p.form ? g('nah', p.form) : p.glied.map((l) => { const d = limb([l[0], l[1]], [l[2], l[3]], l[4], l[5]); return g('rand duenn', d) + g('nah', d); }).join('')) + (p.zug ? g('zug', p.zug) : '');
   const side = (p) => {
     let o = ''; const n = p.kopf;
     if (p.armH) o += g('fern', arm(p.schulterH || p.schulter, p.armH)); if (p.beinH) o += g('fern', leg(p.huefteH || p.huefte, p.beinH));
@@ -48,15 +51,70 @@ const figSvg = (() => {
   // Kettlebell: Griff an der Hand, Kugel in Richtung w (90 = nach unten)
   const bell = (k) => { const w = (k[2] - 90) * Math.PI / 180; const q = (x, y) => P([k[0] + x * Math.cos(w) - y * Math.sin(w), k[1] + x * Math.sin(w) + y * Math.cos(w)]); return `<path class="kbg" d="M${q(-7, 13)}L${q(-7, 1)}L${q(7, 1)}L${q(7, 13)}"/><circle class="kb" cx="${r(k[0] - 18 * Math.sin(w))}" cy="${r(k[1] + 18 * Math.cos(w))}" r="11"/>`; };
   const dots = (a) => (a || []).map((q) => `<circle class="scheibe" cx="${q[0]}" cy="${q[1]}" r="${q[2]}"/>`).join('');
+  // Zwischenbild: k = 0 Anfang, 1 Ende. Aufgesetzte Hände und Füße bleiben am Platz, alles andere dreht sich in den Gelenken
+  const lp = (a, b, k) => a + (b - a) * k; const l2 = (a, b, k) => [lp(a[0], b[0], k), lp(a[1], b[1], k)]; const sub = (a, b) => [a[0] - b[0], a[1] - b[1]]; const add = (a, b) => [a[0] + b[0], a[1] + b[1]];
+  const ang = (v) => Math.atan2(v[1], v[0]); const len = (v) => Math.hypot(v[0], v[1]); const norm = (x) => Math.atan2(Math.sin(x), Math.cos(x)); const pol = (l, w) => [l * Math.cos(w), l * Math.sin(w)];
+  const turn = (a, b, k) => pol(lp(len(a), len(b), k), ang(a) + norm(ang(b) - ang(a)) * k);
+  const num2 = (a, b, k) => { const x = String(a).match(/-?\d+(\.\d+)?/g) || []; let i = 0; const y = String(b).match(/-?\d+(\.\d+)?/g) || []; return x.length === y.length ? String(b).replace(/-?\d+(\.\d+)?/g, () => { const v = r(lp(+x[i], +y[i], k)); i++; return v; }) : k < 0.5 ? a : b; };
+  const joints = (b, at, leg) => {
+    let m = leg ? b.knie : b.ell; let e = leg ? b.fuss : b.hand; if (!m) [m, e] = leg ? ik(at, e, 40, 39, b.s ?? -1) : ik(at, e, 25, 25, b.s ?? 1);
+    const z = leg ? b.zehe : b.finger; return { m, e, z: z ? sub(z, e) : leg ? [13, 3] : [(e[0] - m[0]) * 0.2, (e[1] - m[1]) * 0.2] };
+  };
+  const mid = (fig, k) => {
+    if (fig.M) { const l = [fig.A, ...fig.M, fig.B]; const i = Math.min(l.length - 2, Math.floor(k * (l.length - 1))); return mid({ ...fig, M: null, A: l[i], B: l[i + 1] }, k * (l.length - 1) - i); }   // Übungen mit Zwischenschritten
+    const A = fig.A; const B = fig.B; if (A.form) return { form: num2(A.form, B.form, k) }; if (A.glied) return { glied: A.glied.map((g1, i) => g1.map((v, j) => lp(v, B.glied[i][j], k))) };
+    const p = { front: A.front, vorn: A.vorn || B.vorn, vorRumpf: A.vorRumpf, nase: lp(A.nase || 0, B.nase || 0, k), dreh: lp(A.dreh || 0, B.dreh || 0, k), bogen: l2(A.bogen || [0, 0], B.bogen || [0, 0], k) };
+    p.huefte = l2(A.huefte, B.huefte, k); p.schulter = add(p.huefte, turn(sub(A.schulter, A.huefte), sub(B.schulter, B.huefte), k)); p.kopf = add(p.schulter, turn(sub(A.kopf, A.schulter), sub(B.kopf, B.schulter), k));
+    for (const [n, o] of [['huefteV', 'huefte'], ['huefteH', 'huefte'], ['schulterV', 'schulter'], ['schulterH', 'schulter']]) if (A[n] || B[n]) p[n] = add(p[o], l2(sub(A[n] || A[o], A[o]), sub(B[n] || B[o], B[o]), k));
+    const hands = [];
+    for (const [n, leg] of [['beinH', 1], ['bein', 1], ['bein2', 1], ['armH', 0], ['arm', 0], ['armV', 0]]) {
+      if (!A[n] && !B[n]) continue;
+      const at = (q) => { const o = leg ? 'huefte' : 'schulter'; if (p.front) return leg ? [q.huefte[0] + (n === 'bein' ? -8 : 8), q.huefte[1]] : [q.schulter[0] + (n === 'armH' ? -13 : 13), q.schulter[1] + 2]; return q[o + (n.endsWith('H') ? 'H' : 'V')] || q[o]; };
+      const a0 = at(A); const b0 = at(B); const c = at(p); const a = joints(A[n] || B[n], A[n] ? a0 : b0, leg); const b = joints(B[n] || A[n], B[n] ? b0 : a0, leg); const a1 = A[n] ? a0 : b0; const b1 = B[n] ? b0 : a0;
+      const u1 = sub(a.m, a1); const u2 = sub(b.m, b1); const v1 = sub(a.e, a.m); const v2 = sub(b.e, b.m); let m; let e = l2(a.e, b.e, k); const fest = len(sub(a.e, b.e)) < 5;
+      if ((p.front && (leg || fest)) || (fig.flach && !leg)) m = l2(a.m, b.m, k);
+      else if (fest) { const q = (x, y) => x[0] * y[1] - x[1] * y[0]; const s1 = q(sub(a.e, a1), u1); const s2 = q(sub(b.e, b1), u2); [m, e] = ik(c, e, lp(len(u1), len(u2), k), lp(len(v1), len(v2), k), (Math.abs(s1) > Math.abs(s2) ? s1 : s2) < 0 ? -1 : 1); }
+      else {
+        const w1 = ang(u1); let d = norm(ang(u2) - w1); if (!leg && !p.front && (fig.vorne || Math.abs(d) > 2.4) && Math.abs(norm(w1 + d / 2)) > Math.PI / 2) d -= Math.sign(d) * 2 * Math.PI;   // Arme schwingen vorne vorbei, nicht hinten
+        const w = w1 + d * k; const r1a = norm(ang(v1) - w1); m = add(c, pol(lp(len(u1), len(u2), k), w)); e = add(m, pol(lp(len(v1), len(v2), k), w + r1a + norm(norm(ang(v2) - ang(u2)) - r1a) * k));
+      }
+      const tief = Math.max(a.e[1], b.e[1]); if (leg && !p.front && !fest && !fig.oben && !fig.ohne && tief > 130 && e[1] > tief + 1) { const x = sub(m, c); const y = sub(e, c); [m, e] = ik(c, [e[0], tief], len(x), len(sub(e, m)), y[0] * x[1] - y[1] * x[0] < 0 ? -1 : 1); }   // kein Fuß unter dem Boden
+      const z = add(e, len(a.z) && len(b.z) ? turn(a.z, b.z, k) : l2(a.z, b.z, k)); p[n] = leg ? { knie: m, fuss: e, zehe: z } : { ell: m, hand: e, finger: z };
+      if (!leg) hands.push([a.e, b.e, e]);
+    }
+    const mit = (x, y, max) => { const h = hands.map((q) => [len(sub(q[0], x)) + len(sub(q[1], y)), q]).sort((q, w) => q[0] - w[0])[0]; return h && h[0] < max * 2 ? add(h[1][2], l2(sub(x, h[1][0]), sub(y, h[1][1]), k)) : l2(x, y, k); };
+    for (const n of ['kb', 'scheibe', 'faust']) if (A[n] || B[n]) { const x = A[n] || B[n]; const y = B[n] || A[n]; p[n] = [...mit(x, y, 40), ...(x[2] === undefined ? [] : [x[2] + norm((y[2] - x[2]) * Math.PI / 180) * 180 / Math.PI * k])]; }
+    if (A.kreis || B.kreis) p.kreis = (A.kreis || B.kreis).map((x, i) => { const y = (B.kreis || A.kreis)[i] || x; return [...mit(x, y, 14), x[2]]; });
+    if (A.teil) p.teil = num2(A.teil, B.teil || A.teil, k); if (A.hantel || B.hantel) p.hantel = (A.hantel || B.hantel).map((x, i) => [...mit(x, (B.hantel || A.hantel)[i], 30), x[2]]);
+    for (const n of ['band', 'stange']) if (A[n] || B[n]) { const pt = (s) => { const z = s.match(/-?\d+(\.\d+)?/g).map(Number); return [[z[0], z[1]], /H/.test(s) ? [z[2], z[1]] : /V/.test(s) ? [z[0], z[2]] : [z[2], z[3]]]; }; const y = (B[n] || A[n]).split('|'); p[n] = (A[n] || B[n]).split('|').map((s, i) => { const x = pt(s); const z = pt(y[i]); return `M${P(mit(x[0], z[0], 14))}L${P(mit(x[1], z[1], 14))}`; }).join(''); }
+    return p;
+  };
   return (fig, t) => {
-    const p = fig[t]; const b = fig.blick || [0, 0, 180];
-    return `<svg class="fig fig-${t}" viewBox="${b[0]} ${b[1]} ${b[2]} ${r(b[2] * 170 / 180)}" aria-hidden="true">${fig.ding ? g('ding', fig.ding) : ''}${dots(fig.kreis)}<path class="boden" d="M12 153H168"/>${p.front ? front(p) : side(p)}${p.pfeil ? g('pf', p.pfeil) : ''}${p.band ? g('band', p.band) : ''}${dots(p.kreis)}${p.kb ? bell(p.kb) : ''}${p.scheibe ? `<circle class="kb" cx="${p.scheibe[0]}" cy="${p.scheibe[1]}" r="15"/><circle class="loch" cx="${p.scheibe[0]}" cy="${p.scheibe[1]}" r="4"/>` : ''}${p.faust ? `<circle class="kb" cx="${p.faust[0]}" cy="${p.faust[1]}" r="6"/>` : ''}</svg>`;
+    const p = typeof t === 'number' ? mid(fig, t) : fig[t]; const zug = typeof t === 'number' && fig.B.zug && t > 0.6 ? `<path class="zug" opacity="${r((t - 0.6) / 0.4)}" d="${fig.B.zug}"/>` : ''; const b = fig.blick || [0, 0, 180];
+    return `<svg class="fig fig-${typeof t === 'number' ? 'm' : t}" viewBox="${b[0]} ${b[1]} ${b[2]} ${r(b[2] * 170 / 180)}" aria-hidden="true">${fig.ding ? g('ding', fig.ding) : ''}${dots(fig.kreis)}${fig.oben ? g('ding matte', 'M14 3H166Q172 3 172 9V151Q172 157 166 157H14Q8 157 8 151V9Q8 3 14 3Z') : fig.ohne ? '' : '<path class="boden" d="M12 153H168"/>'}${p.teil ? g('ding', p.teil) : ''}${p.form || p.glied ? nah(p) : p.front ? front(p) : side(p)}${p.pfeil ? g('pf', p.pfeil) : ''}${p.band ? g('band', p.band.replace(/\|/g, '')) : ''}${p.stange ? g('ding stange', p.stange) : ''}${(p.hantel || []).map((h) => `<circle class="kb" cx="${r(h[0])}" cy="${r(h[1])}" r="${h[2] || 8.5}"/><circle class="loch" cx="${r(h[0])}" cy="${r(h[1])}" r="2.5"/>`).join('')}${dots(p.kreis)}${p.kb ? bell(p.kb) : ''}${p.scheibe ? `<circle class="kb" cx="${p.scheibe[0]}" cy="${p.scheibe[1]}" r="${p.scheibe[2] || 15}"/><circle class="loch" cx="${p.scheibe[0]}" cy="${p.scheibe[1]}" r="4"/>` : ''}${p.faust ? `<circle class="kb" cx="${p.faust[0]}" cy="${p.faust[1]}" r="6"/>` : ''}${zug}</svg>`;
   };
 })();
-function mobFig(id, mode, flip) {   // mode: 'A' Start, 'B' Ende, 'AB' im Wechsel, 'paar' nebeneinander
+// ---- Bewegte Figuren: eine Schleife zeichnet alle sichtbaren, im Tempo der Übung. Ohne sichtbare Figur steht sie still
+const figLive = new Map(); let figRaf = 0; let figLast = 0;
+const figWeg = (x) => { x -= Math.floor(x); const e = (y) => (1 - Math.cos(Math.PI * y)) / 2; return x < 0.42 ? e(x / 0.42) : x < 0.52 ? 1 : x < 0.94 ? 1 - e((x - 0.52) / 0.42) : 0; };   // hin, kurz bleiben, zurück
+function figZeit(el) {   // im geführten Ablauf zählt die Zeit seit Beginn der Übung, damit eine Bewegung eine Wiederholung ist
+  const a = S.mobAct; if (a && a.end && el.closest('.mobi')) { const s = mobSteps(a.list)[a.step]; if (s && s.t === 'work') return s.sec * 1000 - (a.end - Date.now()); }
+  return performance.now();
+}
+function figTick(now) {
+  const l = document.querySelectorAll('.figur.lauf'); if (!l.length) { figRaf = 0; figLive.clear(); return; } figRaf = requestAnimationFrame(figTick); if (now - figLast < 30 || document.hidden) return; figLast = now;
+  l.forEach((el) => { const f = figLive.get(el.dataset.f); if (!f || el.closest('.mobi[data-t=halt]') || !el.offsetParent) return; el.querySelector('svg').outerHTML = figSvg(f, figWeg(figZeit(el) / (Number(el.dataset.sek) * 1000))); });
+}
+const figRuhig = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+function figLauf(u, flip) {
+  const key = u.key || u.name; figLive.set(key, u.fig); if (!figRaf) figRaf = requestAnimationFrame(figTick); const sek = u.mass === 'wdh' && u.spw ? Math.max(2, u.spw) : u.tempo || 3;
+  return `<div class="figur lauf ${flip ? 'flip' : ''}" data-f="${esc(key)}" data-sek="${sek}" role="img" aria-label="Figur: ${esc(u.name)}">${figSvg(u.fig, 0)}${figOben(u)}</div>`;
+}
+const figOben = (u) => (u.fig.oben ? '<small>Von oben</small>' : '');
+function mobFig(id, mode, flip) {   // mode: 'A' Start, 'B' Ende, 'AB' in Bewegung, 'paar' nebeneinander
   const u = typeof id === 'object' ? id : MB.uebungen[id]; if (!u || !u.fig) return '';
-  const both = mode === 'AB' || mode === 'paar';
-  return `<div class="figur ${mode} ${flip ? 'flip' : ''}" role="img" aria-label="Figur: ${esc(u.name)}">${both || mode === 'A' ? figSvg(u.fig, 'A') : ''}${both || mode === 'B' ? figSvg(u.fig, 'B') : ''}</div>`;
+  if (mode === 'AB' && !figRuhig()) return figLauf(u, flip); if (mode === 'AB') mode = 'paar'; const both = mode === 'paar';
+  return `<div class="figur ${mode} ${flip ? 'flip' : ''}" role="img" aria-label="Figur: ${esc(u.name)}">${both || mode === 'A' ? figSvg(u.fig, 'A') : ''}${both || mode === 'B' ? figSvg(u.fig, 'B') : ''}${figOben(u)}</div>`;
 }
 
 // ---- Abläufe: Ausgeblendetes wird ersetzt, eigene Tausche bleiben gemerkt
@@ -142,7 +200,7 @@ function mobExSheet() {
   const u = MB.uebungen[mobEx.id]; const hid = mobHidden(mobEx.id); const rt = mobEx.rt && mobRoutine(mobEx.rt); const inUse = rt ? mobList(rt).map((x) => x.id) : [];
   const sw = rt ? [mobEx.from, ...(MB.uebungen[mobEx.from].tausch || []), ...u.tausch].filter((x, i, a) => MB.uebungen[x] && x !== mobEx.id && a.indexOf(x) === i && !mobHidden(x) && !inUse.includes(x)) : [];
   return `<h2>${esc(u.name)}</h2><p class="muted small">${[MOB_POS[u.pos], u.art === 'statisch' ? 'halten' : u.art === 'kraft' ? 'Kraft über den ganzen Weg' : 'in Bewegung', u.geraet ? esc(u.geraet) : ''].filter(Boolean).join(' · ')}</p>
-    ${mobFig(mobEx.id, 'paar')}
+    ${mobFig(mobEx.id, 'AB')}
     <p>${esc(u.text)}</p><p class="small"><b>Häufiger Fehler:</b> ${esc(u.fehler)}</p><p class="small"><b>Leichter:</b> ${esc(u.leichter)}</p>
     ${sw.length ? `<h3 class="mob-h">Tauschen gegen</h3><ul class="rows">${sw.map((x) => rowBtn({ act: 'mob-swap', data: `data-id="${x}"`, label: esc(MB.uebungen[x].name), sub: MB.uebungen[x].geraet ? esc(MB.uebungen[x].geraet) : '' })).join('')}</ul>` : ''}
     <div class="btns" style="margin-top:14px"><button data-action="mob-hide" data-id="${mobEx.id}">${hid ? 'Wieder zeigen' : 'Nicht mehr zeigen'}</button><button data-action="mob-back">Zurück</button></div>`;
@@ -235,7 +293,7 @@ function viewMobi() {
   setTimeout(() => { if (S.mobAct && $('#mob-n')) mobPaint(left); }, 0);
   return `<div class="mobi" data-t="${run ? s.t : 'halt'}">${abHead(a.name, `Übung ${s.i + 1} von ${a.list.length} · <span id="mob-rest"></span>`, a.list.map((_, i) => (i < s.i ? 1 : 0)), 'mob-stop')}
     <div class="ab-mid"><h2 class="ab-t">${esc(u.name)}</h2><p class="ab-x">${esc(u.text)}${run ? '' : ` <b>Leichter:</b> ${esc(u.leichter)}`}</p>
-      ${abFig(mobFig(x.id, s.t === 'work' ? (u.mass === 'sek' ? 'B' : 'AB') : 'A', !!s.side))}
+      ${abFig(mobFig(x.id, s.t === 'work' && u.mass === 'sek' ? 'B' : 'AB', !!s.side))}
       <p class="ab-l">${line}</p><b class="num mobi-n" id="mob-n">${reps ? `${x.wert}×` : s.t === 'work' ? mobClock(left) : left}</b><p class="ab-d muted"><span class="num" id="mob-t"></span><span>${danach}</span></p></div>
     <div class="mobi-btns"><button class="${run ? '' : 'primary '}main block" data-action="${run ? 'mob-pause' : 'mob-resume'}">${run ? 'Pause' : 'Weiter'}</button>
       ${abNav(a.step > 0 ? '<button data-action="mob-prev">‹ Zurück</button>' : '', '<button data-action="mob-next">Nächste ›</button>')}</div></div>`;

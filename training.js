@@ -237,7 +237,7 @@ window.TRAIN = {
   },
 };
 // Andere Schreibweisen derselben Übung
-const TRAIN_ALIAS = { liegestütze: 'Liegestütz', 'push-ups': 'Liegestütz', 'push-up': 'Liegestütz', klimmzug: 'Klimmzüge', unterarmstütz: 'Plank', 'brustpresse maschine': 'Brustpresse', 'schulterpresse maschine': 'Schulterpresse' };
+const TRAIN_ALIAS = { 'farmers walk': 'Farmer Carry (KH)', 'farmer’s walk': 'Farmer Carry (KH)', 'farmer walk': 'Farmer Carry (KH)', liegestütze: 'Liegestütz', 'push-ups': 'Liegestütz', 'push-up': 'Liegestütz', klimmzug: 'Klimmzüge', unterarmstütz: 'Plank', 'brustpresse maschine': 'Brustpresse', 'schulterpresse maschine': 'Schulterpresse' };
 const trainName = (name) => TRAIN_ALIAS[String(name).toLowerCase()] || name;
 const trainCue = (name) => TRAIN.cues[trainName(name)] || null;
 const trainHas = (equip, need) => !need || need.split(' ').every((n) => equip.includes(n));

@@ -3,8 +3,12 @@
 const KR = window.KREATIV || { moves: {}, sessions: [], proben: [] };
 const KR_SUITS = [['Karo', 'M12 2l8 10-8 10L4 12z'], ['Herz', 'M12 21C5 15 2 12 2 8a5 5 0 0 1 10-2 5 5 0 0 1 10 2c0 4-3 7-10 13z'], ['Pik', 'M12 2c7 6 10 9 10 13a5 5 0 0 1-9 3l2 4H9l2-4a5 5 0 0 1-9-3c0-4 3-7 10-13z'], ['Treff', 'M12 2a5 5 0 0 1 4 8 5 5 0 1 1-3 8l2 4H9l2-4a5 5 0 1 1-3-8 5 5 0 0 1 4-8z']];
 const krSuit = (i) => `<svg class="suit" viewBox="0 0 24 24" aria-hidden="true"><path d="${KR_SUITS[i][1]}"/></svg>`;
-const krFind = (id) => (id === 'soldat' ? soSession() : null) || KR.sessions.find((x) => x.id === id) || (KR.proben.some((p) => `probe-${p.id}` === id) ? { id, art: 'probe', name: KR.moves[id.slice(6)].name, t: [[id.slice(6)]] } : null);
-const krMove = (id) => { const m = KR.moves[id]; return m.mob ? { ...m, fig: (MB.uebungen[m.mob] || {}).fig } : m; };
+// Pyramide: Spitze und Stange sind wählbar, gemerkt in S.krTop
+const krTop = (s) => { const c = (S.krTop || {})[s.id] || {}; return { n: s.spitze.includes(c.n) ? c.n : s.spitze[0], bar: c.bar === undefined ? krHas('klimm') : !!c.bar }; };
+const krPyr = (s) => { const { n, bar } = krTop(s); const l = Array.from({ length: 2 * n - 1 }, (_, i) => n - Math.abs(n - 1 - i)); return { ...s, leiter: l, min: Math.round(n * n * 0.27 + n * 0.7 + 1), t: bar ? s.t : s.t.map((t) => (t[0] === s.ersatz[0] ? [s.ersatz[1], ...t.slice(1)] : t)) }; };
+const krSes = (id) => { const s = KR.sessions.find((x) => x.id === id); return s && s.spitze ? krPyr(s) : s; };
+const krFind = (id) => (id === 'soldat' ? soSession() : null) || krSes(id) || (KR.proben.some((p) => `probe-${p.id}` === id) ? { id, art: 'probe', name: KR.moves[id.slice(6)].name, t: [[id.slice(6)]] } : null);
+const krMove = (id) => { const m = KR.moves[id]; return m.mob ? { ...m, fig: (MB.uebungen[m.mob] || {}).fig } : m.kraft ? { ...m, fig: KRAFT_FIG[m.kraft] } : m; };
 const krFig = (id, mode) => mobFig(krMove(id), mode);
 const krAmount = ([id, n, how, mal], k) => `${n || k ? `${n || k * (mal || 1)}${how && !/^(je|gesamt)/.test(how) ? ` ${how}` : '×'} ` : ''}${KR.moves[id].name}${how && /^(je|gesamt)/.test(how) ? ` ${how}` : ''}`;
 // Zehn Minuten: halbe oder volle Runden, jede Größe hat ihren eigenen Rekord. Mehr Runden zählt, bei „alles geschafft“ die kürzere Zeit
@@ -49,11 +53,11 @@ function krCardioRow() {
 let krTab = null; let krId = null; let krDeck = 13;
 const krHas = (g) => !g || ((((S.trainCfg || {}).home || {}).equip) || []).includes(g);
 function krListSheet() {
-  const tab = krTab || (krHas('kb') ? 'kb' : 'ohne'); const l = KR.sessions.filter((s) => (s.tab || s.g || 'ohne') === tab);
+  const tab = krTab || (krHas('kb') ? 'kb' : 'ohne'); const l = KR.sessions.filter((s) => (s.tab || s.g || 'ohne') === tab).map((s) => krSes(s.id));
   return `<h2>${(TR_KURZ.find(([v]) => v === tab) || TR_KURZ[0])[1]}</h2><p class="muted small">Für Tage, an denen der normale Plan nicht freut. Ersetzt das Krafttraining nicht ganz, zählt aber als Bewegung.</p>
     <ul class="rows">${tab === 'proben' ? KR.proben.map((p) => { const b = krBest(p.id); return rowBtn({ act: 'kr-open', data: `data-id="probe-${p.id}"`, label: KR.moves[p.id].name, sub: b ? `Bisher ${mobClock(b)} Min.` : esc(p.wozu) }); }).join('')
       : l.map((s) => rowBtn({ act: 'kr-open', data: `data-id="${s.id}"`, label: esc(tab === 'zehn' ? { 'zehn-frei': 'Ohne Geräte', 'zehn-ab': 'Absteigend', 'zehn-swing': 'Mit Kugel', 'zehn-reissen': 'Reißen mit Kugel', 'zehn-scheibe': 'Mit Hantelscheibe' }[s.id] : s.name), sub: esc(s.wozu), val: tab === 'zehn' ? (krZehn(s.id, krSize(s.id)) ? `<span class="rv num">${krZahl(krZehn(s.id, krSize(s.id)).laps.length)}</span>` : '') : `<span class="muted rv">${s.min} Min.</span>` })).join('')}</ul>
-    ${tab === 'zehn' ? '<p class="muted small">So viele Runden wie möglich, beim nächsten Mal schlägst du dich selbst. Das ist anstrengend: einmal, höchstens zweimal pro Woche reicht.</p>' : ''}${tab === 'heer' ? `<ul class="rows">${soRow()}${rowBtn({ act: 'ca-open', data: 'data-art="rucksack"', label: 'Rucksackmarsch eintragen', sub: 'Flott gehen mit leichtem Gewicht am Rücken' })}</ul><p class="muted small">Kraft, Ausdauer und Beweglichkeit in einem, ohne Geräte. Alles in deinem Tempo, hier schreit niemand.</p>` : ''}${tab === 'kb' ? '<p class="muted small">Zum Lernen lieber zu leicht als zu schwer: eine Kugel, die du achtmal sauber über den Kopf drücken kannst.</p>' : ''}`;
+    ${tab === 'zehn' ? '<p class="muted small">So viele Runden wie möglich, beim nächsten Mal schlägst du dich selbst. Das ist anstrengend: einmal, höchstens zweimal pro Woche reicht.</p>' : ''}${tab === 'tragen' ? '<p class="muted small">Kurzhanteln, Kettlebells oder zwei gleich volle Einkaufstaschen oder Wasserkanister (10 Liter sind 10 Kilo). Passend ist, was du 30 Sekunden lang gerade noch aufrecht trägst. Der Weg muss frei sein.</p>' : ''}${tab === 'heer' ? `<ul class="rows">${soRow()}${rowBtn({ act: 'ca-open', data: 'data-art="rucksack"', label: 'Rucksackmarsch eintragen', sub: 'Flott gehen mit leichtem Gewicht am Rücken' })}</ul><p class="muted small">Kraft, Ausdauer und Beweglichkeit in einem, ohne Geräte. Alles in deinem Tempo, hier schreit niemand.</p>` : ''}${tab === 'kb' ? '<p class="muted small">Zum Lernen lieber zu leicht als zu schwer: eine Kugel, die du achtmal sauber über den Kopf drücken kannst.</p>' : ''}`;
 }
 const krBest = (id) => Math.max(0, ...(S.extra || []).filter((x) => x.kind === 'probe' && x.sid === `probe-${id}`).map((x) => x.sec));
 const KR_HOW = {
@@ -65,15 +69,20 @@ const KR_HOW = {
   karten: () => 'Zieh eine Karte: Die Farbe ist die Übung, die Zahl sind die Wiederholungen. Bube, Dame und König zählen 10, das Ass 11.',
   probe: () => 'Die Uhr läuft, bis du auf „Stopp“ tippst. Aufhören, bevor die Haltung zerfällt.',
 };
+function krTopHtml(s) {
+  const { n, bar } = krTop(s); const chip = (on, d, t) => `<button class="chip ${on ? 'on' : ''}" aria-pressed="${on}" data-action="kr-top" ${d}>${t}</button>`;
+  return `<div class="chips">${s.spitze.map((x) => chip(x === n, `data-n="${x}"`, `Bis ${x}`)).join('')}</div><div class="chips">${chip(bar, 'data-bar="1"', 'Mit Stange')}${chip(!bar, 'data-bar="0"', 'Ohne Stange')}</div><p class="small" style="margin-top:10px">Zusammen ${s.t.map((t) => `${n * n * t[3]}× ${esc(KR.moves[t[0]].name)}`).join(', ')}. Etwa ${s.min} Minuten.${n === s.spitze[0] ? ' Wenn du durchgehend sauber bleibst, geh beim nächsten Mal höher.' : ''}</p>`;
+}
 function krPreview() {
   const s = krFind(krId); if (!s) return ''; const kb = s.g === 'kb'; const p = s.art === 'probe' && KR.proben.find((x) => `probe-${x.id}` === s.id);
   const z = s.art === 'zehn'; const half = krSize(s.id) === 'halb'; const best = z && krZehn(s.id, krSize(s.id)); const t0 = z ? krLaps(s, 0, half) : s.t;
   return `<h2>${esc(s.name)}</h2><p class="small">${KR_HOW[s.art](s)}</p>${s.id === 'soldat' ? soWochen() : ''}
     ${z ? `<div class="chips">${[['halb', 'Halbe Runden'], ['voll', 'Volle Runden']].map(([v, t]) => `<button class="chip ${krSize(s.id) === v ? 'on' : ''}" data-action="kr-size" data-v="${v}">${t}</button>`).join('')}</div><p class="small">${best ? `<b>Dein Rekord: ${krZahl(best.laps.length)}${best.all ? ` in ${mobClock(best.sec)}` : ''}</b>, ${fmtDay(best.date)}` : half ? 'Zum Einstieg halbe Runden. Wenn du durchgehend sauber bleibst, nimm die vollen.' : 'Noch kein Rekord mit vollen Runden.'}</p>` : ''}
     ${s.art === 'karten' ? `<div class="chips">${[[13, 'Viertel Stapel'], [26, 'Halber'], [52, 'Ganzer Stapel']].map(([n, t]) => `<button class="chip ${krDeck === n ? 'on' : ''}" data-action="kr-deck" data-v="${n}">${t}</button>`).join('')}</div>` : ''}
+    ${s.spitze ? krTopHtml(s) : ''}
     <button class="primary main block" data-action="kr-go">Los</button>
-    ${s.art === 'probe' ? `${krFig(s.t[0][0], 'paar')}<p>${esc((p && p.text) || KR.moves[s.t[0][0]].text)}</p>` : `<ul class="rows ab-rows">${t0.map((t, i) => abRow(krFig(t[0], 'paar'), { act: 'kr-how', data: `data-id="${t[0]}" data-back="1"`, label: `${s.art === 'karten' ? `${krSuit(i)} ` : ''}${esc(s.art === 'karten' || s.leiter ? KR.moves[t[0]].name : krAmount(t))}`, sub: s.art === 'karten' ? `${KR_SUITS[i][0]}${t[2] ? `, ${esc(t[2])}` : ''}` : s.leiter ? `${t[3] > 1 ? `${t[3]} pro Stufe` : 'eine pro Stufe'}${t[2] ? ` ${esc(t[2])}` : ''}` : s.stufen ? 'am Anfang' : '' })).join('')}</ul><p class="muted small">Tipp auf eine Übung, dann siehst du, wie sie geht.</p>`}
-    <p class="muted small">${kb || s.g === 'scheibe' ? 'Freie Fläche rundherum, nichts Zerbrechliches in Flugrichtung. Aufhören, sobald die Bewegung unsauber wird. ' : ''}${z ? 'Saubere Wiederholungen zählen mehr als viele. ' : ''}Bei Herzkrankheit, unbehandeltem Bluthochdruck, frischer Verletzung oder Operation vorher ärztlich abklären. Bei stechendem Schmerz oder Schwindel aufhören.</p>`;
+    ${s.art === 'probe' ? `${krFig(s.t[0][0], 'AB')}<p>${esc((p && p.text) || KR.moves[s.t[0][0]].text)}</p>` : `<ul class="rows ab-rows">${t0.map((t, i) => abRow(krFig(t[0], 'paar'), { act: 'kr-how', data: `data-id="${t[0]}" data-back="1"`, label: `${s.art === 'karten' ? `${krSuit(i)} ` : ''}${esc(s.art === 'karten' || s.leiter ? KR.moves[t[0]].name : krAmount(t))}`, sub: s.art === 'karten' ? `${KR_SUITS[i][0]}${t[2] ? `, ${esc(t[2])}` : ''}` : s.leiter ? `${t[3] > 1 ? `${t[3]} pro Stufe` : 'eine pro Stufe'}${t[2] ? ` ${esc(t[2])}` : ''}` : s.stufen ? 'am Anfang' : '' })).join('')}</ul><p class="muted small">Tipp auf eine Übung, dann siehst du, wie sie geht.</p>`}
+    <p class="muted small">${s.g === 'tragen' || s.id === 'probe-farmer' ? 'Der Weg muss frei und trocken sein, feste Schuhe anziehen. Gewichte mit geradem Rücken aus den Knien heben und abstellen. ' : ''}${kb || s.g === 'scheibe' ? 'Freie Fläche rundherum, nichts Zerbrechliches in Flugrichtung. Aufhören, sobald die Bewegung unsauber wird. ' : ''}${z ? 'Saubere Wiederholungen zählen mehr als viele. ' : ''}Bei Herzkrankheit, unbehandeltem Bluthochdruck, frischer Verletzung oder Operation vorher ärztlich abklären. Bei stechendem Schmerz oder Schwindel aufhören.</p>`;
 }
 
 // ---- Ablauf. S.krAct = { id, i, phase: 'ready' | 'work' | 'rest', end (Uhr läuft) | left (angehalten) | open (ohne Uhr), used, since, cnt, deck }
@@ -123,7 +132,7 @@ function krPaint(n) {
 // Übungsliste mit kleinen Figuren, Tippen zeigt die Technik groß
 const krRowsOf = (l, step, back) => `<ul class="rows ab-rows">${l.map((t) => abRow(krFig(t[0], 'paar'), { act: 'kr-how', data: `data-id="${t[0]}" data-back="${back ? 1 : ''}"`, label: esc(krAmount(t, step)) })).join('')}</ul>`;
 let krHow = null;   // { id, back }
-const krHowSheet = () => `<h2>${esc(KR.moves[krHow.id].name)}</h2>${krFig(krHow.id, 'paar')}<p>${esc(KR.moves[krHow.id].text)}</p>${krHow.back ? '<button class="block" data-action="kr-back">Zurück</button>' : '<button class="block" data-action="close-sheet">Weiter im Training</button>'}`;
+const krHowSheet = () => `<h2>${esc(KR.moves[krHow.id].name)}</h2>${krFig(krHow.id, 'AB')}<p>${esc(KR.moves[krHow.id].text)}</p>${krHow.back ? '<button class="block" data-action="kr-back">Zurück</button>' : '<button class="block" data-action="close-sheet">Weiter im Training</button>'}`;
 function viewKr() {
   const a = S.krAct; const s = krFind(a.id); if (!s) { S.krAct = null; return views.training(); }
   const n = krSteps(s, a); const run = !!a.since; const shown = a.end ? Math.max(1, Math.ceil((a.end - Date.now()) / 1000)) : a.left || Math.floor(krUsed(a) - (a.t0 || 0));
@@ -169,6 +178,7 @@ function krEnd() {
 const KR_ACTIONS = {
   'kr-list': (el) => { if (isPreg()) return; if (el && el.dataset.v) krTab = el.dataset.v; openLive(krListSheet); }, 'kr-open': (el) => { krId = el.dataset.id; openLive(krPreview); },
   'kr-deck': (el) => { krDeck = Number(el.dataset.v); render(); }, 'kr-go': () => krGo(), 'kr-how': (el) => { krHow = { id: el.dataset.id, back: !!el.dataset.back }; openLive(krHowSheet); }, 'kr-back': () => openLive(krPreview), 'kr-pause': () => krPause(), 'kr-lap': () => { unlockAudio(); krLap(); }, 'kr-unlap': () => { if (S.krAct && S.krAct.laps) { S.krAct.laps.pop(); save(); render(); } }, 'kr-size': (el) => { S.krSize = { ...(S.krSize || {}), [krId]: el.dataset.v }; save(); render(); }, 'kr-resume': () => krResume(),
+  'kr-top': (el) => { const { n, bar } = el.dataset; const c = (S.krTop || {})[krId] || {}; S.krTop = { ...(S.krTop || {}), [krId]: { ...c, ...(n ? { n: Number(n) } : {}), ...(bar ? { bar: bar === '1' } : {}) } }; save(); render(); },
   'kr-next': () => { if (S.krAct) { unlockAudio(); krStep(); } }, 'kr-count': () => { if (S.krAct) { S.krAct.cnt++; save(); render(); } },
   'kr-stop': () => { const run = krOn(); krPause(); if (confirm('Hier aufhören? Was du geschafft hast, wird gespeichert.')) krEnd(); else if (run) krResume(); },
   'ca-open': (el) => { caD = { art: 'gehen', min: 30, talk: 'saetze', day: 0, ...(S.extra || []).filter((x) => x.kind === 'cardio').slice(-1).map((x) => ({ art: x.art, min: x.min, talk: x.talk }))[0], ...(el && el.dataset.art ? { art: el.dataset.art } : {}), ...(el && el.dataset.min ? { min: Number(el.dataset.min) } : {}) }; openLive(cardioSheet); },
