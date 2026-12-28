@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <title>Fitbit mit Ideal verbinden</title>
+  <link rel="stylesheet" href="styles.css">
+  <style>
+    body { padding-bottom: 32px; }
+    ol { padding-left: 22px; margin: 0; }
+    ol li { margin: 10px 0; }
+    code { background: var(--card-2); padding: 1px 6px; border-radius: 6px; font-size: 15px; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+<main>
+  <div id="zurueck" hidden><h1>Fitbit</h1><p id="stand" role="status">Hole deine Daten …</p><button class="primary main block" id="kopie" hidden>Kopieren</button></div>
+  <div id="anleitung">
+  <h1>Fitbit mit Ideal verbinden</h1>
+  <p>Einmal einrichten, am besten am PC. Es ist kostenlos und dauert ungefähr eine Viertelstunde. Google verlangt das von jeder App, die Gesundheitsdaten lesen will. Weil nur du sie benutzt, braucht es keine Prüfung.</p>
+
+  <div class="card"><h2>1. Fitbit einrichten</h2><p>Richte die Uhr am Handy mit der App <b>Google Health</b> ein und merk dir, mit welchem Google-Konto. Mit demselben Konto machst du hier weiter.</p></div>
+
+  <div class="card"><h2>2. Projekt anlegen</h2><ol>
+    <li>Öffne <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">console.cloud.google.com</a>, nenn das Projekt <code>Ideal</code> und leg es an.</li>
+    <li>Such oben nach <b>Google Health API</b>, öffne sie und tipp auf <b>Aktivieren</b>. Oben muss dabei dein Projekt „Ideal“ ausgewählt sein.</li></ol></div>
+
+  <div class="card"><h2>3. Zustimmung einstellen</h2><ol>
+    <li>Such oben nach <b>Google Auth Platform</b> und starte die Einrichtung.</li>
+    <li>Name der App: <code>Ideal</code>, dazu deine E-Mail-Adresse. Beim Nutzertyp nimmst du <b>Extern</b>.</li>
+    <li>Unter <b>Zielgruppe</b> trägst du dich als <b>Testnutzer</b> ein, und jeden, der Ideal mit dieser Freigabe noch verwenden soll.</li>
+    <li>Unter <b>Datenzugriff</b> fügst du drei Berechtigungen hinzu:<br><code>https://www.googleapis.com/auth/googlehealth.activity_and_fitness.readonly</code><br><code>https://www.googleapis.com/auth/googlehealth.sleep.readonly</code><br><code>https://www.googleapis.com/auth/googlehealth.health_metrics_and_measurements.readonly</code></li></ol></div>
+
+  <div class="card"><h2>4. Kennung holen</h2><ol>
+    <li>Unter <b>Clients</b> auf <b>Client erstellen</b>, als Typ <b>Webanwendung</b>.</li>
+    <li>Bei <b>Autorisierte Weiterleitungs-URIs</b> trägst du genau das ein:<br><code id="uri"></code></li>
+    <li>Erstellen und die <b>Client-ID</b> kopieren. Sie endet auf <code>.apps.googleusercontent.com</code>. Das „Client Secret“ brauchst du nicht, gib es nie weiter.</li></ol></div>
+
+  <div class="card"><h2>5. In Ideal verbinden</h2><ol>
+    <li>Schick dir die Client-ID aufs Handy.</li>
+    <li>In Ideal: <b>Profil → Fitbit</b>, einsetzen, <b>Mit Google verbinden</b>.</li>
+    <li>Google warnt, dass die App nicht überprüft ist. Das ist deine eigene Freigabe von vorhin. Geh auf <b>Weiter</b> und setz <b>alle Häkchen</b>.</li></ol></div>
+
+  <div class="card"><h2>Gut zu wissen</h2>
+    <p>Ideal darf nur lesen, nichts ändern. Die Daten gehen direkt von Google auf dein Handy.</p>
+    <p>Fragt Google jede Woche neu nach der Erlaubnis, steht die Freigabe noch auf „Test“. Unter <b>Zielgruppe</b> kannst du auf <b>App veröffentlichen</b> tippen. Eine Prüfung musst du dafür nicht einreichen, der Warnhinweis bleibt dann einfach.</p>
+    <p>Den Zugriff nimmst du jederzeit in deinem Google-Konto wieder weg, bei den Verbindungen zu Drittanbietern.</p></div>
+  <p><a href="./">← Zurück zur App</a></p>
+  </div>
+</main>
+<script src="fitbit.js"></script>
+<script>
+  // Rückweg von Google. Zugriff sofort aus der Adresszeile nehmen
+  document.getElementById('uri').textContent = fitUri();
+  (async () => {
+    if (!location.hash || location.hash.length < 8) return;
+    const r = fitRead(location.hash); history.replaceState(null, '', location.pathname);
+    const $ = (id) => document.getElementById(id); $('anleitung').hidden = true; $('zurueck').hidden = false;
+    if (/^k\./.test(r.state)) {   // Weg über Safari: Daten hier holen, kopieren, in Ideal einsetzen
+      if (r.fehler) { $('stand').textContent = 'Die Anmeldung hat nicht geklappt. Mach das Fenster zu und probier es in Ideal nochmal.'; return; }
+      const d = await fitLoad(r.token, 7, r.ohne); const n = Object.keys(d.fehler).length;
+      $('stand').textContent = n === 4 ? 'Google hat nichts geliefert. Kopier es trotzdem, Ideal sagt dir dann, woran es liegt.' : 'Deine Daten sind da. Tipp auf „Kopieren“, mach dieses Fenster zu und tipp in Ideal auf „Einsetzen“.';
+      $('kopie').hidden = false; $('kopie').onclick = async () => { try { await navigator.clipboard.writeText('IDEAL-FITBIT ' + JSON.stringify(d)); $('kopie').textContent = 'Kopiert'; } catch (e) { $('stand').textContent = 'Kopieren hat nicht geklappt. Tipp bitte nochmal.'; } };
+      return;
+    }
+    let w = null; try { w = JSON.parse(localStorage.getItem('ideal-fit-state') || 'null'); localStorage.removeItem('ideal-fit-state'); } catch (e) { /* egal */ }
+    if (r.fehler) return location.replace(r.fehler === 'access_denied' ? './#fitbit-nein' : './#fitbit-fehler');
+    if (!w || w.state !== r.state || Date.now() - w.t > 15 * 60000) return location.replace('./#fitbit-fehler');   // nur Antworten auf die eigene Anfrage
+    sessionStorage.setItem('ideal-fit-token', JSON.stringify({ token: r.token, bis: r.bis, ohne: r.ohne })); location.replace('./#fitbit');
+  })();
+</script>
+</body>
+</html>

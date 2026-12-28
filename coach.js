@@ -1,6 +1,7 @@
 // Coach: legt fest, was heute dran ist, und plant die restliche Woche. Feste Regeln am Handy, kein Dienst im Netz.
 // Reihenfolge: Pause und Erholung, dann Krafttraining laut Wochenziel, dann Beweglichkeit, Abwechslung und Ausdauer, sonst frei.
 const COACH_WD = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+const coachSlack = () => lowDays() >= 3 || fitPulsHoch();   // Morgen-Check oder Ruhepuls
 const coachCount = () => { const d = coachDone(); return d.kraft.length + d.extra.length + d.mob.length; };
 const coachCfg = () => { const c = S.coach && S.coach.date === dayKey() ? S.coach : { date: dayKey() }; return c.kind && c.n !== coachCount() ? { date: c.date, place: c.place } : c; };   // gilt nur für heute, eine Auswahl nur bis sie erledigt ist
 const coachPlace = () => { const c = coachCfg(); return c.place && progList().some(([id]) => id === c.place) ? c.place : curProg(); };
@@ -15,7 +16,7 @@ function coachOrder() {
 }
 function coachState() {
   const t = dayKey(); const ws = weekStart(); const dates = [...new Set(S.workouts.map((w) => w.date))]; const fun = extras(ws, addDays(ws, 6)).filter((x) => x.kind !== 'cardio' && x.kind !== 'probe');
-  const act = (k) => dates.includes(k) || (S.extra || []).some((x) => x.date === k && x.kind !== 'probe'); let streak = 0; while (streak < 14 && act(addDays(t, -1 - streak))) streak++;
+  const act = (k) => dates.includes(k) || (S.extra || []).some((x) => x.date === k && x.kind !== 'probe' && !fitNeben(x)); let streak = 0; while (streak < 14 && act(addDays(t, -1 - streak))) streak++;
   const prev = dates.filter((d) => d < t).sort().pop(); const ld = {};   // letztes Training je Muskel, ohne heute
   for (const w of S.workouts) if (w.date < t) for (const e of w.exercises) if (e.sets.some((s) => s.done && !s.warm)) for (const [m, v] of Object.entries(musclesOf(e.name))) if (v === 1 && (!ld[m] || w.date > ld[m])) ld[m] = w.date;
   let row = 0; while (row < 7 && dates.includes(addDays(t, -1 - row))) row++;
@@ -43,7 +44,7 @@ function coachAfter(st, d) {   // Zustand am nächsten Tag
   if (d.kind === 'mob') n.mob++; if (d.kind === 'spass') { n.fun++; n.cardio += 12; } if (d.kind === 'ausdauer') n.cardio += 30;
   return n;
 }
-const coachDone = (k = dayKey()) => ({ kraft: S.workouts.filter((w) => w.date === k), extra: (S.extra || []).filter((x) => x.date === k && x.kind !== 'probe'), mob: (S.mobility || []).filter((m) => m.date === k && m.kind !== 'vor') });
+const coachDone = (k = dayKey()) => ({ kraft: S.workouts.filter((w) => w.date === k), extra: (S.extra || []).filter((x) => x.date === k && x.kind !== 'probe' && !fitNeben(x)), mob: (S.mobility || []).filter((m) => m.date === k && m.kind !== 'vor') });
 // Passende kurze Einheit: Geräte und Erfahrung zählen, zuletzt Gemachtes kommt später wieder
 function coachFun(short) {
   const c = S.trainCfg || {}; const lvl = Math.max(1, (c[coachPlace()] || {}).level || 1); const kb = krHas('kb');
@@ -78,7 +79,7 @@ function coachNow() {
   if (S.soldat && soEnd() && !c.kind && soLast() && soLast().date <= S.soldat.start && S.soldat.start > addDays(dayKey(), -120)) return { kind: 'test', title: 'Soldatentest', sub: 'Sechs Wochen sind geschafft', why: 'Zeit für den zweiten Test. Dann siehst du, was sich getan hat.', go: ['so-open', ''], btn: 'Zum Test' };
   if (!coachPlans().length && (!c.kind || c.kind === 'kraft')) return { kind: 'plan', title: 'Zuerst dein Plan', why: 'Sag mir, wo du trainierst und welche Geräte du hast. Dann teile ich dir die Woche ein.', go: ['tp-open', ''], btn: 'Plan zusammenstellen' };
   const step = coachStep(st); let kind = c.kind || step.kind;
-  const spass = kind === 'spass' ? (S.soldat && !soEnd() ? soSession() : coachFun(c.short || !!c.tired || lowDays() >= 3)) : null; if (kind === 'spass' && !spass) kind = 'ausdauer'; const gap = st.last ? daysBetween(st.last, dayKey()) : null; const slack = lowDays() >= 3; const tired = !!c.tired || slack;
+  const spass = kind === 'spass' ? (S.soldat && !soEnd() ? soSession() : coachFun(c.short || !!c.tired || coachSlack())) : null; if (kind === 'spass' && !spass) kind = 'ausdauer'; const gap = st.last ? daysBetween(st.last, dayKey()) : null; const slack = coachSlack(); const tired = !!c.tired || slack;
   if (kind !== 'kraft' && done.mob.length && !c.kind) return { kind: 'fertig', title: 'Für heute fertig', why: 'Beweglichkeit ist erledigt. Mehr braucht es heute nicht.' };
   const own = c.kind && c.kind !== step.kind ? 'Deine Wahl. ' : '';
   if (kind === 'kraft' && soStatt()) { const s = soSession(); return { kind, plan: st.order[0], title: s.name, sub: `Militär · etwa ${s.min} Min. · ${s.runden} Runden`, why: `${own}${s.wozu}. ${st.remain < 3 ? `Diese Woche ${3 - st.remain} von 3 erledigt.` : 'Die erste Einheit dieser Woche.'}`, go: ['kr-open', 'data-id="soldat"'], btn: "Los geht's" }; }
@@ -86,6 +87,7 @@ function coachNow() {
     const plan = (step.kind === 'kraft' && step.plan) || st.order[0]; const back = gap !== null && gap >= 10; const light = tired || back;
     const zw = zwPlan(plan.exercises, plan.prog === 'home'); const ex = coachCut(zw.list, light, c.short); if (!ex.length) return { kind: 'frei', title: 'Heute frei', why: 'In diesem Plan belastet gerade alles die Stelle, die zwickt. Unter „Was anderes“ findest du Schonenderes.' }; const m = coachMain(plan).filter((x) => !['Waden', 'Bauch'].includes(x)); const rest = m.map((x) => (st.ld[x] ? daysBetween(st.ld[x], dayKey()) : null)).filter((x) => x !== null); const since = rest.length ? Math.min(...rest) : null;
     const why = back ? `Du hattest ${gap} Tage Pause. Heute ein Satz weniger pro Übung, dann bist du schnell wieder drin.`
+      : slack && lowDays() < 3 ? 'Dein Ruhepuls ist seit zwei Tagen höher als sonst. Heute ein Satz weniger pro Übung. Fühlst du dich krank, lass es ganz aus.'
       : slack ? 'Dein Morgen-Check zeigt seit Tagen wenig Erholung. Heute ein Satz weniger pro Übung und nicht bis ans Limit.'
         : c.tired ? 'Du bist müde, also heute ein Satz weniger pro Übung. Merkst du beim Aufwärmen, dass nichts geht, hör ohne schlechtes Gewissen auf.'
           : gap === null ? 'Dein erstes Training. Fang leicht an, das richtige Gewicht findest du beim Tun.'
@@ -95,7 +97,8 @@ function coachNow() {
   }
   if (kind === 'mob') { const { rt, why } = coachMob(tired, c.short); return { kind, title: 'Beweglichkeit', sub: `${rt.name} · ${mobMin(mobList(rt))} Min.`, why: own + (why || (gap === 1 ? 'Gestern war Krafttraining. Die Muskeln bauen heute auf, die Gelenke dürfen sich bewegen.' : `Diese Woche ${st.mob} von 3 Einheiten für die Beweglichkeit.`)), go: ['mob-open', `data-id="${rt.id}"`], btn: "Los geht's" }; }
   if (kind === 'spass') { const s = spass; return { kind, title: s.name, sub: `${s.g === 'kb' ? 'Kettlebell' : s.g === 'heer' ? 'Militär' : 'Ohne Geräte'} · ${s.min} Min.`, why: `${own}${s.wozu}.${s.id === 'soldat' ? '' : ' Einmal pro Woche darf es etwas anderes sein.'}`, go: ['kr-open', `data-id="${s.id}"`], btn: "Los geht's" }; }
-  if (kind === 'ausdauer') { const beine = zwOn() && ['knie', 'huefte', 'sprung'].includes(S.pain.id); const last = beine ? { art: 'rad', name: 'locker Radfahren' } : (S.extra || []).filter((x) => x.kind === 'cardio' && x.art !== 'rucksack').pop(); const art = last ? last.art : 'gehen'; const min = c.short || tired ? 10 : Math.max(10, Math.min(45, Math.ceil(Math.max(20, Math.min(30, st.cgoal - st.cardio)) / 5) * 5));
+  if (kind === 'ausdauer' && !c.kind && fitGeher()) return { kind: 'fertig', title: 'Für heute fertig', why: 'Du warst heute schon flott unterwegs, das zählt als Ausdauer.' };
+  if (kind === 'ausdauer') { const beine = zwOn() && ['knie', 'huefte', 'sprung'].includes(S.pain.id); const last = beine ? { art: 'rad', name: 'locker Radfahren' } : (S.extra || []).filter((x) => x.kind === 'cardio' && x.art !== 'rucksack' && !(x.fit && x.art === 'anderes')).pop(); const art = last ? last.art : 'gehen'; const min = c.short || tired ? 10 : Math.max(10, Math.min(45, Math.ceil(Math.max(20, Math.min(30, st.cgoal - st.cardio)) / 5) * 5));
     return { kind, title: `${min} Minuten ${art === 'gehen' ? 'flott gehen' : esc(last.name)}`, sub: 'Du sollst dabei noch reden können', why: `${own}Diese Woche hast du ${st.cardio} von ${st.cgoal} Minuten Ausdauer.`, go: ['ca-open', `data-art="${esc(art)}" data-min="${min}"`], btn: 'Erledigt, eintragen' }; }
   return { kind: 'frei', title: 'Heute frei', why: c.kind === 'frei' ? 'Passt. Morgen teile ich die Woche neu ein.' : step.why === 'streak' ? 'Du warst sechs Tage am Stück aktiv. Ein freier Tag bringt dir jetzt mehr als noch eine Einheit.' : st.remain > 0 ? 'Deine Muskeln brauchen den Tag. Was diese Woche nicht mehr geht, holst du nicht nach.' : 'Diese Woche ist alles geschafft. Ein Spaziergang schadet nie.' };
 }

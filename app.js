@@ -37,7 +37,7 @@ function weekStart(k = dayKey()) { const d = keyToDate(k); const wd = (d.getDay(
 
 // ---------------------------------------------------------------- Daten
 const STORE_KEY = 'ideal-v1';
-const APP_VERSION = '2026-12-27.5';
+const APP_VERSION = '2026-12-28.1';
 const MEALS = [['breakfast', 'Frühstück'], ['lunch', 'Mittagessen'], ['dinner', 'Abendessen'], ['snack', 'Snacks']];
 const ACTIVITY = [
   [1.3, 'Wenig (unter 5.000 Schritte)'],
@@ -669,7 +669,7 @@ function morningCard() {
     : r.level === 'mid' ? 'Normaler Tag – Training wie geplant.' : lowDays() >= 3 ? 'Seit Tagen wenig Erholung. Heute 1 Satz weniger pro Übung, nicht bis ans Limit, und früh schlafen.' : 'Wenig Erholung. Ein einzelner schlechter Tag kostet kaum Kraft: Trainier nach Plan, der erste Satz zeigt dir, was heute geht.';
   return `<div class="card">
     <div class="row between"><h2>Morgen-Check</h2>${r ? `<b class="num ${r.level === 'high' ? 'good' : r.level === 'low' ? 'warn' : ''}">${r.score} %</b>` : '<span class="muted small">4 Tipps</span>'}</div>
-    ${MORNING.map(([id, label, opts]) => `<div class="mc-row"><span>${label}</span><div class="seg mc">${opts.map((o, i) =>
+    ${MORNING.map(([id, label, opts]) => `<div class="mc-row"><span>${label}${id === 'sleep' && fitOn() && (fitS().schlaf || {})[dayKey()] ? `<span class="rs">${fitZeit(fitS().schlaf[dayKey()])}</span>` : ''}</span><div class="seg mc">${opts.map((o, i) =>
       `<button class="${m[id] === i + 1 ? 'on' : ''}" data-action="morning" data-id="${id}" data-v="${i + 1}">${o}</button>`).join('')}</div></div>`).join('')}
     ${msg ? `<div class="hint">${msg}</div>` : ''}
   </div>`;
@@ -2071,9 +2071,9 @@ function openHabitNumber(h, k) {
   openSheet(`<h2>${esc(h.name)}</h2><p class="muted small">${fmtDay(k)} · Ziel: ${fmt(h.goal)} ${esc(h.unit || '')}</p>
     <form data-form="habit-number" data-id="${h.id}" data-k="${k}">
       <input name="v" inputmode="numeric" value="${habitValue(h, k) || ''}" placeholder="${esc(h.unit || 'Wert')}" autofocus>
-      ${h.id === 'steps' ? `<div class="btns" style="margin-top:8px"><button type="button" class="sm" data-action="steps-health">Aus Health holen</button>
+      ${h.id === 'steps' ? `<div class="btns" style="margin-top:8px"><button type="button" class="sm" data-action="${fitOn() ? 'fit-go' : 'fit-open'}">${fitOn() ? 'Von der Fitbit holen' : 'Fitbit verbinden'}</button></div><details><summary>Mit Kurzbefehl aus Apple Health</summary><div class="btns" style="margin-top:8px"><button type="button" class="sm" data-action="steps-health">Aus Health holen</button>
         <button type="button" class="sm" data-action="steps-paste">Einsetzen</button></div>
-        <p class="muted small" style="margin-top:6px">„Aus Health holen“ startet den Kurzbefehl „Ideal Schritte“ (<a href="health.html">einmalig einrichten</a>). Danach zurück zu Ideal und „Einsetzen“ tippen.</p>` : ''}
+        <p class="muted small" style="margin-top:6px">„Aus Health holen“ startet den Kurzbefehl „Ideal Schritte“ (<a href="health.html">einmalig einrichten</a>). Danach zurück zu Ideal und „Einsetzen“ tippen.</p></details>` : ''}
       <button class="primary block" style="margin-top:12px">Speichern</button></form>`);
 }
 function openHabitManager() {
@@ -2289,7 +2289,7 @@ function weightSheet() {
       ${!p.rate && !noDeficit() ? li('Ziel', 'Gewicht halten', p.holdKg ? `um ${fmt(p.holdKg, 1)} kg` : '') : ''}
       ${m && m.next ? `${li('Nächste Etappe', `${fmt(m.next, 1)} kg`, `noch ${fmt(m.left, 1)} kg`)}<li class="ms-dots">${m.list.map((x) => `<span class="${m.reached.includes(x) ? 'on' : ''}" title="${fmt(x, 1)} kg"></span>`).join('')}<span class="muted small">${m.reached.length} von ${m.list.length}</span></li>` : ''}</ul>
     <h3 style="margin:18px 0 0">Energie ${isToday ? 'heute' : fmtDay(k)}</h3><ul class="kv">${li('Verbrauch', `${fmt(ex.kcal)} kcal`, ex.steps ? `mit ${fmt(ex.steps)} Schritten` : '')}${li(isToday ? 'Bilanz bisher' : 'Bilanz', `${bal > 0 ? '+' : ''}${fmt(bal)} kcal`)}</ul>
-    <p class="muted small">Verbrauch geschätzt${p.tdeeFactor && Math.abs(p.tdeeFactor - 1) > 0.005 ? ' (aus deinem Wochen-Check-in)' : ''}${ex.steps ? ' und an deine Schritte angepasst' : ''}. Schritte kommen aus der Zwischenablage (Kurzbefehl „Ideal Schritte“, <a href="health.html">einrichten</a>).</p>
+    <p class="muted small">Verbrauch geschätzt${p.tdeeFactor && Math.abs(p.tdeeFactor - 1) > 0.005 ? ' (aus deinem Wochen-Check-in)' : ''}${ex.steps ? ' und an deine Schritte angepasst' : ''}. Schritte trägst du ein oder holst sie von der Fitbit (Profil → Fitbit).</p>
     <div class="btns"><button data-action="weight-list">Alle Einträge</button><button data-nav="progress">Zum Verlauf</button></div>`;
 }
 
@@ -2319,7 +2319,7 @@ const views = {
         <div class="btns" style="margin-top:14px"><button class="primary main" data-action="add-food" data-meal="${isToday ? mealNow() : 'snack'}">Essen eintragen</button></div>
         </section>${notesHtml(k, d, T)}<ul class="rows">
           ${mod('snack') && (snackBudget() > 0 || isToday) ? rowBtn({ cls: 'treat-row', act: 'treat-open', label: 'Naschen', val: snackBudget() > 0 ? `<b class="num ${treatKcal(k) > snackBudget() ? 'over' : ''}">${fmt(treatKcal(k))} / ${fmt(snackBudget())} kcal</b>` : `<b class="num">${fmt(treatKcal(k))} kcal</b>` }) : ''}
-          ${dashRow('steps') && k <= dayKey() ? `<li><span class="rowb"><span class="grow"><span class="rt">Schritte</span></span>${ex.steps ? `<b class="num">${fmt(ex.steps)}</b>` : '<span class="muted">noch keine</span>'}</span><button class="sm steps-btn" data-action="steps-paste">${ex.steps ? 'Aktualisieren' : 'Einsetzen'}</button></li>` : ''}
+          ${dashRow('steps') && k <= dayKey() ? `<li><span class="rowb"><span class="grow"><span class="rt">Schritte</span></span>${ex.steps ? `<b class="num">${fmt(ex.steps)}</b>` : '<span class="muted">noch keine</span>'}</span><button class="sm steps-btn" data-action="${fitOn() ? 'fit-go' : 'steps-edit'}">${fitOn() ? 'Holen' : ex.steps ? 'Ändern' : 'Eintragen'}</button></li>` : ''}
           ${dashRow('weight') ? rowBtn({ cls: 'weight-row', act: 'weight-open', label: 'Gewicht', sub: fc && dashRow('goal') ? (fc.done ? 'Ziel erreicht' : `noch ${fmt(fc.left, 1)} kg bis zum Ziel`) : '', val: dayWeight ? `<b class="num">${fmt(dayWeight.kg, 1)} kg</b>` : '',
             extra: dayWeight || k > dayKey() ? '' : `<form data-form="weight" class="inline-weight"><input type="hidden" name="date" value="${k}"><input name="kg" inputmode="decimal" placeholder="kg" required aria-label="Gewicht"><button class="sm">OK</button></form>` })
             : fc && dashRow('goal') ? rowBtn({ cls: 'weight-row', act: 'weight-open', label: `Ziel ${kgText(fc.goal || S.profile.goalWeight)} kg`, val: `<b class="num">${fc.done ? 'erreicht' : `noch ${fmt(fc.left, 1)} kg`}</b>` })
@@ -2488,7 +2488,7 @@ const views = {
         + row('essen', 'Essen und Training', `Naschen ${snackBudget() ? `${fmt(snackBudget())} kcal` : 'aus'} · Teller ${plateCm()} cm · Pause ${S.settings.restSec} s`)
         + rowBtn({ act: 'habits-manage', label: 'Gewohnheiten', val: `<span class="muted rv">${activeHabits().length} aktiv</span>` })
         + '<li><a class="rowb" href="widget.html"><span class="grow"><span class="rt">Widget</span><span class="rs">Sprüche am Home- und Sperrbildschirm</span></span><i class="chev" aria-hidden="true"></i></a></li>')}
-      ${group('Daten', row('daten', 'Backup und Import', portionFoods().length ? `${portionFoods().length} Yazio-Portionen umrechnen` : '', lb ? (daysBetween(lb, dayKey()) ? `vor ${daysBetween(lb, dayKey())} ${daysBetween(lb, dayKey()) === 1 ? 'Tag' : 'Tagen'}` : 'heute') : 'noch keines')
+      ${group('Daten', rowBtn({ act: 'fit-open', label: 'Fitbit', sub: 'Schritte, Schlaf, Ruhepuls und Ausdauer', val: `<span class="muted rv">${fitOn() ? 'verbunden' : 'aus'}</span>` }) + row('daten', 'Backup und Import', portionFoods().length ? `${portionFoods().length} Yazio-Portionen umrechnen` : '', lb ? (daysBetween(lb, dayKey()) ? `vor ${daysBetween(lb, dayKey())} ${daysBetween(lb, dayKey()) === 1 ? 'Tag' : 'Tagen'}` : 'heute') : 'noch keines')
         + rowBtn({ act: 'reset', label: 'Alle Daten löschen' }) + row('info', 'Quellen und Version', '', APP_VERSION))}
       <input type="file" id="import-file" accept="application/json,.json" hidden>`;
   },
@@ -3809,6 +3809,7 @@ const actions = {
     else addEntry(k, { id: uid(), name: s.name + ' (geschätzt)', meal, kcal: s.kcal, p: s.p, c: Math.max(0, (s.kcal - s.p * 4) * 0.55 / 4), f: Math.max(0, (s.kcal - s.p * 4) * 0.45 / 9) });
     save(); closeSheet(); render(); toast(`${s.name} eingetragen`);
   },
+  'steps-edit': () => openHabitNumber(S.habits.find((x) => x.id === 'steps'), foodDate),
   'steps-health': () => {
     try { localStorage.setItem('ideal-await-steps', String(Date.now())); } catch (e) { /* egal */ }
     location.href = 'shortcuts://run-shortcut?name=' + encodeURIComponent('Ideal Schritte');
@@ -4039,7 +4040,7 @@ const actions = {
   'morning': (el) => {
     S.morning = S.morning || {}; const k = dayKey(); S.morning[k] = { ...(S.morning[k] || {}), [el.dataset.id]: Number(el.dataset.v) };
     if (el.dataset.id === 'stress') { const h = S.habits.find((x) => x.id === 'lowstress'); if (h && h.active) setHabit(h, k, Number(el.dataset.v) >= 2); }
-    if (el.dataset.id === 'sleep') { const h = S.habits.find((x) => x.id === 'sleep'); if (h && h.active && habitRaw(h, k) === undefined) setHabit(h, k, Number(el.dataset.v) === 3); }
+    if (el.dataset.id === 'sleep') { delete S.morning[k].fit; const h = S.habits.find((x) => x.id === 'sleep'); if (h && h.active && habitRaw(h, k) === undefined) setHabit(h, k, Number(el.dataset.v) === 3); }
     save(); render();
   },
   'week-day': (el) => { weekPick = el.dataset.k; render(); },
@@ -4471,6 +4472,7 @@ document.addEventListener('change', (e) => {
   if (t.dataset.bind === 'plate') { S.settings.plate = Number(t.value); save(); toast('Gespeichert'); }
   if (t.dataset.bind === 'rest') { S.settings.restSec = Number(t.value); save(); toast('Gespeichert'); }
   if (t.dataset.bind === 'habit-active') { const h = S.habits.find((x) => x.id === t.dataset.id); h.active = t.checked; save(); render(); }
+  if (t.dataset.bind === 'fit-cid') { S.fit = { ...(S.fit || {}), cid: t.value.trim().slice(0, 200) }; save(); }
   if (t.dataset.bind === 'habit-goal') { const h = S.habits.find((x) => x.id === t.dataset.id); h.goal = Math.max(1, num(t.value) || 1); save(); render(); }
   if (t.dataset.bind === 'progress-ex') { progressExercise = t.value; render(); }
   if (t.id === 'ki-quick' && t.files.length) { kiKeepFiles([...t.files], foodDate, mealNow()); t.value = ''; return; }
@@ -5456,10 +5458,10 @@ document.addEventListener('visibilitychange', () => {
 // ---------------------------------------------------------------- Start
 melder = Melder.create({ merker: 'ideal-melder-v1', termine: remindList });
 try { abgleich = Abgleich.create({ daten: () => S, melde: abgleichZeigen }); abgleich.runde(); } catch (e) { /* ohne Abgleich läuft die App wie gewohnt */ }
-Object.assign(actions, MOB_ACTIONS, KR_ACTIONS, STIL_ACTIONS, KU_ACTIONS, ZW_ACTIONS, COACH_ACTIONS, TR_ACTIONS, PLUS_ACTIONS); Object.assign(forms, STIL_FORMS);
+Object.assign(actions, MOB_ACTIONS, KR_ACTIONS, STIL_ACTIONS, KU_ACTIONS, ZW_ACTIONS, COACH_ACTIONS, TR_ACTIONS, PLUS_ACTIONS, FIT_ACTIONS); Object.assign(forms, STIL_FORMS);
 if (S.mobAct && S.mobAct.end) mobPause();
 if (S.krAct && S.krAct.since) { S.krAct.since = Math.max(S.krAct.since, Date.now() - 1000); krPause(); }
 soLoop();
-checkGoal(); render(); kpLoop(); kiWaitLoad(); saveBar();
+checkGoal(); render(); kpLoop(); kiWaitLoad(); saveBar(); fitStart();
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});

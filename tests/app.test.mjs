@@ -581,7 +581,7 @@ test('Schritte aus der Zwischenablage erhöhen den Verbrauch', async () => {
   const p = await openApp(srv.url, baseState());
   const before = await evalS(p, () => dayExpenditure(dayKey()).kcal);
   await evalS(p, () => navigator.clipboard.writeText('11843'));
-  await p.click('.steps-btn');
+  await p.click('.steps-btn'); await p.click('#sheet details summary'); await p.click('#sheet [data-action=steps-paste]');
   await p.waitForFunction(() => stepsOf(dayKey()) > 0);
   assert.equal(await evalS(p, () => stepsOf(dayKey())), 11843);
   assert.ok(await evalS(p, () => dayExpenditure(dayKey()).kcal) > before);
@@ -1285,7 +1285,7 @@ test('Benachrichtigungen: einschalten, nur Offenes erinnern, Pause ist ruhig, au
   const plaene = []; const b = await launch(); const ctx = await b.newContext({ ...devices['iPhone 13'], timezoneId: 'Europe/Vienna' });
   await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/, (r) => r.abort()); await mitPush(ctx, plaene);
   const p = await ctx.newPage(); p.errors = []; p.on('pageerror', (e) => p.errors.push(e.message)); await p.clock.install({ time: new Date('2026-12-28T06:00:00+01:00') });   // Montag
-  await p.addInitScript((s) => { if (!localStorage.getItem('ideal-v1')) localStorage.setItem('ideal-v1', JSON.stringify(s)); }, { ...baseState(), pauses: [{ type: 'vacation', from: '2026-12-30', to: '2027-01-03' }] });
+  await p.addInitScript((s) => { if (!localStorage.getItem('ideal-v1')) localStorage.setItem('ideal-v1', JSON.stringify(s)); }, { ...baseState(), weights: [{ date: '2026-12-20', kg: 92 }], pauses: [{ type: 'vacation', from: '2026-12-30', to: '2027-01-03' }] });
   await p.goto(srv.url); await p.waitForSelector('#main h1'); await p.evaluate(() => { S.habits.forEach((h) => { if (h.cat === 'Supplemente') h.active = h.id === 'zinc'; }); save(); });
   const warten = async (n) => { for (let i = 0; i < 60 && plaene.length < n; i++) { await p.clock.runFor(500); await new Promise((ok) => setTimeout(ok, 50)); } assert.equal(plaene.length, n); return plaene[n - 1].liste.map((x) => new Date(x.t).toLocaleString('sv-SE', { timeZone: 'Europe/Vienna' }).slice(0, 16)); };
   await p.click('#nav [data-nav=settings]'); await p.click('[data-action=pf][data-id=remind]'); await p.click('[data-action=remind-start]'); let l = await warten(1);
@@ -1824,4 +1824,59 @@ test('Kettlebell-Kurs: 18 Einheiten laufen durch, zählt nur Geschafftes, schont
     krId = 'kb-kurs'; krGo(); S.krAct.used = 90; krStep(); krEnd(); o.kurz = kkDone(); closeSheet(); for (let i = 0; i < 18; i++) { krId = 'kb-kurs'; krGo(); let g = 0; while (S.krAct && g++ < 60) krStep(); closeSheet(); } o.n = kkDone(); o.ende = kkEnde(); actions['kk-open'](); o.text = /Kurs geschafft/.test($('#sheet').textContent); actions['kk-start'](); o.neu = kkDone();
     for (const id of ['ziel-knie', 'ziel-haltung', 'dehnen-gewicht']) { mobId = id; mobGo(); let g = 0; while (S.mobAct && g++ < 80) actions['mob-next'](); if (S.mobAct) o.bad.push(id); closeSheet(); } o.fig = ['swingstopp', 'ueberzug'].map((x) => figSvg(KR.moves[x].fig, 0) !== figSvg(KR.moves[x].fig, 0.6)); return o; });
   assert.ok(r.max <= 25); delete r.max; assert.deepEqual(r, { bad: [], kurz: 0, n: 18, ende: true, text: true, neu: 0, fig: [true, true] }); noErrors(p);
+});
+
+// ---------------------------------------------------------------- Fitbit (Google nachgestellt)
+const FCID = '123-abc.apps.googleusercontent.com';
+async function fakeGoogle(p, o = {}) {
+  const beide = async (re, fn) => { await p.route(re, fn); await p.context().route(re, fn); };   // Seite und neues Fenster
+  const log = { auth: [], api: [], revoke: 0 }; const civ = (k) => { const [year, month, day] = k.split('-').map(Number); return { date: { year, month, day } }; };
+  const iv = (k, min, h = 8) => ({ startTime: `${k}T${String(h).padStart(2, '0')}:00:00Z`, endTime: new Date(Date.parse(`${k}T${String(h).padStart(2, '0')}:00:00Z`) + min * 60000).toISOString(), civilStartTime: civ(k), civilEndTime: civ(k) });
+  const ex = (id, typ, k, min, h, zone, extra = {}) => ({ dataPointName: `users/me/dataTypes/exercise/dataPoints/${id}`, exercise: { exerciseType: typ, interval: iv(k, min, h), activeDuration: `${min * 60}s`, metricsSummary: zone ? { heartRateZoneDurations: zone } : extra } });
+  const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }; const T = await evalS(p, () => dayKey()); const vor = (n) => new Date(Date.parse(`${T}T12:00:00Z`) - n * 864e5).toISOString().slice(0, 10);
+  await beide(/accounts\.google\.com/, (r) => { const q = new URL(r.request().url()).searchParams; log.auth.push(Object.fromEntries(q)); const sc = (o.scope || q.get('scope')); const h = o.auth || `state=${q.get('state')}&access_token=TOK&token_type=Bearer&expires_in=3599&scope=${encodeURIComponent(sc)}`; r.fulfill({ contentType: 'text/html', body: `<script>location.replace(${JSON.stringify(`${q.get('redirect_uri')}#${h}`)})</script>` }); });
+  await beide(/oauth2\.googleapis\.com\/revoke/, (r) => { log.revoke++; r.fulfill({ status: 200, body: '' }); });
+  await beide(/health\.googleapis\.com/, (r) => {
+    const q = r.request(); if (q.method() === 'OPTIONS') return r.fulfill({ status: 200, headers: cors }); const u = new URL(q.url()); log.api.push([q.method(), u.pathname, u.searchParams.get('filter') || '', q.headers().authorization, q.postData()]);
+    if (o.status) return r.fulfill({ status: o.status, headers: cors, contentType: 'application/json', body: JSON.stringify({ error: { message: o.msg || 'x' } }) });
+    let b = {}; if (/steps\//.test(u.pathname)) b = { rollupDataPoints: [[0, 8432], [1, 10120], [2, 4000]].map(([n, c]) => ({ civilStartTime: civ(vor(n)), steps: { countSum: String(c) } })) };
+    if (/sleep\//.test(u.pathname)) b = u.searchParams.get('pageToken') ? { dataPoints: [{ sleep: { interval: iv(T, 40, 13), metadata: { nap: true }, summary: { minutesAsleep: '40' } } }] } : { nextPageToken: 'zwei', dataPoints: [{ sleep: { interval: iv(T, 480, 0), summary: { minutesAsleep: '432' } } }, { sleep: { interval: iv(vor(1), 400, 0), summary: { minutesAsleep: '350' } } }] };
+    if (/daily-resting/.test(u.pathname)) b = { dataPoints: Array.from({ length: 20 }, (_, i) => ({ dailyRestingHeartRate: { date: civ(vor(i)).date, beatsPerMinute: String(i < 2 && o.hoch ? 66 : 58 + (i % 2)) } })) };
+    if (/exercise\//.test(u.pathname)) b = { dataPoints: [ex('lauf', 'RUNNING', vor(1), 32, 6, { moderateTime: '600s', vigorousTime: '1200s' }), ex('doppelt', 'RUNNING', vor(1), 31, 6), ex('kraft', 'WEIGHTLIFTING', vor(1), 50, 17), ex('bummeln', 'WALKING', T, 45, 7, { lightTime: '2600s' }), ex('flott', 'WALKING', T, 30, 9, { lightTime: '300s', moderateTime: '1500s' }), ex('tennis', 'TENNIS', vor(2), 60, 10), ex('neu"><img src=x>', 'GIBTSNICHT', T, 60, 11)] };
+    return r.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify(b) });
+  });
+  return { log, T, vor };
+}
+test('Fitbit: verbinden, zurück in die App, Schritte, Schlaf, Ruhepuls und Ausdauer stehen am richtigen Tag, nichts doppelt', async () => {
+  const p = await openApp(srv.url, baseState()); const g = await fakeGoogle(p); await p.click('#nav [data-nav=settings]'); await p.click('#main [data-action=fit-open]'); await p.click('[data-action=fit-go]'); assert.match(await p.textContent('#sheet [role=alert]'), /fehlt noch deine Kennung/); assert.equal(g.log.auth.length, 0);
+  await p.fill('[data-bind=fit-cid]', FCID); await p.click('[data-action=fit-go]'); await p.waitForFunction(() => { try { return JSON.parse(localStorage.getItem('ideal-v1')).fit.last > 0; } catch (e) { return false; } }); await p.waitForSelector('#main h1');
+  const a = g.log.auth[0]; assert.deepEqual([a.client_id, a.response_type, new URL(a.redirect_uri).pathname, a.scope.split(' ').length, a.scope.includes('write')], [FCID, 'token', '/fitbit.html', 3, false]); assert.equal(new URL(p.url()).hash, ''); assert.ok(g.log.api.every((x) => x[3] === 'Bearer TOK')); assert.equal(g.log.api.filter((x) => /sleep/.test(x[1])).length, 2, 'zweite Seite geholt');
+  const zustand = () => evalS(p, () => { const t = dayKey(); const v = (n) => addDays(t, -n); const sl = S.habits.find((h) => h.id === 'sleep'); return { steps: [0, 1, 2].map((n) => stepsOf(v(n))), schlaf: [S.fit.schlaf[t], S.fit.schlaf[v(1)]], habit: [!!habitRaw(sl, t), !!habitRaw(sl, v(1))], mo: S.morning[t].sleep, puls: Object.keys(S.fit.puls).length, hoch: fitPulsHoch(), ex: S.extra.map((x) => [daysBetween(x.date, t), x.art, x.name, x.min, x.talk]), tok: /TOK/.test(JSON.stringify(S) + JSON.stringify(localStorage)) }; });
+  const soll = { steps: [8432, 10120, 4000], schlaf: [432, 350], habit: [true, false], mo: 3, puls: 20, hoch: false, ex: [[2, 'anderes', 'Tennis', 60, 'kurz'], [1, 'laufen', 'Laufen', 32, 'kaum'], [0, 'gehen', 'Zügig gehen', 25, 'kurz']], tok: false }; assert.deepEqual(await zustand(), soll);
+  const n = g.log.auth.length; await p.click('#main .steps-btn'); await p.waitForTimeout(400); assert.equal(g.log.auth.length, n, 'Zugriff gilt noch, kein Umweg über Google'); assert.deepEqual(await zustand(), soll);
+  assert.deepEqual(await evalS(p, () => { const o = []; o.push(coachDone().extra.length); const x = S.extra.find((y) => y.art === 'laufen'); actions['ex-del']({ dataset: { id: x.id } }); closeSheet(); return [...o, S.fit.weg.length]; }), [0, 1]);
+  await p.click('#main .steps-btn'); await p.waitForTimeout(400); assert.equal((await zustand()).ex.some((x) => x[1] === 'laufen'), true, 'die zweite Meldung zählt, die gelöschte bleibt weg'); assert.equal(await evalS(p, () => S.extra.some((x) => x.fit === 'lauf')), false);
+  await evalS(p, () => { actions.morning({ dataset: { id: 'sleep', v: '1' } }); }); await p.click('#main .steps-btn'); await p.waitForTimeout(400); assert.equal((await zustand()).mo, 1, 'eigene Angabe bleibt');
+  await evalS(p, () => { sessionStorage.removeItem('ideal-fit-token'); }); await p.click('#main .steps-btn'); await p.waitForTimeout(900); assert.equal(g.log.auth.length, n + 1, 'abgelaufen: einmal kurz zu Google'); assert.equal(g.log.auth.at(-1).prompt, undefined);
+  await p.click('#nav [data-nav=settings]'); await p.click('#main [data-action=fit-open]'); assert.match(await p.textContent('#sheet'), /8\.432.*7 Std\. 12 Min\..*Sonst meist 5\d/s); await p.click('[data-action=fit-weg]'); await p.waitForTimeout(200); assert.equal(g.log.revoke, 1); assert.deepEqual(await evalS(p, () => [fitOn(), stepsOf(dayKey())]), [false, 8432]); noErrors(p);
+});
+test('Fitbit: Abbruch, fremde Antwort, fehlende Häkchen, API aus und kein Netz werden erklärt', async () => {
+  const mk = async (o, on) => { const p = await openApp(srv.url, baseState({ fit: { cid: FCID, ...(on ? { an: true, seit: '2026-01-01', last: 1, neu: false } : {}) } })); const g = await fakeGoogle(p, o); return { p, g }; };
+  const los = async (p) => { await p.evaluate(() => { actions['fit-go'](); }); await p.waitForSelector('#sheet [role=alert]'); return p.textContent('#sheet [role=alert]'); };
+  await Promise.all([
+    (async () => { const { p } = await mk({ auth: 'error=access_denied' }); assert.match(await los(p), /abgebrochen/); assert.equal(await evalS(p, () => fitOn()), false); noErrors(p); })(),
+    (async () => { const { p, g } = await mk({ auth: 'state=a.fremd&access_token=BOESE&expires_in=3599' }); assert.match(await los(p), /nicht geklappt/); assert.equal(g.log.api.length, 0); assert.equal(await evalS(p, () => sessionStorage.getItem('ideal-fit-token')), null); noErrors(p); })(),
+    (async () => { const { p, g } = await mk({ scope: 'https://www.googleapis.com/auth/googlehealth.activity_and_fitness.readonly' }); assert.match(await los(p), /Kein Zugriff auf Schlaf und Ruhepuls/); assert.equal(await evalS(p, () => stepsOf(dayKey())), 8432); await p.evaluate(() => { actions['fit-go'](); }); await p.waitForTimeout(900); assert.equal(g.log.auth.at(-1).prompt, 'consent'); noErrors(p); })(),
+    (async () => { const { p } = await mk({ status: 403, msg: 'Google Health API has not been used in project 1 before or it is disabled' }); assert.match(await los(p), /noch nicht eingeschaltet/); assert.equal(await evalS(p, () => fitOn()), false); noErrors(p); })(),
+    (async () => { const { p } = await mk({ status: 401 }, true); assert.match(await los(p), /abgelaufen/); assert.equal(await evalS(p, () => fitToken()), null); noErrors(p); })(),
+    (async () => { const { p } = await mk({}); await p.route(/health\.googleapis\.com/, (r) => r.abort()); assert.match(await los(p), /Keine Verbindung/); noErrors(p); })(),
+  ]);
+});
+test('Fitbit über Safari: im Fenster kopieren, in Ideal einsetzen; hoher Ruhepuls macht das Training leichter', async () => {
+  const p = await openApp(srv.url, baseState({ fit: { cid: FCID } })); const g = await fakeGoogle(p, { hoch: true }); await p.evaluate(() => { actions['fit-open'](); }); const [w] = await Promise.all([p.context().waitForEvent('page'), p.click('[data-action=fit-safari]')]);
+  await w.waitForSelector('#kopie:not([hidden])'); assert.equal(new URL(w.url()).hash, ''); await w.bringToFront(); await w.click('#kopie'); await w.waitForFunction(() => document.getElementById('kopie').textContent === 'Kopiert'); await w.close(); await p.bringToFront();
+  await p.click('[data-action=fit-ein]'); await p.waitForFunction(() => /Zuletzt geholt/.test(document.querySelector('#sheet').textContent)); assert.match(await p.textContent('#sheet'), /seit zwei Tagen höher/);
+  const r = await evalS(p, () => { const o = { steps: stepsOf(dayKey()), per: S.fit.per, hoch: fitPulsHoch() }; S.extra = []; actions['tp-open'](); closeSheet(); if (!S.plans.length) S.plans = []; const c = coachNow(); o.kind = c.kind; o.leicht = c.kind !== 'kraft' || (c.light && /Ruhepuls/.test(c.why)); S.profile.sex = 'f'; S.settings.supp = { phase: 'preg' }; o.preg = fitPulsHoch(); return o; });
+  assert.deepEqual([r.steps, r.per, r.hoch, r.leicht, r.preg], [8432, 'safari', true, true, false], JSON.stringify(r)); assert.equal(g.log.auth.length, 1);
+  await evalS(p, () => { fitWarten = true; openLive(fitSheet); return navigator.clipboard.writeText('IDEAL-FITBIT {"schritte":{"x":5,"2026-01-01":"<b>"},"schlaf":{"2099-01-01":400},"puls":null,"training":[null,{"art":"__proto__","id":1}]}'); }); await p.click('[data-action=fit-ein]'); await p.waitForTimeout(200); assert.equal(await evalS(p, () => JSON.stringify(S).includes('<b>') || !!S.fit.schlaf['2099-01-01']), false); noErrors(p);
 });

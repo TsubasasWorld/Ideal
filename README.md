@@ -106,6 +106,8 @@ Persönliche iPhone-App ohne App Store und ohne Entwickler-Lizenz:
 
 **Was soll ich essen?** – Vorschläge passend zu den restlichen kcal/Eiweiß: zuhause aus deinen Lebensmitteln & Mahlzeiten, unterwegs mit Tipps für Gasthaus, Bäckerei, Supermarkt, Pizzeria, Hotel.
 
+**Fitbit** (`fitbit.js`, Anleitung und Rückweg in `fitbit.html`) – holt Schritte, Schlaf, Ruhepuls und Ausdauer direkt aus der Google Health API, nur lesend und ohne Server. Jeder legt dafür eine eigene Google-Freigabe an. Der Zugriff gilt etwa eine Stunde und liegt nur im Sitzungsspeicher.
+
 **Schritte aus Apple Health** – per Kurzbefehl „Ideal Schritte“ (Anleitung in `health.html`).
 
 **Morgen-Check** – Schlaf, Energie, Muskelkater, Stress → Bereitschaft; bei wenig Erholung 1 Satz weniger.
@@ -171,7 +173,7 @@ Sprüche anpassen: `quotes.json` bearbeiten (gilt für App und Widget). Ohne `AP
 
 ## Tests
 
-111 automatische Tests prüfen die Hauptabläufe (Essen, Suche, Etiketten-Parser, Favoriten, Plan für morgen, Naschen, Supplemente, Schritte, Training, Check-in, Wochenplaner, Boxen, Module, Backup, Yazio-Import, Muster, Backup-Erinnerung, Meal-Prep, Portionen, Bewertung, neue Lebensmittellisten, Supplement-Check, Beste Wahl unterwegs, Diät-Pause, Wochenkonto, Meal-Prep für 2, schlankes Dashboard, „Heute“ anpassen, Supplement-Check für alle, Einnahmezeiten, Supplement-Rhythmus, Blutwerte/Vorrat/Eiweiß pro Mahlzeit/Tempo, Sattmacher, Tempo mit einem Jahr Daten) in einem simulierten iPhone:
+114 automatische Tests prüfen die Hauptabläufe (Essen, Suche, Etiketten-Parser, Favoriten, Plan für morgen, Naschen, Supplemente, Schritte, Training, Check-in, Wochenplaner, Boxen, Module, Backup, Yazio-Import, Muster, Backup-Erinnerung, Meal-Prep, Portionen, Bewertung, neue Lebensmittellisten, Supplement-Check, Beste Wahl unterwegs, Diät-Pause, Wochenkonto, Meal-Prep für 2, schlankes Dashboard, „Heute“ anpassen, Supplement-Check für alle, Einnahmezeiten, Supplement-Rhythmus, Blutwerte/Vorrat/Eiweiß pro Mahlzeit/Tempo, Sattmacher, Tempo mit einem Jahr Daten) in einem simulierten iPhone:
 
 ```bash
 npm install
