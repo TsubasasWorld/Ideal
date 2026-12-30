@@ -245,13 +245,26 @@ test('Wochenkonto im Essen-Bereich: Extra-Tag einplanen verteilt kcal auf die an
 test('Wochenplan für 2 Personen: Einkauf doppelt, Tagebuch nur eigene Portion', async () => {
   const p = await openApp(srv.url, baseState());
   const r = await evalS(p, () => {
-    const one = (people) => { S.planPrefs = { ...planPrefs(), people, start: 'tomorrow', days: 4 }; S.diary = {}; S.plan = makePlan(4); actions['plan-apply']();
+    const vorher = JSON.stringify(S);   // beide Pläne vom selben Stand aus, sonst wechselt der Planer die Gerichte ab
+    const one = (people) => { S = JSON.parse(vorher); S.planPrefs = { ...planPrefs(), people, start: 'tomorrow', days: 4 }; S.diary = {}; S.plan = makePlan(4); actions['plan-apply']();
       return { shop: S.plan.dishes.reduce((a, d) => a + d.rows.reduce((b, x) => b + x.total, 0), 0), g: dayEntries(addDays(dayKey(), 1)).reduce((a, e) => a + e.kcal, 0), n: S.plan.dishes.reduce((a, d) => a + d.portions, 0) }; };
     return [one(1), one(2)];
   });
   assert.deepEqual(r.map((x) => x.n), [8, 16]);
   assert.ok(r[1].shop > r[0].shop * 1.6 && r[1].shop < r[0].shop * 2.4, JSON.stringify(r));
   assert.ok(Math.abs(r[1].g - r[0].g) < r[0].g * 0.35, JSON.stringify(r));
+  noErrors(p);
+});
+
+test('Taco-Nudeln: eine Box mit einem Tipp eintragen, Käse mitgerechnet', async () => {
+  const p = await openApp(srv.url, baseState());
+  const r = await evalS(p, () => {
+    const t = MEAL_TEMPLATES.find((x) => x.name === 'Plan: Taco-Nudeln (Box)'); gdMeal = 'lunch'; gdAdd(tplKey(t));
+    return { n: t.items.length, blatt: gdSheetMeal('lunch').includes('Taco-Nudeln (Box)'), l: dayEntries(dayKey()).map((e) => [e.name, e.kcal, e.p, e.meal]) };
+  });
+  assert.equal(r.l.length, r.n); assert.ok(r.blatt); assert.ok(r.l.every((x) => x[3] === 'lunch'));
+  const kcal = r.l.reduce((a, x) => a + x[1], 0); const e = r.l.reduce((a, x) => a + x[2], 0);
+  assert.ok(kcal > 640 && kcal < 670, `${kcal}`); assert.ok(e > 54 && e < 60, `${e}`);
   noErrors(p);
 });
 
