@@ -2829,7 +2829,7 @@ function favorites() {
   for (let i = 0; i < 30; i++) {
     const k = addDays(dayKey(), -i);
     for (const e of dayEntries(k)) {
-      if (!e.foodId || !e.grams) continue;
+      if (!e.foodId || !e.grams || e.tpl) continue;   // Zutaten aus Gerichten zählen nicht
       const c = counts[e.foodId] || (counts[e.foodId] = { n: 0, grams: [], e });
       c.n++; c.grams.push(e.grams);
     }

@@ -276,6 +276,20 @@ test('Essen eintragen: nachmittags zuerst die fehlende Mahlzeit, im Fenster umst
   noErrors(p);
 });
 
+test('Häufigste: Zutaten aus Gerichten zählen nicht, Schrift sitzt in der Mitte', async () => {
+  const p = await openApp(srv.url, baseState());
+  const namen = await evalS(p, () => {
+    S.diary = {}; const t = MEAL_TEMPLATES.find((x) => x.name === 'Plan: Taco-Nudeln (Box)'); gdMeal = 'lunch'; gdAdd(tplKey(t)); gdAdd(tplKey(t));
+    const f = foodByName('Gouda'); [1, 2].forEach(() => addEntry(dayKey(), { id: uid(), foodId: f.id, name: f.name, n: f.n, grams: 20, meal: 'snack', ...macrosFor(f.n, 20) }));
+    render(); return favorites().map((x) => x.food.name);
+  });
+  assert.deepEqual(namen, ['Gouda']);
+  await p.click('#nav [data-nav=food]'); await p.click('[data-action=add-food][data-meal=snack]');
+  const schief = await p.$eval('#sheet .chip.fav', (e) => { const r = document.createRange(); r.selectNodeContents(e.firstChild); const a = r.getBoundingClientRect(), b = e.getBoundingClientRect(); return Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2); });
+  assert.ok(schief < 2, `${schief}`);
+  noErrors(p);
+});
+
 test('Taco-Nudeln: eine Box mit einem Tipp eintragen, Käse mitgerechnet', async () => {
   const p = await openApp(srv.url, baseState());
   const r = await evalS(p, () => {

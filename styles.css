@@ -357,7 +357,7 @@ svg.year { width: 100%; min-width: 320px; height: auto; display: block; }
 body.timer-on main { padding-bottom: 84px; }
 
 /* Favoriten & Plan */
-.chip.fav { display: inline-flex; gap: 6px; align-items: baseline; }
+.chip.fav { display: inline-flex; gap: 6px; align-items: center; }
 .chip.fav .muted { font-size: 14px; }
 .list li.planned { opacity: .75; }
 .list li.planned .title { font-style: italic; }
