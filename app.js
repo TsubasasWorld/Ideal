@@ -2316,7 +2316,7 @@ const views = {
             ${bar('Fett', d.f, T.fat, 'var(--head-text)')}
           </div>
         </div>
-        <div class="btns" style="margin-top:14px"><button class="primary main" data-action="add-food" data-meal="${isToday ? mealNow() : 'snack'}">Essen eintragen</button></div>
+        <div class="btns" style="margin-top:14px"><button class="primary main" data-action="add-food" data-meal="${mealStart(k)}">Essen eintragen</button></div>
         </section>${notesHtml(k, d, T)}<ul class="rows">
           ${mod('snack') && (snackBudget() > 0 || isToday) ? rowBtn({ cls: 'treat-row', act: 'treat-open', label: 'Naschen', val: snackBudget() > 0 ? `<b class="num ${treatKcal(k) > snackBudget() ? 'over' : ''}">${fmt(treatKcal(k))} / ${fmt(snackBudget())} kcal</b>` : `<b class="num">${fmt(treatKcal(k))} kcal</b>` }) : ''}
           ${dashRow('steps') && k <= dayKey() ? `<li><span class="rowb"><span class="grow"><span class="rt">Schritte</span></span>${ex.steps ? `<b class="num">${fmt(ex.steps)}</b>` : '<span class="muted">noch keine</span>'}</span><button class="sm steps-btn" data-action="${fitOn() ? 'fit-go' : 'steps-edit'}">${fitOn() ? 'Holen' : ex.steps ? 'Ändern' : 'Eintragen'}</button></li>` : ''}
@@ -2720,6 +2720,11 @@ function kcalBars(days, goal) {
 }
 
 function mealNow() { const h = new Date().getHours(); return h < 10 ? 'breakfast' : h < 14 ? 'lunch' : h < 17 ? 'snack' : 'dinner'; }
+// Vorauswahl bei „Essen eintragen“: nachmittags und an vergangenen Tagen zuerst, was noch fehlt, Snacks erst danach
+function mealStart(k) {
+  if (k === dayKey() && mealNow() !== 'snack') return mealNow();
+  return ['breakfast', 'lunch', ...(k < dayKey() ? ['dinner'] : [])].find((m) => !dayEntries(k).some((e) => e.meal === m)) || 'snack';
+}
 function rateClass(perWeek) {
   const pct = (-perWeek / currentWeight()) * 100;
   return pct > 1.1 ? 'warn' : pct >= 0.2 ? 'good' : 'muted';
@@ -3349,6 +3354,7 @@ function openAddFood(meal, keep) {
   if (!keep || !addSession) addSession = { meal, items: [] };
   loadBls();
   openSheet(`<h2>${MEALS.find((m) => m[0] === meal)[1]} hinzufügen</h2>
+    <div class="chips" role="group" aria-label="Mahlzeit" style="margin:0 0 12px">${GD_TYPES.map(([m, l]) => `<button class="chip ${m === meal ? 'on' : ''}" data-action="add-meal" data-id="${m}" aria-pressed="${m === meal}">${l}</button>`).join('')}</div>
     ${addSessionHtml()}
     ${usualHtml(foodDate, meal).includes('usual-add') ? usualHtml(foodDate, meal) : ''}
     <form data-form="food-search" class="row"><input id="food-q" type="search" placeholder="Lebensmittel suchen…" autocomplete="off" enterkeyhint="search">
@@ -3925,6 +3931,10 @@ const actions = {
     await PhotoDB.del(el.dataset.id); closeSheet(); fillPhotos();
   },
   'add-food': (el) => openAddFood(el.dataset.meal),
+  'add-meal': (el) => {   // Mahlzeit im offenen Fenster umstellen, Suchtext bleibt
+    const q = $('#food-q')?.value || ''; openAddFood(el.dataset.id, true);
+    if (q) { $('#food-q').value = q; $('#food-q').dispatchEvent(new Event('input', { bubbles: true })); }
+  },
   'day': (el) => { const n = addDays(foodDate, Number(el.dataset.d)); if (n <= addDays(dayKey(), 1) || (view === 'food' && n <= lastPlannedDay())) { foodDate = n; render(); } },
   'plan-confirm': (el) => {
     const k = foodDate; const ids = el.dataset.id ? [el.dataset.id] : plannedOf(k).map((e) => e.id);

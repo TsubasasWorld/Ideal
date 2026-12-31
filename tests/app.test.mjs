@@ -256,6 +256,26 @@ test('Wochenplan für 2 Personen: Einkauf doppelt, Tagebuch nur eigene Portion',
   noErrors(p);
 });
 
+test('Essen eintragen: nachmittags zuerst die fehlende Mahlzeit, im Fenster umstellbar', async () => {
+  const p = await openApp(srv.url, baseState());
+  const r = await evalS(p, () => {
+    const real = mealNow; const k = dayKey(); const alt = addDays(k, -1); const add = (d, meal) => { S.diary[d] = [...(S.diary[d] || []), { id: uid(), name: 'X', meal, kcal: 100, p: 1, c: 1, f: 1, grams: 100 }]; };
+    S.diary = {}; const out = []; mealNow = () => 'snack';
+    out.push(mealStart(k)); add(k, 'breakfast'); out.push(mealStart(k)); add(k, 'lunch'); out.push(mealStart(k));
+    mealNow = () => 'dinner'; out.push(mealStart(k)); mealNow = () => 'breakfast'; out.push(mealStart(k));
+    out.push(mealStart(alt)); add(alt, 'breakfast'); add(alt, 'lunch'); out.push(mealStart(alt)); add(alt, 'dinner'); out.push(mealStart(alt));
+    mealNow = real; S.diary = {}; render(); return out;
+  });
+  assert.deepEqual(r, ['breakfast', 'lunch', 'snack', 'dinner', 'breakfast', 'breakfast', 'dinner', 'snack']);
+  await p.click('#nav [data-nav=food]'); await p.click('[data-action=add-food][data-meal=snack]');
+  await p.fill('#food-q', 'topfen'); await p.click('#sheet [data-action=add-meal][data-id=breakfast]');
+  assert.match(await p.textContent('#sheet h2'), /Frühstück/); assert.equal(await p.inputValue('#food-q'), 'topfen');
+  assert.equal(await p.$eval('#sheet .chip.on', (e) => e.dataset.id), 'breakfast');
+  assert.equal(await p.$$eval('#sheet [data-action=add-meal]', (l) => new Set(l.map((e) => Math.round(e.getBoundingClientRect().top))).size), 1);   // eine Zeile am iPhone
+  await p.waitForTimeout(250); await p.click('#food-results li >> nth=0'); assert.equal(await p.inputValue('#sheet select[name=meal]'), 'breakfast');
+  noErrors(p);
+});
+
 test('Taco-Nudeln: eine Box mit einem Tipp eintragen, Käse mitgerechnet', async () => {
   const p = await openApp(srv.url, baseState());
   const r = await evalS(p, () => {
